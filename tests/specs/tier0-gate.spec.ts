@@ -370,8 +370,11 @@ describe('workflow hygiene', () => {
     const wf = load(dogfoodText);
     expect(wf.permissions).toEqual({ contents: 'read', issues: 'write', 'pull-requests': 'write' });
     const checkouts = stepsOf(wf).filter((s) => s.uses?.startsWith('actions/checkout@') === true);
-    expect(checkouts).toHaveLength(1);
-    expect(checkouts[0]?.with).toEqual({ 'fetch-depth': 0, 'persist-credentials': false });
+    expect(checkouts.length).toBeGreaterThan(0);
+    for (const c of checkouts) expect(c.with?.['persist-credentials']).toBe(false);
+    const verifyCheckouts = (wf.jobs['verify']?.steps ?? []).filter((s) => s.uses?.startsWith('actions/checkout@') === true);
+    expect(verifyCheckouts).toHaveLength(1);
+    expect(verifyCheckouts[0]?.with?.['fetch-depth']).toBe(0);
     expect(dogfoodText).not.toContain('review-thread resolution');
   });
 

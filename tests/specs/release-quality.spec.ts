@@ -1,0 +1,80 @@
+/**
+ * Release quality gates: the fast-path budget and adversarial detection
+ * benchmark are CI-enforced, the build is portable, and portability is
+ * exercised outside Linux.
+ */
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
+import vitestConfig from '../../vitest.config.js';
+
+interface PackageFile {
+  repository?: { url?: string };
+  bugs?: string;
+  homepage?: string;
+  scripts: Record<string, string>;
+}
+interface Workflow {
+  jobs: Record<string, { 'runs-on'?: unknown; strategy?: { matrix?: { os?: unknown } }; steps?: { run?: string }[] }>;
+}
+interface CoverageConfig {
+  include?: unknown;
+  exclude?: unknown;
+  thresholds?: Record<string, unknown>;
+}
+
+const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as PackageFile;
+const ci = parseYaml(readFileSync('.github/workflows/ci.yml', 'utf8')) as Workflow;
+const publish = parseYaml(readFileSync('.github/workflows/publish.yml', 'utf8')) as Workflow;
+const allRuns = Object.values(ci.jobs).flatMap((j) => (j.steps ?? []).map((s) => s.run ?? ''));
+const coverage = (vitestConfig as { test?: { coverage?: CoverageConfig } }).test?.coverage;
+
+describe('release quality gates', () => {
+  it('CI enforces the performance budget and the adversarial detection benchmark', () => {
+    expect(allRuns).toContain('npm run bench');
+    expect(allRuns).toContain('npm run benchmark');
+  });
+
+  it('the publish workflow re-runs both benchmarks before a release', () => {
+    const runs = Object.values(publish.jobs).flatMap((j) => (j.steps ?? []).map((s) => s.run ?? ''));
+    expect(runs).toContain('npm run bench');
+    expect(runs).toContain('npm run benchmark');
+  });
+
+  it('the publish workflow installs the trusted-publishing npm client reproducibly', () => {
+    const runs = Object.values(publish.jobs).flatMap((j) => (j.steps ?? []).map((s) => s.run ?? ''));
+    expect(runs).toContain('npm install -g npm@11.5.1');
+    expect(runs).not.toContain('npm install -g npm@latest');
+  });
+
+
+  it('the postbuild step is portable Node rather than a POSIX chmod command', () => {
+    expect(pkg.scripts['postbuild']).toBe('node scripts/postbuild.mjs');
+    expect(pkg.scripts['postbuild']).not.toContain('chmod');
+  });
+
+  it('CI exercises the test suite and build on Windows and macOS', () => {
+    const portable = ci.jobs['portability'];
+    expect(portable?.strategy?.matrix?.os).toEqual(['windows-latest', 'macos-latest']);
+    const runs = (portable?.steps ?? []).map((s) => s.run ?? '');
+    expect(runs).toContain('npm test');
+    expect(runs).toContain('npm run build');
+  });
+
+  it('coverage measures the whole implementation while keeping the pure domain at the strict bar', () => {
+    expect(coverage?.include).toEqual(['src/**']);
+    expect(coverage?.exclude).toEqual(['src/index.ts']);
+    expect(coverage?.thresholds).toMatchObject({ lines: 95, statements: 95, functions: 90, branches: 90 });
+    expect(coverage?.thresholds?.['src/domain/**']).toMatchObject({ lines: 95, statements: 95, functions: 95, branches: 95 });
+  });
+
+  it('package metadata and the changelog name the canonical repository and package history consistently', () => {
+    for (const url of [pkg.repository?.url, pkg.bugs, pkg.homepage]) {
+      expect(url).toContain('github.com/rrr-www/codespec');
+      expect(url).not.toContain('github.com/rrr-www/specode');
+    }
+    const changelog = readFileSync('CHANGELOG.md', 'utf8').replace(/\s+/g, ' ');
+    expect(changelog).toContain('the `codespec` name was already taken');
+    expect(changelog).not.toContain('the `specode` name was already taken');
+  });
+});

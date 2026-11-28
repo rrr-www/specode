@@ -43,8 +43,14 @@ jobs:
       - name: Tests with coverage
         run: npm run test:coverage
 
-      - name: Build single-file bundle (enforces < 500KB)
+      - name: Build single-file bundle (enforces < 550KB)
         run: npm run build
+
+      - name: Performance budget benchmark
+        run: npm run bench
+
+      - name: Adversarial detection benchmark
+        run: npm run benchmark
 
       - name: specode ci (dogfood)
         env:
@@ -54,3 +60,35 @@ jobs:
           SPECODE_LLM_BASE_URL: ${{ vars.SPECODE_LLM_BASE_URL }}
           BASE_REF: ${{ github.base_ref }}
         run: node dist/cli.js ci --base "origin/${BASE_REF:-main}"
+
+  portability:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Architecture boundary tests
+        run: npm run test:arch
+
+      - name: Test suite
+        run: npm test
+
+      - name: Portable build
+        run: npm run build
