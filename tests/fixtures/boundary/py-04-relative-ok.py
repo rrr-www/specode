@@ -1,0 +1,1 @@
+from .allowed import x

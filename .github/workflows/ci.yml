@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  issues: write        # spec-change label read + decision-card comment (issue-comments API)
+  pull-requests: write # the decision-card comment is posted on a pull request
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # No later step pushes or fetches: the dogfood step diffs against the
+      # origin/<base> ref this full-history checkout already fetched.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Architecture boundary tests
+        run: npm run test:arch
+
+      - name: Tests with coverage
+        run: npm run test:coverage
+
+      - name: Build single-file bundle (enforces < 500KB)
+        run: npm run build
+
+      - name: specode ci (dogfood)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SPECODE_LLM_API_KEY: ${{ secrets.SPECODE_LLM_API_KEY }}
+          SPECODE_LLM_MODEL: ${{ vars.SPECODE_LLM_MODEL }}
+          SPECODE_LLM_BASE_URL: ${{ vars.SPECODE_LLM_BASE_URL }}
+          BASE_REF: ${{ github.base_ref }}
+        run: node dist/cli.js ci --base "origin/${BASE_REF:-main}"

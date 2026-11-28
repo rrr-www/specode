@@ -1,0 +1,59 @@
+{
+  "name": "specode",
+  "version": "0.1.0",
+  "description": "Stop maintaining dead specs. Lock specs in code, auto-generate spec diffs on every PR.",
+  "license": "MIT",
+  "keywords": [
+    "spec",
+    "ai-guardrails",
+    "code-review",
+    "llm",
+    "ci",
+    "deterministic"
+  ],
+  "author": "specode contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrr-www/specode.git"
+  },
+  "bugs": "https://github.com/rrr-www/specode/issues",
+  "homepage": "https://github.com/rrr-www/specode#readme",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "specode": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:arch": "vitest run tests/arch",
+    "test:coverage": "vitest run --coverage",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --minify --charset=utf8 --outfile=dist/cli.js --banner:js='#!/usr/bin/env node\nimport { createRequire } from \"node:module\";const require = createRequire(import.meta.url);'",
+    "postbuild": "chmod +x dist/cli.js && node scripts/check-bundle-size.mjs",
+    "bench": "node scripts/bench.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "picomatch": "4.0.7",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "esbuild": "0.28.2",
+    "fast-check": "4.11.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

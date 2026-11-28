@@ -1,0 +1,111 @@
+/**
+ * Spec/implementation separation (`specSeparation: tier2`). When one change
+ * writes both a spec and the tier2 code it constrains, the two can be fitted
+ * to each other and the lock then pins whatever the code already does. Such
+ * a change is one SPEC_IMPL_COUPLED violation until a human acknowledges it
+ * (`spec-change-approved`). Pure module — no I/O.
+ */
+
+import { at, comparePaths, toPosixPath } from './types.js';
+import type { PosixPath, Violation } from './types.js';
+import type { ChangedFile } from './diff-file.js';
+import type { RiskResult, RiskTier } from './risk-tier.js';
+import { isGovernancePath } from './governance.js';
+import { isTestFilePath } from './change-insights.js';
+
+export type SpecSeparationPolicy = 'off' | 'tier2';
+
+export interface SpecSeparationInput {
+  /** `specSeparation` from specode.yaml; absent = off. */
+  readonly policy: SpecSeparationPolicy | undefined;
+  /** Changed (added, modified, deleted or renamed) files matching specPaths. */
+  readonly changedSpecFiles: readonly PosixPath[];
+  /** Spec files the change deleted: never the anchor while another exists. */
+  readonly deletedSpecFiles?: readonly PosixPath[];
+  /**
+   * Move targets of specs renamed out of specPaths that carry no impl weight
+   * of their own (unchanged content, or a target that is not itself tier2 —
+   * it merely inherits the old path's merged tier). Such a target is not an
+   * impl change too.
+   */
+  readonly specRenameTargets?: readonly PosixPath[];
+  /** Risk evaluation of every changed file. */
+  readonly risk: RiskResult;
+  readonly allowSpecChange: boolean;
+  /** Extra governance paths (custom config name, local presets). */
+  readonly governancePaths?: readonly string[];
+}
+
+export interface SpecChangeSets {
+  /** Changed files that are specs: the new path, and a renamed-out spec's old path. */
+  readonly changedSpecFiles: readonly PosixPath[];
+  /** Specs the change removed from specPaths — deleted, or renamed out. */
+  readonly deletedSpecFiles: readonly PosixPath[];
+  /**
+   * Rename-out targets excluded from impl candidates: a pure move, or an
+   * edited target that is not itself tier2 (it only inherits the old path's
+   * tier). An edited move INTO a tier2 path is real impl work and is NOT here.
+   */
+  readonly specRenameTargets: readonly PosixPath[];
+}
+
+/**
+ * The spec-side classification of a diff, in one place: a spec renamed out
+ * of specPaths counts as a spec change (and a spec removal) at its OLD path;
+ * its target is kept out of impl candidates unless it is itself tier2 AND
+ * the move changed the content (hunks in the rename diff).
+ */
+export function specChangeSets(
+  files: readonly ChangedFile[],
+  isSpec: (p: PosixPath) => boolean,
+  ownTier: (p: PosixPath) => RiskTier,
+): SpecChangeSets {
+  const changed: PosixPath[] = [];
+  const deleted: PosixPath[] = [];
+  const targets: PosixPath[] = [];
+  for (const f of files) {
+    if (isSpec(f.path)) changed.push(f.path);
+    if (f.status === 'deleted' && isSpec(f.path)) deleted.push(f.path);
+    if (f.oldPath !== undefined && isSpec(f.oldPath) && !isSpec(f.path)) {
+      changed.push(f.oldPath);
+      deleted.push(f.oldPath);
+      if (f.hunkCount === 0 || ownTier(f.path) !== 'tier2') targets.push(f.path);
+    }
+  }
+  return { changedSpecFiles: changed, deletedSpecFiles: deleted, specRenameTargets: targets };
+}
+
+const LISTED = 3;
+
+const WHY =
+  'When one change writes both a spec and the code it constrains, they can be fitted to each other: the lock then pins whatever the code already does, not what a human intended.';
+const FIX =
+  'Split the PR — merge the spec change first after human review, then the implementation — or have a human review the spec and label the PR `spec-change-approved`.';
+
+export function checkSpecSeparation(input: SpecSeparationInput): Violation[] {
+  if (input.policy !== 'tier2' || input.changedSpecFiles.length === 0) return [];
+  const specs = new Set<string>(input.changedSpecFiles);
+  const movedTo = new Set<string>(input.specRenameTargets ?? []);
+  const impl = input.risk.files
+    .filter((f) => f.tier === 'tier2')
+    .map((f) => f.file)
+    .filter((p) => !specs.has(p) && !movedTo.has(p) && !isTestFilePath(p) && !isGovernancePath(p, input.governancePaths ?? []))
+    .sort(comparePaths);
+  if (impl.length === 0) return [];
+  const deleted = new Set<string>(input.deletedSpecFiles ?? []);
+  const sorted = [...specs].sort(comparePaths);
+  const anchor = toPosixPath(sorted.find((p) => !deleted.has(p)) ?? at(sorted, 0));
+  const more = impl.length > LISTED ? ` (+${impl.length - LISTED} more)` : '';
+  return [
+    {
+      code: 'SPEC_IMPL_COUPLED',
+      file: anchor,
+      // File-level finding: anchored at the first line of the first spec file.
+      line: 1,
+      message: `Spec and tier2 implementation changed together: ${impl.slice(0, LISTED).join(', ')}${more}`,
+      why: WHY,
+      fix: FIX,
+      ...(input.allowSpecChange ? { acknowledged: true } : {}),
+    },
+  ];
+}

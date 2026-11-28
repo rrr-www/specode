@@ -1,0 +1,22 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    include: ['tests/**/*.spec.ts', 'tests/**/*.test.ts'],
+    testTimeout: 30_000,
+    // Output language is fixed to English so a developer's OS locale (LANG=ja_JP…)
+    // never changes what the English assertions see; Japanese specs opt in explicitly.
+    env: { SPECODE_LANG: 'en' },
+    coverage: {
+      provider: 'v8',
+      include: ['src/domain/**'],
+      reporter: ['text', 'json-summary'],
+      thresholds: {
+        lines: 95,
+        branches: 95,
+        functions: 95,
+        statements: 95,
+      },
+    },
+  },
+});

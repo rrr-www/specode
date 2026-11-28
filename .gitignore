@@ -1,0 +1,15 @@
+node_modules
+dist/
+coverage/
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+.devin/config.local.json
+.devin/hooks/
+.devin/hooks.v1.json
+.devin/skills/yomiyasu/
+.yomiyasu/
+*.tsbuildinfo
+.claude/
+private/

@@ -1,0 +1,73 @@
+name: publish
+
+# Trusted publishing (OIDC): no npm token is stored anywhere. npmjs.com must
+# list this workflow as a trusted publisher for the package — see the release
+# section in CONTRIBUTING.md.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  id-token: write # OIDC token for npm trusted publishing + provenance
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Trusted publishing requires npm CLI >= 11.5.1; node 22 ships an older one.
+      - name: Update npm
+        run: npm install -g npm@latest
+
+      - name: Verify tag matches package.json version
+        run: |
+          case "${GITHUB_REF}" in
+            refs/tags/v*) ;;
+            *)
+              echo "::error::publish must run from a v* tag ref, got ${GITHUB_REF}"
+              exit 1
+              ;;
+          esac
+          TAG_NAME="${GITHUB_REF#refs/tags/}"
+          TAG_VERSION="${TAG_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "${TAG_VERSION}" != "${PKG_VERSION}" ]; then
+            echo "::error::tag ${TAG_NAME} does not match package.json version ${PKG_VERSION}"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Architecture boundary tests
+        run: npm run test:arch
+
+      - name: Tests with coverage
+        run: npm run test:coverage
+
+      - name: Build single-file bundle (enforces < 500KB)
+        run: npm run build
+
+      - name: Publish to npm
+        run: npm publish --provenance

@@ -1,0 +1,117 @@
+/**
+ * Live test counting: which calls are test cases (hooks, fixtures, suites
+ * declared through a test receiver and same-named definitions are not),
+ * which are disabled (every spelling of the options object, fixme and
+ * conditional members), and where a call chain ends. Modifier tokens are
+ * spelled split so the repo's own scans never trip on this file.
+ */
+import { describe, expect, it } from 'vitest';
+import * as fc from 'fast-check';
+import { countLiveTests } from '../../src/domain/test-count.js';
+
+const SKIP = 'sk' + 'ip';
+const ONLY = 'on' + 'ly';
+const FIXME = 'fix' + 'me';
+const RUN_IF = 'run' + 'If';
+const count = (...lines: string[]): number => countLiveTests(lines.join('\n'), 'typescript');
+
+describe('countLiveTests: disabled through any spelling of the options object', () => {
+  const dead = [
+    `test('x', { '${SKIP}': true }, () => {});`,
+    `test('x', { ['${SKIP}']: true }, () => {});`,
+    `test('x', ({ ${SKIP}: true }), () => {});`,
+    `test('x', { ...{ ${SKIP}: true } }, () => {});`,
+    `test('x', <O>{ ${SKIP}: true }, () => {});`,
+    `test('x', { ${SKIP}: true } as const, () => {});`,
+    `test('x', { retry: { n: 1 }, ${SKIP}: true }, () => {});`,
+    `test('x', { '${SKIP.replace('i', '\\u0069')}': true }, () => {});`,
+    `test(\n  'x',\n  { ${SKIP}: true },\n  () => {},\n);`,
+    `it.${SKIP.replace('i', '\\u0069')}('a', () => {});`,
+  ];
+  for (const src of dead) {
+    it(`does not count: ${src.replace(/\n/g, ' ')}`, () => {
+      expect(count(src)).toBe(0);
+    });
+  }
+  const live = [
+    `test('x', { '${SKIP}': false }, () => {});`,
+    `test('x', { retry: { ${SKIP}: true } }, () => {});`,
+    `test('x', ({ ${SKIP} }) => { ${SKIP}(); });`,
+    `test('x', async ({ page }, { ${SKIP} }) => {});`,
+    `it.each(rows, { ${SKIP}: true })('x', () => {});`,
+    `it.each([{ ${SKIP}: true }, { ${SKIP}: false }])('x', () => {});`,
+    `it('x', { ${ONLY}: true }, () => {});`,
+  ];
+  for (const src of live) {
+    it(`counts: ${src}`, () => {
+      expect(count(src)).toBe(1);
+    });
+  }
+  it('ignores options of an ordinary call that uses a suite name', () => {
+    expect(count(`suite(name, { ${SKIP}: 1 }, () => {`, "  it('a', () => {});", '});')).toBe(1);
+    expect(count(`suite('name', { ${SKIP}: 1 }, () => {`, "  it('a', () => {});", '});')).toBe(0);
+  });
+});
+
+describe('countLiveTests: fixme and conditional members are not live', () => {
+  it('does not count a fixme test or the tests of a fixme suite', () => {
+    expect(count(`test.${FIXME}('a', async () => {});`, "test('b', async () => {});")).toBe(1);
+    expect(count(`test.describe.${FIXME}('s', () => {`, "  test('a', async () => {});", '});')).toBe(0);
+  });
+  it('treats a conditional member like the skip-if member: not unconditionally live', () => {
+    expect(count(`it.${RUN_IF}(false)('a', () => {});`)).toBe(0);
+    expect(count(`it.${RUN_IF}(isCi)('a', () => {});`, `it.${SKIP}If(isCi)('b', () => {});`, "it('c', () => {});")).toBe(1);
+    expect(count(`describe.${RUN_IF}(isCi)('s', () => {`, "  it('a', () => {});", '});', "it('b', () => {});")).toBe(1);
+    expect(count(`describe.${SKIP}If(isCi).each([1])('s %i', () => {`, "  it('a', () => {});", '});')).toBe(0);
+  });
+});
+
+describe('countLiveTests: only test cases count', () => {
+  it('does not count hooks, fixtures and settings registered on a test receiver', () => {
+    expect(count("test.beforeEach(async () => {}); test.use({}); test('a', async () => {});")).toBe(1);
+    expect(count('test.afterAll(() => {});', 'test.setTimeout(5000);', "const t = test.extend({});", "test.step('s', async () => {});")).toBe(0);
+  });
+  it('treats a describe member as a suite', () => {
+    expect(count("test.describe('s', () => { test('a', async () => {}); });")).toBe(1);
+    expect(count(`test.describe.${SKIP}('s', () => { test('a', async () => {}); test('b', async () => {}); });`)).toBe(0);
+    expect(count("test.describe.configure({ mode: 'parallel' });", "test.describe.parallel('s', () => { test('a', () => {}); });")).toBe(1);
+  });
+  it('does not count a function or method definition that shares the name', () => {
+    expect(count('function test(a) {}', 'export const it = (x) => x;')).toBe(0);
+    expect(count('async function* test(a) {}', 'const o = { test(value) { return value; }, it() {} };')).toBe(0);
+    expect(count('class Probe { test(value: string): boolean { return true; } #it(a) { return a; } }')).toBe(0);
+    expect(count('class Probe { run() { return this.#test(1); } }')).toBe(0);
+  });
+  it('keeps counting members that run a test, including ones it does not know', () => {
+    expect(count("it.each([1, 2])('n %i', (n) => {});", "it.concurrent('a', async () => {});", "test.sequential('b', () => {});")).toBe(3);
+    expect(count("test.fails('a', () => {});", `it.${ONLY}('b', () => {});`, "test.for([1])('c %i', (n) => {});")).toBe(3);
+    expect(count("it.effect('a', () => Effect.void);", "it.prop([fc.integer()])('b', (n) => n === n);")).toBe(2);
+  });
+  it('PBT: adding hooks and definitions never changes the count', () => {
+    const noise = fc.constantFrom(
+      'test.beforeEach(async () => {});',
+      'test.afterEach(() => {});',
+      'test.use({ locale: "en" });',
+      'function test(a) { return a; }',
+      'const o = { it(a) { return a; } };',
+      "test.describe.configure({ mode: 'serial' });",
+    );
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 5 }), fc.array(noise, { maxLength: 6 }), (n, extra) => {
+        const tests = Array.from({ length: n }, (_, i) => `test('t${i}', async () => {});`);
+        return count(...extra, ...tests, ...extra) === n;
+      }),
+    );
+  });
+});
+
+describe('countLiveTests: a call chain ends at the line end', () => {
+  it('does not take the parenthesised statement on the next line as a chained call', () => {
+    expect(count(`describe.${SKIP}('s', () => {})`, "(function () { it('b', () => {}); })()")).toBe(1);
+    expect(count(`describe.${SKIP}('s', () => {})`, ";(function () { it('b', () => {}); })()")).toBe(1);
+  });
+  it('still follows a chained call on the same line', () => {
+    expect(count(`describe.${SKIP}.each([1])('s %i', () => {`, "  it('a', () => {});", '});', "it('b', () => {});")).toBe(1);
+    expect(count(`it.each([1, 2])('n %i', { ${SKIP}: true }, (n) => {});`)).toBe(0);
+  });
+});

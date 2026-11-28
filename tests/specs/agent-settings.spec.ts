@@ -1,0 +1,545 @@
+/**
+ * Spec: `specode init --with-hooks` adds the Stop hook to
+ * `.claude/settings.json` without ever destroying user settings.
+ * - an absent file is created with only the hook;
+ * - existing settings and unrelated hooks are kept, the entry is appended;
+ * - a re-run is a no-op (idempotent), also when the hook was written with
+ *   another `specode hook stop` invocation;
+ * - invalid JSON or an unexpected `hooks` shape is never overwritten,
+ *   not even with --force.
+ */
+
+import { afterEach, describe, expect, it } from 'vitest';
+import fc from 'fast-check';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mergeStopHook, STOP_HOOK_COMMAND } from '../../src/domain/agent-settings.js';
+import { cmdInit } from '../../src/cli/commands/init.js';
+import { hookText } from '../../src/cli/hook-text.js';
+
+const HOOK = { type: 'command', command: STOP_HOOK_COMMAND };
+
+function content(r: ReturnType<typeof mergeStopHook>): unknown {
+  if (r.kind !== 'created' && r.kind !== 'merged') throw new Error(`expected a write, got ${r.kind}`);
+  return JSON.parse(r.content);
+}
+
+describe('mergeStopHook', () => {
+  it('uses the locally installed binary, offline', () => {
+    expect(STOP_HOOK_COMMAND).toBe('npx --no-install specode hook stop');
+  });
+
+  it('absent file → a settings file with only the Stop hook', () => {
+    const r = mergeStopHook(null);
+    expect(r.kind).toBe('created');
+    expect(content(r)).toEqual({ hooks: { Stop: [{ hooks: [HOOK] }] } });
+    if (r.kind === 'created') expect(r.content.endsWith('}\n')).toBe(true);
+  });
+
+  it('an empty or whitespace-only file holds no settings and is treated as {}', () => {
+    expect(content(mergeStopHook('  \n'))).toEqual({ hooks: { Stop: [{ hooks: [HOOK] }] } });
+  });
+
+  it('keeps unrelated settings and hooks, appending a new Stop entry', () => {
+    const existing = {
+      permissions: { allow: ['Bash(npm test)'] },
+      hooks: {
+        PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo pre' }] }],
+        Stop: [{ hooks: [{ type: 'command', command: 'echo done' }] }],
+      },
+      env: { A: '1' },
+    };
+    const r = mergeStopHook(JSON.stringify(existing, null, 2));
+    expect(r.kind).toBe('merged');
+    expect(content(r)).toEqual({
+      ...existing,
+      hooks: { ...existing.hooks, Stop: [...existing.hooks.Stop, { hooks: [HOOK] }] },
+    });
+  });
+
+  it('keeps the file indentation', () => {
+    const r = mergeStopHook('{\n    "env": {}\n}\n');
+    if (r.kind !== 'merged') throw new Error(r.kind);
+    expect(r.content).toContain('\n    "env": {}');
+  });
+
+  it('is idempotent: a file that already has the hook is reported present', () => {
+    const first = mergeStopHook(null);
+    if (first.kind !== 'created') throw new Error(first.kind);
+    expect(mergeStopHook(first.content)).toEqual({ kind: 'present' });
+  });
+
+  it('another invocation of `specode hook stop` counts as present', () => {
+    for (const cmd of [
+      'specode hook stop',
+      'npx specode hook stop --base origin/main',
+      'node_modules/.bin/specode  hook  stop',
+    ]) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      expect(mergeStopHook(JSON.stringify(doc)), cmd).toEqual({ kind: 'present' });
+    }
+    const other = { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'specode hook stopper' }] }] } };
+    expect(mergeStopHook(JSON.stringify(other)).kind).toBe('merged');
+  });
+
+  it('rewrites a codespec-era command in place: wrapper, flags and other settings survive', () => {
+    for (const [before, after] of [
+      ['npx --no-install codespec hook stop', 'npx --no-install specode hook stop'],
+      ['codespec hook stop --base origin/main', 'specode hook stop --base origin/main'],
+      ['node_modules/.bin/codespec  hook  stop', 'node_modules/.bin/specode  hook  stop'],
+    ] as const) {
+      const doc = {
+        env: { X: '1' },
+        hooks: { Stop: [{ hooks: [{ type: 'command', command: before, timeout: 5 }] }] },
+      };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, before).toBe('merged');
+      const written = JSON.stringify(content(r));
+      expect(written).toContain(`"command":"${after}"`);
+      expect(written).not.toContain('codespec');
+      expect(written).toContain('"timeout":5');
+      expect(written).toContain('"env":{"X":"1"}');
+    }
+    // and a second run is a no-op
+    const once = mergeStopHook(JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'codespec hook stop' }] }] } }));
+    if (once.kind !== 'merged') throw new Error(once.kind);
+    expect(mergeStopHook(once.content)).toEqual({ kind: 'present' });
+  });
+
+  it('does not duplicate: a dead codespec-era command is dropped when specode is already installed', () => {
+    const doc = {
+      hooks: {
+        Stop: [
+          { hooks: [{ type: 'command', command: 'npx codespec hook stop' }] },
+          { hooks: [{ type: 'command', command: 'npx --no-install specode hook stop' }] },
+        ],
+      },
+    };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    const written = JSON.stringify(content(r));
+    expect(written).not.toContain('codespec');
+    expect(written.match(/specode\\?\s*hook\\?\s*stop/g)).toHaveLength(1);
+    // the entry that held only the dead command goes away too
+    expect((content(r) as { hooks: { Stop: unknown[] } }).hooks.Stop).toHaveLength(1);
+  });
+
+  it('drops a codespec-era command at the END of a group that also has specode', () => {
+    const doc = {
+      hooks: {
+        Stop: [{ hooks: [
+          { type: 'command', command: 'specode hook stop' },
+          { type: 'command', command: 'codespec hook stop' },
+        ] }],
+      },
+    };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    const stop = (content(r) as { hooks: { Stop: { hooks: { command: string }[] }[] } }).hooks.Stop;
+    expect(stop[0]?.hooks.map((h) => h.command)).toEqual(['specode hook stop']);
+  });
+
+  it('rewrites only the codespec call inside a compound command — custom work survives', () => {
+    const doc = {
+      hooks: {
+        Stop: [
+          { hooks: [{ type: 'command', command: './scripts/cleanup-turn.sh; npx --no-install codespec hook stop' }] },
+          { hooks: [{ type: 'command', command: 'npx --no-install specode hook stop' }] },
+        ],
+      },
+    };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    const written = JSON.stringify(content(r));
+    expect(written).toContain('./scripts/cleanup-turn.sh; npx --no-install specode hook stop');
+    expect(written).not.toContain('codespec');
+  });
+
+  it('keeps a call through a custom install path and advises manual migration', () => {
+    for (const cmd of [
+      '/opt/tools/codespec hook stop',
+      './tools/codespec hook stop && ./scripts/after.sh',
+    ]) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, cmd).toBe('present');
+      if (r.kind === 'present') expect(r.advice).toEqual([cmd]);
+    }
+  });
+
+  it('never rewrites a `codespec hook stop` mention inside quoted arguments', () => {
+    const doc = {
+      hooks: {
+        Stop: [
+          {
+            hooks: [
+              {
+                type: 'command',
+                command: "npx --no-install codespec hook stop && cp 'reports/last codespec hook stop.json' reports/current.json",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    const written = JSON.stringify(content(r));
+    // the call is migrated; the filename argument is byte-for-byte identical
+    expect(written).toContain("npx --no-install specode hook stop && cp 'reports/last codespec hook stop.json' reports/current.json");
+    expect(r.kind === 'merged' ? (r.advice ?? []) : []).toEqual([]);
+  });
+
+  it('advises instead of guessing when the call is quoted or not in command position', () => {
+    for (const cmd of [
+      "sh -c 'codespec hook stop'", // an invocation hidden inside a string
+      './run codespec hook stop', // passed as arguments to another command
+    ]) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, cmd).toBe('present');
+      if (r.kind === 'present') expect(r.advice, cmd).toEqual([cmd]);
+    }
+  });
+
+  it('a specode call quoted for `sh -c` still counts as an installed hook', () => {
+    for (const cmd of ["sh -c 'specode hook stop'", 'bash -lc "specode hook stop"', "eval 'specode hook stop'"]) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      expect(mergeStopHook(JSON.stringify(doc)), cmd).toEqual({ kind: 'present' });
+    }
+  });
+
+  it('a printed mention is not an installed hook and does not block migration', () => {
+    const doc = {
+      hooks: {
+        Stop: [
+          { hooks: [{ type: 'command', command: "echo 'specode hook stop'" }] },
+          { hooks: [{ type: 'command', command: 'npx --no-install codespec hook stop' }] },
+        ],
+      },
+    };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    const written = JSON.stringify(content(r));
+    expect(written).toContain("echo 'specode hook stop'"); // the echo is kept verbatim
+    expect(written).toContain('npx --no-install specode hook stop'); // the dead call is migrated, not dropped
+    expect(written).not.toContain('codespec');
+  });
+
+  it('a printed mention alone does not block installing the hook', () => {
+    const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: "echo 'specode hook stop'" }] }] } };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    const stop = (content(r) as { hooks: { Stop: unknown[] } }).hooks.Stop;
+    expect(stop).toHaveLength(2); // the echo plus the appended real hook
+    expect(r.kind === 'merged' ? (r.advice ?? []) : []).toEqual([]);
+  });
+
+  it('migrates the call and leaves a log argument in the same command untouched', () => {
+    for (const [before, after] of [
+      ['codespec hook stop && echo codespec hook stop', 'specode hook stop && echo codespec hook stop'],
+      ["codespec hook stop; printf 'codespec hook stop done'", "specode hook stop; printf 'codespec hook stop done'"],
+    ] as const) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: before }] }] } };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, before).toBe('merged');
+      expect(JSON.stringify(content(r))).toContain(`"command":"${after}"`);
+    }
+  });
+
+  it('launchers with one leading argument are migrated too', () => {
+    for (const [before, after] of [
+      ['timeout 30s npx --no-install codespec hook stop', 'timeout 30s npx --no-install specode hook stop'],
+      ['nice -n 5 codespec hook stop', 'nice -n 5 specode hook stop'],
+      ['nice -n5 codespec hook stop', 'nice -n5 specode hook stop'],
+      ['nice --adjustment 5 codespec hook stop', 'nice --adjustment 5 specode hook stop'],
+      ['nice --adjustment=5 codespec hook stop', 'nice --adjustment=5 specode hook stop'],
+      ['nice codespec hook stop', 'nice specode hook stop'],
+    ] as const) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: before }] }] } };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, before).toBe('merged');
+      expect(JSON.stringify(content(r))).toContain(`"command":"${after}"`);
+    }
+  });
+
+  it('launcher shapes beyond a flags + one-argument prefix stay manual', () => {
+    const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'timeout -s KILL 30s codespec hook stop' }] }] } };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('present');
+    if (r.kind === 'present') expect(r.advice).toEqual(['timeout -s KILL 30s codespec hook stop']);
+  });
+
+  it('a mention that is a launchers own argument stays manual', () => {
+    // `codespec` is the value of `nice -n` and the duration of `timeout` —
+    // not a command to rewrite; both are kept and advised.
+    for (const cmd of ['nice -n codespec hook stop', 'timeout codespec hook stop']) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, cmd).toBe('present');
+      if (r.kind === 'present') expect(r.advice, cmd).toEqual([cmd]);
+    }
+  });
+
+  it('a mention that is a redirect target is an argument, not a call', () => {
+    // `x > codespec` writes to a file named codespec — kept and advised.
+    for (const cmd of ['x > codespec hook stop', 'x < codespec hook stop']) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, cmd).toBe('present');
+      if (r.kind === 'present') expect(r.advice, cmd).toEqual([cmd]);
+    }
+  });
+
+  it('a quote consumed as a shell option value or left after bare launchers is a literal', () => {
+    // `bash -o '…'` — the string is the -o option name (bash errors, nothing
+    // runs); `env '…'` — env treats it as a program name, not a script;
+    // `nice -n '…'` — the string is the adjustment value. All literal: the
+    // hook is still installed.
+    for (const cmd of ["bash -o 'specode hook stop'", "env 'specode hook stop'", "nice -n 'specode hook stop'"]) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      expect(mergeStopHook(JSON.stringify(doc)).kind, cmd).toBe('merged');
+    }
+  });
+
+  it('an unterminated quote makes the rest a literal mention', () => {
+    const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: "echo 'codespec hook stop" }] }] } };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    expect(JSON.stringify(content(r))).toContain(STOP_HOOK_COMMAND);
+  });
+
+  it('`nice` without an adjustment does not swallow the real command', () => {
+    // `nice CMD ARG`: ./cleanup is the command; `codespec hook stop` is only
+    // its argument — kept and advised, never rewritten or dropped.
+    const doc = {
+      hooks: {
+        Stop: [
+          { hooks: [{ type: 'command', command: 'nice ./cleanup codespec hook stop' }] },
+          { hooks: [{ type: 'command', command: 'npx --no-install specode hook stop' }] },
+        ],
+      },
+    };
+    const r = mergeStopHook(JSON.stringify(doc));
+    // the file is left untouched and the command is advised — not dropped,
+    // even though a specode hook is installed next to it
+    expect(r.kind).toBe('present');
+    if (r.kind === 'present') expect(r.advice).toEqual(['nice ./cleanup codespec hook stop']);
+  });
+
+  it('`sh -c --` and bundled `-cx` run the string: specode counts, codespec is advised', () => {
+    for (const cmd of [
+      "sh -c -- 'specode hook stop'",
+      "bash -cx 'specode hook stop'",
+      "env bash -lc 'specode hook stop'",
+      "bash -o pipefail -c 'specode hook stop'",
+      "bash -O extglob -c 'specode hook stop'",
+      "bash --rcfile rc -c 'specode hook stop'",
+      "bash --init-file rc -c 'specode hook stop'",
+      // bash runs these: each o/O in a cluster consumes one following word,
+      // wherever the letters sit — verified against bash itself
+      "bash -oc pipefail 'specode hook stop'",
+      "bash -co pipefail 'specode hook stop'",
+      "bash -c -o pipefail 'specode hook stop'",
+    ]) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      expect(mergeStopHook(JSON.stringify(doc)), cmd).toEqual({ kind: 'present' });
+    }
+    for (const cmd of [
+      "sh -c -- 'codespec hook stop && ./cleanup'",
+      "bash -cx 'codespec hook stop'",
+      "bash -o pipefail -c 'codespec hook stop'",
+    ]) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, cmd).toBe('present');
+      if (r.kind === 'present') expect(r.advice, cmd).toEqual([cmd]);
+    }
+    // an option string without -c is just a filename argument
+    const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: "sh -x 'codespec hook stop'" }] }] } };
+    expect(mergeStopHook(JSON.stringify(doc)).kind).toBe('merged');
+    // an operand between the shell and the quote is not a script either
+    const doc2 = { hooks: { Stop: [{ hooks: [{ type: 'command', command: "sh file.sh 'specode hook stop'" }] }] } };
+    expect(mergeStopHook(JSON.stringify(doc2)).kind).toBe('merged');
+  });
+
+  it('an escaped quote inside a double-quoted string does not end the string', () => {
+    // `codespec hook stop` here sits inside the outer "…" after an escaped
+    // quote — a literal mention, never a call: the hook is still installed.
+    const cmd = String.raw`printf "value \" codespec hook stop"`;
+    const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    expect(JSON.stringify(content(r))).toContain(STOP_HOOK_COMMAND);
+  });
+
+  it('`+o`/`+O` shell options consume a value too', () => {
+    const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: "bash +o pipefail -c 'specode hook stop'" }] }] } };
+    expect(mergeStopHook(JSON.stringify(doc))).toEqual({ kind: 'present' });
+  });
+
+  it('a mixed migration advises the kept call inside the rewritten command', () => {
+    const doc = {
+      hooks: {
+        Stop: [{ hooks: [{ type: 'command', command: 'codespec hook stop && /opt/tools/codespec hook stop' }] }],
+      },
+    };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    const written = JSON.stringify(content(r));
+    expect(written).toContain('specode hook stop && /opt/tools/codespec hook stop');
+    // the advice names the command as saved, so the remaining old call is visible
+    if (r.kind === 'merged') expect(r.advice).toEqual(['specode hook stop && /opt/tools/codespec hook stop']);
+  });
+
+  it('invalid JSON is refused, never overwritten', () => {
+    const r = mergeStopHook('{ "hooks": ');
+    expect(r.kind).toBe('invalid');
+    if (r.kind === 'invalid') expect(r.reason).toMatch(/JSON/);
+  });
+
+  it('a non-object document or an unexpected hooks shape is refused', () => {
+    for (const raw of ['[]', '"x"', 'null', '{"hooks": []}', '{"hooks": {"Stop": {}}}', '{"hooks": {"Stop": [1]}}', '{"hooks": {"Stop": [{"hooks": "x"}]}}']) {
+      expect(mergeStopHook(raw).kind, raw).toBe('invalid');
+    }
+  });
+
+  it('own keys named like prototype members survive the merge', () => {
+    const r = mergeStopHook('{"__proto__": {"x": 1}, "constructor": 2}');
+    const doc = content(r);
+    expect(Object.hasOwn(Object(doc), '__proto__')).toBe(true);
+    expect(JSON.stringify(doc)).toContain('"__proto__":{"x":1}');
+    expect(JSON.stringify(doc)).toContain('"constructor":2');
+  });
+
+  const settingsArb = fc.record(
+    {
+      other: fc.dictionary(fc.string({ maxLength: 8 }).filter((k) => k !== 'hooks'), fc.jsonValue(), { maxKeys: 4 }),
+      hookEvents: fc.dictionary(
+        fc.constantFrom('PreToolUse', 'PostToolUse', 'Stop', 'Notification'),
+        fc.array(fc.record({ matcher: fc.string({ maxLength: 5 }), hooks: fc.array(fc.record({ type: fc.constant('command'), command: fc.string({ maxLength: 12 }) }), { maxLength: 2 }) }), { maxLength: 2 }),
+      ),
+    },
+    { requiredKeys: ['other'] },
+  ).map(({ other, hookEvents }) => (hookEvents === undefined ? { ...other } : { ...other, hooks: hookEvents }));
+
+  /** Every JSON path of `a` (objects by key, arrays by index) exists in `b` with the same leaf value. */
+  function keptIn(a: unknown, b: unknown): boolean {
+    if (Array.isArray(a)) return Array.isArray(b) && a.every((x, i) => keptIn(x, b[i]));
+    if (typeof a === 'object' && a !== null) {
+      if (typeof b !== 'object' || b === null || Array.isArray(b)) return false;
+      return Object.entries(a).every(([k, x]) => Object.hasOwn(b, k) && keptIn(x, Object.getOwnPropertyDescriptor(b, k)?.value));
+    }
+    return Object.is(a, b) || (a === 0 && b === 0);
+  }
+
+  it('PBT: the merge never drops or changes an existing key', () => {
+    fc.assert(
+      fc.property(settingsArb, (settings) => {
+        const r = mergeStopHook(JSON.stringify(settings));
+        if (r.kind === 'present') return;
+        expect(keptIn(settings, content(r))).toBe(true);
+      }),
+    );
+  });
+
+  it('PBT: merging twice equals merging once', () => {
+    fc.assert(
+      fc.property(settingsArb, (settings) => {
+        const once = mergeStopHook(JSON.stringify(settings));
+        const text = once.kind === 'merged' || once.kind === 'created' ? once.content : JSON.stringify(settings);
+        expect(mergeStopHook(text)).toEqual({ kind: 'present' });
+      }),
+    );
+  });
+
+  it('PBT: arbitrary text never throws and a write always holds the hook', () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.json()), (raw) => {
+        const r = mergeStopHook(raw);
+        if (r.kind === 'created' || r.kind === 'merged') expect(mergeStopHook(r.content)).toEqual({ kind: 'present' });
+      }),
+    );
+  });
+});
+
+describe('cmdInit --with-hooks', () => {
+  const dirs: string[] = [];
+  const tmp = (): string => {
+    const d = mkdtempSync(join(tmpdir(), 'specode-init-hooks-'));
+    dirs.push(d);
+    writeFileSync(join(d, 'package.json'), '{}');
+    return d;
+  };
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+  const settingsPath = (d: string): string => join(d, '.claude', 'settings.json');
+
+  it('writes .claude/settings.json with the Stop hook', async () => {
+    const dir = tmp();
+    const { result, error } = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true });
+    expect(error).toBeUndefined();
+    expect(result?.written).toContain('.claude/settings.json');
+    expect(JSON.parse(readFileSync(settingsPath(dir), 'utf8'))).toEqual({ hooks: { Stop: [{ hooks: [HOOK] }] } });
+  });
+
+  it('without the flag no settings file is written', async () => {
+    const dir = tmp();
+    const { result } = await cmdInit({ cwd: dir, greenfield: true });
+    expect(result?.written).not.toContain('.claude/settings.json');
+  });
+
+  it('merges into existing settings, and a re-run skips it', async () => {
+    const dir = tmp();
+    mkdirSync(join(dir, '.claude'));
+    writeFileSync(settingsPath(dir), JSON.stringify({ model: 'x', hooks: { PreToolUse: [] } }));
+    const first = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true });
+    expect(first.result?.written).toContain('.claude/settings.json');
+    const doc = JSON.parse(readFileSync(settingsPath(dir), 'utf8'));
+    expect(doc).toEqual({ model: 'x', hooks: { PreToolUse: [], Stop: [{ hooks: [HOOK] }] } });
+    const second = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true, force: true });
+    expect(second.result?.skipped).toContain('.claude/settings.json');
+    expect(JSON.parse(readFileSync(settingsPath(dir), 'utf8'))).toEqual(doc);
+  });
+
+  it('invalid settings are left untouched, even with --force, and reported skipped', async () => {
+    const dir = tmp();
+    mkdirSync(join(dir, '.claude'));
+    writeFileSync(settingsPath(dir), '{ broken');
+    const { result, error } = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true, force: true });
+    expect(error).toBeUndefined();
+    expect(result?.skipped).toContain('.claude/settings.json');
+    expect(result?.warnings.map((w) => w.code)).toEqual(['CLAUDE_SETTINGS_INVALID']);
+    expect(result?.warnings[0]?.message).toContain('.claude/settings.json');
+    expect(result?.warnings[0]?.fix).toContain(STOP_HOOK_COMMAND);
+    expect(readFileSync(settingsPath(dir), 'utf8')).toBe('{ broken');
+  });
+
+  it('a settings path that is not a regular file is not written through', async () => {
+    const dir = tmp();
+    mkdirSync(join(dir, '.claude', 'settings.json'), { recursive: true });
+    const { result } = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true });
+    expect(result?.skipped).toContain('.claude/settings.json');
+    expect(result?.warnings.map((w) => w.code)).toEqual(['CLAUDE_SETTINGS_INVALID']);
+  });
+
+  it('an unmigratable codespec-era command is kept and warned, in English and Japanese', async () => {
+    const dir = tmp();
+    mkdirSync(join(dir, '.claude'));
+    writeFileSync(settingsPath(dir), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: '/opt/tools/codespec hook stop' }] }] } }));
+    const { result } = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true });
+    const w = result?.warnings[0];
+    expect(w?.code).toBe('HOOK_COMMAND_LEGACY');
+    // the kept command is named in every output, and the fix never asks for
+    // an init re-run (it would stop at CONFIG_EXISTS) or a file deletion
+    expect(w?.message).toContain('/opt/tools/codespec hook stop');
+    expect(w?.fix).not.toMatch(/re-run|init|delete|remove/i);
+    const ja = hookText('ja').settingsWarning(w!);
+    expect(ja.message).toContain('/opt/tools/codespec hook stop');
+    expect(ja.why).toContain('codespec');
+    expect(ja.fix).toContain('specode hook stop');
+    expect(readFileSync(settingsPath(dir), 'utf8')).toContain('/opt/tools/codespec hook stop');
+  });
+});

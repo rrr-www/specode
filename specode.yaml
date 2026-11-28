@@ -1,0 +1,33 @@
+version: 1
+mode: enforce
+specPaths:
+  - tests/**
+  - "**/*.test.ts"
+  - "**/*.spec.ts"
+  - AGENTS.md
+riskTiers:
+  tier2:
+    - src/domain/**
+    - tests/**
+    - "**/*.test.ts"
+    - "**/*.spec.ts"
+    - AGENTS.md
+    - specode.yaml
+    - .specode.lock.json
+  tier1:
+    - src/**
+  tier0:
+    - docs/**
+    - "*.md"
+    - LICENSE
+escapeHatches:
+  languages:
+    - typescript
+    - python
+  rules:
+    - type_bypass
+    - lint_bypass
+    - test_skip
+decisionCard:
+  llm: true
+  maxFilesForLlm: 20
