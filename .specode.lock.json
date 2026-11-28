@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-28T21:35:02.157Z",
-  "reason": "untrack node_modules symlink: regression tests for git hygiene and gitignore trailing-slash fix",
+  "lockedAt": "2026-11-28T21:47:11.126Z",
+  "reason": "quality gates, coverage, and Japanese deep-path output",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -295,6 +295,11 @@
       "lines": 68,
       "testCount": 6
     },
+    "tests/specs/cli-text-catalogs.spec.ts": {
+      "sha256": "43fdfccefefc4bcc0e9b0ce68b06421c85f327dcbc266135af5773fecf7ee6fb",
+      "lines": 222,
+      "testCount": 7
+    },
     "tests/specs/cli-usage.spec.ts": {
       "sha256": "d6441be079c40233fa8326485d69d4871250ab2c19f513713b307efa9f9c16af",
       "lines": 161,
@@ -344,6 +349,11 @@
       "sha256": "168d5e811d1d6e0b4a8ea13ea11504fefc4bc52076fb33b87bf29e84363700f1",
       "lines": 109,
       "testCount": 4
+    },
+    "tests/specs/deep-path-ja.spec.ts": {
+      "sha256": "23854f3e39d7fc758b15ac2c9417dfad2d893517a1a738f3762852ea93704375",
+      "lines": 175,
+      "testCount": 5
     },
     "tests/specs/deep-path-root.spec.ts": {
       "sha256": "679d1de8056de84331b5959e46895279fd1702e85676a7676978511f91735946",
@@ -481,9 +491,9 @@
       "testCount": 6
     },
     "tests/specs/git-adapter.spec.ts": {
-      "sha256": "af280e4092eaea550225d19ecb3841f0bae2dc9c414d7576fad703e9d011fe88",
-      "lines": 273,
-      "testCount": 21
+      "sha256": "2df99ae39acf971058e4f2956d15020b22e4ac48677ac9345c1558e2d169b48f",
+      "lines": 283,
+      "testCount": 22
     },
     "tests/specs/github-adapter-reliability.spec.ts": {
       "sha256": "cca0639fcf6316d359486ada003382e002138f3c43129fdebacd340a8a1ae731",
@@ -610,8 +620,13 @@
       "lines": 425,
       "testCount": 29
     },
+    "tests/specs/pipeline-io.spec.ts": {
+      "sha256": "ee60ee921cb3c62acfc5ec5118b9f8020efc2581fe2846272ae38f999b9daf70",
+      "lines": 61,
+      "testCount": 2
+    },
     "tests/specs/pipeline-paths.spec.ts": {
-      "sha256": "e63f6be03feebe6250a0411e9c6ea3844830398a332e4c98f47116b42eb21c63",
+      "sha256": "1db5efa3e0cba6920a1863bac774fc9d49bd196fc826999416b1e373862371f8",
       "lines": 416,
       "testCount": 18
     },
@@ -629,6 +644,11 @@
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",
       "lines": 117,
       "testCount": 12
+    },
+    "tests/specs/release-quality.spec.ts": {
+      "sha256": "13993b44f1a2f1686f343a7b66e147db64528b39d0b7c7b64fd0d529c5e4ebf9",
+      "lines": 85,
+      "testCount": 8
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
       "sha256": "21347d682ae03c972fdfe21cf2f36c1e1a75904a981386f4e6052a84e9f7ca6e",
@@ -801,8 +821,8 @@
       "testCount": 6
     },
     "tests/specs/tier0-gate.spec.ts": {
-      "sha256": "23a176697a17598f8ff9dc040594d94f68b6cca0a2b03155ed4baefb0cb1a606",
-      "lines": 382,
+      "sha256": "d68ac737f544bead97b2c12110d37c7aff8a77a9042f9f04429a9bfcd09b6398",
+      "lines": 385,
       "testCount": 22
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
