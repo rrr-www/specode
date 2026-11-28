@@ -3,6 +3,7 @@
  * benchmark are CI-enforced, the build is portable, and portability is
  * exercised outside Linux.
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
@@ -47,7 +48,6 @@ describe('release quality gates', () => {
     expect(runs).not.toContain('npm install -g npm@latest');
   });
 
-
   it('the postbuild step is portable Node rather than a POSIX chmod command', () => {
     expect(pkg.scripts['postbuild']).toBe('node scripts/postbuild.mjs');
     expect(pkg.scripts['postbuild']).not.toContain('chmod');
@@ -68,13 +68,18 @@ describe('release quality gates', () => {
     expect(coverage?.thresholds?.['src/domain/**']).toMatchObject({ lines: 95, statements: 95, functions: 95, branches: 95 });
   });
 
+  it('the dependency directory is ignored and not tracked in the repository', () => {
+    expect(readFileSync('.gitignore', 'utf8')).toMatch(/^node_modules$/m);
+    expect(execFileSync('git', ['ls-files', 'node_modules'], { encoding: 'utf8' }).trim()).toBe('');
+  });
+
   it('package metadata and the changelog name the canonical repository and package history consistently', () => {
     for (const url of [pkg.repository?.url, pkg.bugs, pkg.homepage]) {
-      expect(url).toContain('github.com/rrr-www/codespec');
-      expect(url).not.toContain('github.com/rrr-www/specode');
+      expect(url).toContain('github.com/rrr-www/specode');
+      expect(url).not.toContain('github.com/rrr-www/codespec');
     }
     const changelog = readFileSync('CHANGELOG.md', 'utf8').replace(/\s+/g, ' ');
-    expect(changelog).toContain('the `codespec` name was already taken');
+    expect(changelog).toContain('First public release on npm as `specode`');
     expect(changelog).not.toContain('the `specode` name was already taken');
   });
 });
