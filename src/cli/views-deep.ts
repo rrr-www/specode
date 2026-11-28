@@ -8,14 +8,17 @@ import { JSON_VERSION, genericReportSchema, jsonViolations, toJsonText } from '.
 import type { View } from './dispatch.js';
 import { formatMutationScore } from '../domain/mutation.js';
 import { specGapQuestion } from '../domain/spec-gaps.js';
+import { cardText } from '../domain/decision-card-text.js';
+import { deepText } from './views-deep-text.js';
 import type { MutateResult } from './commands/mutate.js';
 import type { EvidenceResult } from './commands/evidence.js';
 import type { AuditResult } from './commands/audit.js';
-import { llmWasNotCalled } from './commands/remediate.js';
 import type { RemediateResult } from './commands/remediate.js';
 import type { ResolveThreadsResult } from './commands/resolve-threads.js';
 import type { LearnResult } from './commands/learn.js';
 import type { GcResult } from './commands/gc.js';
+import { yamlQuote } from '../domain/learn.js';
+import type { Locale } from '../domain/locale.js';
 
 export const mutateView = (dryRun: boolean): View<MutateResult> => ({
   json: (r) =>
@@ -36,13 +39,15 @@ export const mutateView = (dryRun: boolean): View<MutateResult> => ({
       survivors: r.report.survivors.map((s) => ({ ...s, question: specGapQuestion(s) })),
       ...(r.reportPath !== undefined ? { reportPath: r.reportPath } : {}),
     }),
-  text: (r, color) => {
+  text: (r, color, locale) => {
+    const T = deepText(locale);
     const m = r.report;
     if (dryRun) {
-      return { stdout: `${paint(color, 'cyan', '◦')} dry-run — ${r.mutantsPlanned} mutant(s) would run${r.testCommandConfigured ? '' : ` (configure mutation.${r.judge === 'spec' ? 'specCommand' : 'testCommand'} to execute)`}\n` };
+      const missing = r.testCommandConfigured ? null : r.judge === 'spec' ? 'specCommand' : 'testCommand';
+      return { stdout: `${paint(color, 'cyan', '◦')} ${T.dryRun(r.mutantsPlanned, missing)}\n` };
     }
     // "(locked specs)" only when the run was restricted to them by construction.
-    const locked = r.judge === 'spec' && r.specScope === 'locked-files' ? ' (locked specs)' : '';
+    const locked = r.judge === 'spec' && r.specScope === 'locked-files';
     // Surviving mutants are spec gaps a human still has to answer — on a pass
     // too, a score above the threshold does not make them disappear.
     const gaps =
@@ -51,21 +56,16 @@ export const mutateView = (dryRun: boolean): View<MutateResult> => ({
         : '\n' +
           m.survivors
             .slice(0, 10)
-            .map((s) => `  ${s.file}:${s.line} [${s.kind}] '${s.original}' → '${s.replacement}'\n  Spec gap: ${specGapQuestion(s)}\n  Fix: ${s.hint}`)
+            .map((s) => `  ${s.file}:${s.line} [${s.kind}] '${s.original}' → '${s.replacement}'\n  ${T.specGap}: ${specGapQuestion(s, cardText(locale).gaps)}\n  ${T.fix}: ${T.mutationHint(s.original, s.replacement, s.file, s.line)}`)
             .join('\n');
     if (m.passed) {
       return {
-        stdout:
-          `${paint(color, 'green', '✓')} mutation score${locked} ${formatMutationScore(m.score)} — ${m.killed}/${m.total} killed` +
-          (m.timeouts > 0 ? `, ${m.timeouts} timeout` : '') +
-          (r.reportPath !== undefined ? ` → ${r.reportPath}` : '') +
-          gaps +
-          '\n',
+        stdout: `${paint(color, 'green', '✓')} ${T.mutationPassed(formatMutationScore(m.score), m.killed, m.total, m.timeouts, r.reportPath, locked)}${gaps}\n`,
       };
     }
     return {
       stdout:
-        `${paint(color, 'red', '✖')} mutation score${locked} ${formatMutationScore(m.score)} below threshold — ${m.survived} survived, ${m.timeouts} timeout\n` +
+        `${paint(color, 'red', '✖')} ${T.mutationFailed(formatMutationScore(m.score), m.survived, m.timeouts, locked)}\n` +
         gaps.slice(1) +
         '\n',
     };
@@ -83,17 +83,18 @@ export const evidenceView: View<EvidenceResult> = {
       stats: { records: r.records.length },
     }),
   text: (r, color, locale) => {
+    const T = deepText(locale);
     if (r.recorded !== undefined) {
       const rec = r.recorded;
       const mark = rec.exitCode === 0 ? paint(color, 'green', '✓') : paint(color, 'red', '✖');
-      return { stdout: `${mark} evidence '${rec.kind}' @ ${rec.sha.slice(0, 8)} — exit ${rec.exitCode}, ${rec.durationMs}ms\n` };
+      return { stdout: `${mark} ${T.evidenceRecorded(rec.kind, rec.sha.slice(0, 8), rec.exitCode, rec.durationMs)}\n` };
     }
     if (r.records.length === 0) {
-      return { stdout: 'no evidence recorded — run `specode evidence --kind <name> -- <command...>`\n' };
+      return { stdout: `${T.noEvidence}\n` };
     }
     return {
       stdout: r.records
-        .map((x) => `  ${x.kind.padEnd(12)} ${x.sha.slice(0, 8)}  exit ${x.exitCode}  ${x.recordedAt}  ${x.command.join(' ')}\n`)
+        .map((x) => `${T.evidenceRow(x.kind, x.sha.slice(0, 8), x.exitCode, x.recordedAt, x.command.join(' '))}\n`)
         .join(''),
       stderr: r.violations.map((v) => `${formatViolations([v], color, locale)}\n`).join(''),
     };
@@ -111,31 +112,15 @@ export const auditView: View<AuditResult> = {
       stats: { findings: r.findings.length },
       reportPath: r.reportPath,
     }),
-  text: (r, color) => ({
-    stdout: `${paint(color, 'cyan', '◦')} audit (${r.source}) — ${r.findings.length} finding(s) → ${r.reportPath}\n`,
+  text: (r, color, locale) => ({
+    stdout: `${paint(color, 'cyan', '◦')} ${deepText(locale).audit(r.source, r.findings.length, r.reportPath)}\n`,
   }),
   exitCode: (r) => r.exitCode,
 };
 
 /** One line saying why the LLM produced no patch, with a single-action Fix. */
-function llmFallbackLine(r: RemediateResult): string {
-  const reason = r.llmFallbackReason;
-  if (reason === undefined) return '';
-  const what = `${reason}${r.llmFallbackDetail !== undefined ? `: ${r.llmFallbackDetail}` : ''}`;
-  if (reason === 'output_truncated') {
-    // The provider stopped at the output cap: the call was made (and counted), the patch is unusable.
-    return `  LLM: no usable patch (${what}). Fix: raise llm.maxOutputTokensPerCall in specode.yaml (needs human review) or fix the violations manually.\n`;
-  }
-  if (!llmWasNotCalled(reason)) {
-    return `  LLM: no usable patch (${what}). Fix: fix the violations manually, or retry once the provider responds.\n`;
-  }
-  const fix =
-    reason === 'missing_api_key'
-      ? 'set SPECODE_LLM_API_KEY and re-run `specode remediate`.'
-      : reason === 'input_cap_exceeded' || reason === 'run_budget_exceeded'
-        ? 'raise the `llm.*` limit in specode.yaml (needs human review) or fix the violations manually.'
-        : 'correct the SPECODE_LLM_PROVIDER / SPECODE_LLM_BASE_URL settings and re-run.';
-  return `  LLM: not called (${what}) — no attempt consumed. Fix: ${fix}\n`;
+function llmFallbackLine(r: RemediateResult, locale: Locale | undefined): string {
+  return r.llmFallbackReason === undefined ? '' : deepText(locale).llmFallbackLine(r.llmFallbackReason, r.llmFallbackDetail);
 }
 
 export const remediateView: View<RemediateResult> = {
@@ -150,14 +135,15 @@ export const remediateView: View<RemediateResult> = {
       ...(r.llmFallbackDetail !== undefined ? { llmFallbackDetail: r.llmFallbackDetail } : {}),
     }),
   text: (r, color, locale) => {
+    const T = deepText(locale);
     if (r.status === 'clean') {
-      return { stdout: `${paint(color, 'green', '✓')} remediate — clean after ${r.editsApplied} edit(s)\n` };
+      return { stdout: `${paint(color, 'green', '✓')} ${T.remediateClean(r.editsApplied)}\n` };
     }
     const head =
       r.status === 'stuck'
-        ? `${paint(color, 'red', '✖')} remediate — STUCK (${r.attempts.length} attempts). Human needed.`
-        : `${paint(color, 'yellow', '⚠')} remediate — open (${r.attempts.length} attempt(s), ${r.editsApplied} edit(s) applied)`;
-    return { stderr: `${head}\n${llmFallbackLine(r)}${formatViolations(r.violations, color, locale)}\n` };
+        ? `${paint(color, 'red', '✖')} ${T.remediateStuck(r.attempts.length)}`
+        : `${paint(color, 'yellow', '⚠')} ${T.remediateOpen(r.attempts.length, r.editsApplied)}`;
+    return { stderr: `${head}\n${llmFallbackLine(r, locale)}${formatViolations(r.violations, color, locale)}\n` };
   },
   exitCode: (r) => r.exitCode,
 };
@@ -171,8 +157,8 @@ export const resolveThreadsView: View<ResolveThreadsResult> = {
       violations: [],
       stats: { resolved: r.resolved.length, skipped: r.skipped, complete: r.complete ? 1 : 0 },
     }),
-  text: (r, color) => ({
-    stdout: `${paint(color, 'green', '✓')} resolved ${r.resolved.length} outdated bot thread(s), skipped ${r.skipped}${r.complete ? '' : ' (scan incomplete: page cap reached, re-run to continue)'}\n`,
+  text: (r, color, locale) => ({
+    stdout: `${paint(color, 'green', '✓')} ${deepText(locale).resolveThreads(r.resolved.length, r.skipped, r.complete)}\n`,
   }),
   exitCode: (r) => r.exitCode,
 };
@@ -196,17 +182,21 @@ export const learnView: View<LearnResult> = {
       incidents: [...r.incidents],
       proposals: [...r.proposals],
     }),
-  text: (r, color) => ({
-    stdout:
-      `${paint(color, 'cyan', '◦')} learn — ${r.scanned} commit(s) scanned, ${r.incidents.length} incident(s), ${r.proposals.length} proposal(s) → ${r.reportPath}\n` +
-      (r.issues !== undefined
-        ? `  issues: ${r.issues.opened} opened, ${r.issues.alreadyFiled} already filed, ${r.issues.deferred} deferred to a later run\n`
-        : '') +
-      r.proposals
-        .slice(0, 10)
-        .map((p) => `  [${p.kind}] ${p.message}\n  Fix: ${p.fix}\n`)
-        .join(''),
-  }),
+  text: (r, color, locale) => {
+    const T = deepText(locale);
+    return {
+      stdout:
+        `${paint(color, 'cyan', '◦')} ${T.learn(r.scanned, r.incidents.length, r.proposals.length, r.reportPath)}\n` +
+        (r.issues !== undefined ? T.learnIssues(r.issues.opened, r.issues.alreadyFiled, r.issues.deferred) : '') +
+        r.proposals
+          .slice(0, 10)
+          .map((p) => {
+            const quoted = p.glob === undefined ? undefined : yamlQuote(p.glob);
+            return `  [${p.kind}] ${T.learnProposalMessage(p.kind, p.incidentSha, p.path)}\n  ${T.fix}: ${T.learnProposalFix(p.kind, p.path, quoted)}\n`;
+          })
+          .join(''),
+    };
+  },
   exitCode: (r) => r.exitCode,
 };
 
@@ -220,9 +210,10 @@ export const gcView: View<GcResult> = {
       stats: { findings: r.findings.length },
     }),
   text: (r, color, locale) => {
-    if (r.findings.length === 0) return { stdout: `${paint(color, 'green', '✓')} gc — no entropy found\n` };
-    let out = `${paint(color, 'yellow', '⚠')} gc — ${r.findings.length} finding(s)\n\n${formatViolations([...r.findings], color, locale)}\n`;
-    if (r.exitCode === 0) out += paint(color, 'yellow', `\nmode=observe → findings reported but not blocking (exit 0)\n`);
+    const T = deepText(locale);
+    if (r.findings.length === 0) return { stdout: `${paint(color, 'green', '✓')} ${T.gcClean}\n` };
+    let out = `${paint(color, 'yellow', '⚠')} ${T.gcFindings(r.findings.length)}\n\n${formatViolations([...r.findings], color, locale)}\n`;
+    if (r.exitCode === 0) out += paint(color, 'yellow', `\n${T.gcObserve}\n`);
     return { stdout: out };
   },
   exitCode: (r) => r.exitCode,

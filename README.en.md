@@ -564,7 +564,7 @@ else English. GitHub-hosted runners use `C.UTF-8`, so set `language: ja` in
 `specode.yaml` for a Japanese PR card. Machine codes (`ESCAPE_HATCH`, …), paths and
 the `--json` output are never translated. Japanese covers `init`, `lock`, `check`,
 `card`, `ci`, `--help`, the `check` violations and the config, git and usage errors;
-the messages of the deep-path commands are still English.
+the deep-path command messages.
 
 ### Environment variables
 
