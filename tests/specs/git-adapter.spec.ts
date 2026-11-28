@@ -11,6 +11,7 @@ import {
   getRepoState,
   listTrackedFiles,
   listUntrackedFiles,
+  listWorkingFiles,
   GitError,
   EMPTY_TREE_SHA,
 } from '../../src/adapters/git.js';
@@ -56,6 +57,15 @@ describe('git adapter (real temp repo)', () => {
     expect(files).toContain('src/a.ts');
     expect(files).toContain('README.md');
     for (const f of files) expect(f).not.toContain('\\');
+  });
+
+  it('separates tracked and untracked files in one tagged working-tree listing', async () => {
+    writeFileSync(join(repo, 'H new-file.ts'), 'export const fresh = 1;\n');
+    const files = await listWorkingFiles(repo);
+    expect(files.tracked).toContain('src/a.ts');
+    expect(files.tracked).not.toContain('H new-file.ts');
+    expect(files.untracked).toContain('H new-file.ts');
+    rmSync(join(repo, 'H new-file.ts'));
   });
 
   it('returns empty diff for clean worktree vs HEAD', async () => {

@@ -363,7 +363,7 @@ describe('hostile git config and file names (end to end)', () => {
     expect(err instanceof PipelineError ? err.code : '').toBe('BASE_REF_EMPTY');
   });
 
-  it('check spawns git exactly 4 times (rev-parse, diff, ls-files ×2)', async () => {
+  it('check spawns git exactly 3 times (rev-parse, diff, one tagged ls-files)', async () => {
     if (process.platform === 'win32') return; // the counting wrapper is a POSIX sh script
     const { top } = await lockedRepo('');
     const bin = mkdtempSync(join(tmpdir(), 'specode-pp-bin-'));
@@ -386,7 +386,7 @@ describe('hostile git config and file names (end to end)', () => {
       restoreEnv('SPECODE_TEST_REAL_GIT', saved.real);
     }
     const calls = readFileSync(log, 'utf8').trim().split('\n');
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(3);
   });
 });
 

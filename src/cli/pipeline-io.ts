@@ -18,7 +18,7 @@ import { toPosixPath } from '../domain/types.js';
 import type { PosixPath } from '../domain/types.js';
 import { readStateFileCompat } from '../adapters/state-file.js';
 import { existsSync } from 'node:fs';
-import { listTrackedFiles, listUntrackedFiles } from '../adapters/git.js';
+import { listWorkingFiles } from '../adapters/git.js';
 import { countLines, readRegularFile, sha256Hex, walkFiles } from '../adapters/fs.js';
 
 import { LEGACY_CONFIG_FILE, LEGACY_LOCK_FILE, LEGACY_STATE_DIR } from '../domain/legacy.js';
@@ -80,8 +80,9 @@ export interface RepoListing {
 export async function listRepoFiles(root: string): Promise<RepoListing> {
   try {
     // A repo with zero commits has no tracked files yet, but its spec files
-    // still need locking — hence untracked too.
-    const [tracked, untracked] = await Promise.all([listTrackedFiles(root), listUntrackedFiles(root)]);
+    // still need locking — hence untracked too. One tagged ls-files pass
+    // keeps the fast path to a single spawn.
+    const { tracked, untracked } = await listWorkingFiles(root);
     return { all: [...tracked, ...untracked], untracked };
   } catch {
     return { all: await walkFiles(root), untracked: null };
@@ -109,16 +110,27 @@ export async function buildSpecEntries(
   cwd: string,
   files: readonly PosixPath[],
   prefetched?: ReadonlyMap<string, string>,
+  locked?: SpecLockManifest,
 ): Promise<SpecFileEntry[]> {
   const entries = await Promise.all(
     files.map(async (f) => {
       const hit = prefetched?.get(f as string);
       const content = hit !== undefined ? hit : await readRepoFile(cwd, f);
       if (content === null) return null;
+      const sha256 = sha256Hex(content);
+      const certified = locked?.files[f as string];
+      if (certified?.sha256 === sha256) {
+        return {
+          path: f,
+          sha256,
+          lines: certified.lines,
+          ...(certified.testCount !== undefined ? { testCount: certified.testCount } : {}),
+        };
+      }
       const testCount = countTestsForPath(content, f);
       return {
         path: f,
-        sha256: sha256Hex(content),
+        sha256,
         lines: countLines(content),
         ...(testCount !== undefined ? { testCount } : {}),
       };
