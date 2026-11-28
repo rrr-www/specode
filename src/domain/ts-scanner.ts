@@ -69,18 +69,17 @@ function settle(live: Reading[]): void {
 
 /** The line with every character no reading kept visible replaced by a space. */
 function render(line: string, shown: Uint8Array): string {
-  let from = shown.indexOf(0);
-  if (from < 0) return line;
+  if (shown.length === 0 || shown.indexOf(0) < 0) return line;
   const out: string[] = [];
-  let done = 0;
-  while (from >= 0) {
-    let to = shown.indexOf(1, from);
-    if (to < 0) to = line.length;
-    out.push(line.slice(done, from), ' '.repeat(to - from));
-    done = to;
-    from = shown.indexOf(0, to);
+  let mode = shown[0];
+  let start = 0;
+  for (let i = 1; i < shown.length; i += 1) {
+    if (shown[i] === mode) continue;
+    out.push(mode === 1 ? line.slice(start, i) : ' '.repeat(i - start));
+    mode = shown[i];
+    start = i;
   }
-  out.push(line.slice(done));
+  out.push(mode === 1 ? line.slice(start) : ' '.repeat(line.length - start));
   return out.join('');
 }
 
