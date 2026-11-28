@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-28T21:35:02.157Z",
-  "reason": "untrack node_modules symlink: regression tests for git hygiene and gitignore trailing-slash fix",
+  "lockedAt": "2026-11-28T23:51:23.761Z",
+  "reason": "spec public-release hygiene scanner and exporter",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -624,6 +624,16 @@
       "sha256": "c1f3e1ce4271ecea3f227feb8035c357ba1dafe157da0c5f5678f21af81af817",
       "lines": 299,
       "testCount": 32
+    },
+    "tests/specs/public-hygiene.spec.ts": {
+      "sha256": "ca256cb3cdbe142a32dfc5ecec3e48e5d6ada5e989b3de1b37b331a46a05cc9d",
+      "lines": 128,
+      "testCount": 7
+    },
+    "tests/specs/public-release-export.spec.ts": {
+      "sha256": "24bcc3612b5c7657e51c5a76d757bb5fb57ccf6fbd13a33ed0330443fb6773f9",
+      "lines": 81,
+      "testCount": 2
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",
