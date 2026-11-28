@@ -9,13 +9,20 @@ export default defineConfig({
     env: { SPECODE_LANG: 'en' },
     coverage: {
       provider: 'v8',
-      include: ['src/domain/**'],
+      include: ['src/**'],
+      exclude: ['src/index.ts'],
       reporter: ['text', 'json-summary'],
       thresholds: {
         lines: 95,
-        branches: 95,
-        functions: 95,
+        branches: 90,
+        functions: 90,
         statements: 95,
+        'src/domain/**': {
+          lines: 95,
+          branches: 95,
+          functions: 95,
+          statements: 95,
+        },
       },
     },
   },
