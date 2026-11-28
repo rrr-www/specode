@@ -61,7 +61,7 @@ describe('release quality gates', () => {
     expect(runs).toContain('npm run build');
   });
 
-  it('coverage measures the whole implementation while keeping the pure domain at the strict bar', () => {
+  it('coverage measures the implementation apart from the process bootstrap while keeping the pure domain at the strict bar', () => {
     expect(coverage?.include).toEqual(['src/**']);
     expect(coverage?.exclude).toEqual(['src/index.ts']);
     expect(coverage?.thresholds).toMatchObject({ lines: 95, statements: 95, functions: 90, branches: 90 });
