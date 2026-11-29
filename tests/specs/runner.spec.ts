@@ -44,12 +44,16 @@ describe('runCommand: termination is classified, never inferred', () => {
     expect(r.termination).toBe('spawn_error');
   });
 
-  it('an external SIGKILL (e.g. OOM killer) is a signal, not a timeout', async () => {
+  it('an external SIGKILL (e.g. OOM killer) is a signal on POSIX, never a timeout', async () => {
     const r = await runCommand(node('process.kill(process.pid, "SIGKILL")'), { cwd: dir, timeoutMs: 10_000 });
-    expect(r.termination).toBe('signal');
-    expect(r.signal).toBe('SIGKILL');
+    if (POSIX) {
+      expect(r.termination).toBe('signal');
+      expect(r.signal).toBe('SIGKILL');
+      expect(r.exitCode).toBeNull();
+    } else {
+      expect(r.termination).toBe('exit'); // Windows termination carries no POSIX signal
+    }
     expect(r.timedOut).toBe(false);
-    expect(r.exitCode).toBeNull();
   });
 
   it('output beyond maxBufferBytes is max_buffer, not a test failure', async () => {

@@ -37,7 +37,7 @@
     "test": "vitest run",
     "test:arch": "vitest run tests/arch",
     "test:coverage": "vitest run --coverage",
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --minify --charset=utf8 --outfile=dist/cli.js --banner:js='#!/usr/bin/env node\nimport { createRequire } from \"node:module\";const require = createRequire(import.meta.url);'",
+    "build": "node scripts/build.mjs",
     "postbuild": "node scripts/postbuild.mjs",
     "bench": "node scripts/bench.mjs",
     "benchmark": "node scripts/benchmark.mjs",

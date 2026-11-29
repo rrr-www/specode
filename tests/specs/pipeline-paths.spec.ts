@@ -5,11 +5,11 @@
  * the no-op `lock`.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import {
   accessSync,
-  chmodSync,
+  promises as fsp,
   constants as fsConstants,
   mkdirSync,
   mkdtempSync,
@@ -98,11 +98,6 @@ async function lockedRepo(pkg: string, extra: Record<string, string> = {}): Prom
 
 afterAll(() => {
   for (const r of tmpRoots) {
-    try {
-      chmodSync(join(r, 'src', 'secret.ts'), 0o644);
-    } catch {
-      // not every repo has the unreadable fixture
-    }
     rmSync(r, { recursive: true, force: true });
   }
 });
@@ -294,16 +289,20 @@ describe('non-regular and unreadable files', () => {
   });
 
   it('an unreadable changed file is a coded FILE_UNREADABLE error', async () => {
-    if (process.getuid?.() === 0) return; // root reads mode-000 files
     write(top, 'src/secret.ts', 'export const s = 1;\n');
-    chmodSync(join(top, 'src', 'secret.ts'), 0o000);
+    const original = fsp.readFile;
+    const denied = Object.assign(new Error('denied'), { code: 'EACCES' });
+    const spy = vi.spyOn(fsp, 'readFile').mockImplementation((path, options) => {
+      if (String(path).endsWith('secret.ts')) return Promise.reject(denied);
+      return original(path, options);
+    });
     try {
       const err: unknown = await runPipeline({ cwd: top }).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(PipelineError);
       expect(err instanceof PipelineError ? err.code : '').toBe('FILE_UNREADABLE');
       expect(err instanceof PipelineError ? err.issues[0]?.path : '').toBe('src/secret.ts');
     } finally {
-      chmodSync(join(top, 'src', 'secret.ts'), 0o644);
+      spy.mockRestore();
       rmSync(join(top, 'src', 'secret.ts'));
     }
   });
@@ -344,16 +343,17 @@ describe('lock is idempotent', () => {
 });
 
 describe('hostile git config and file names (end to end)', () => {
-  it('finds escape hatches in untracked non-ASCII, quoted and space-edged files under color.ui=always', async () => {
+  it('finds escape hatches in untracked non-ASCII, quoted and whitespace-containing files under color.ui=always', async () => {
     const { top } = await lockedRepo('');
     git(top, ['config', 'color.ui', 'always']);
     git(top, ['config', 'diff.external', '/bin/false']);
     git(top, ['config', 'diff.noprefix', 'true']);
     write(top, 'src/a.ts', 'export const a = 1;\nexport const z = y as any;\n');
-    for (const n of ['ログ.ts', 'q"t.ts', 'trail .ts']) write(top, `src/${n}`, 'export const x = y as any;\n');
+    const names = process.platform === 'win32' ? ['ログ.ts', "q't.ts", 'space name.ts'] : ['ログ.ts', 'q"t.ts', 'trail .ts'];
+    for (const n of names) write(top, `src/${n}`, 'export const x = y as any;\n');
     const p = await runPipeline({ cwd: top });
     expect(p.escapeViolations.map((v) => v.file as string).sort()).toEqual(
-      ['src/a.ts', 'src/q"t.ts', 'src/trail .ts', 'src/ログ.ts'].sort(),
+      ['src/a.ts', ...names.map((n) => `src/${n}`)].sort(),
     );
   });
 

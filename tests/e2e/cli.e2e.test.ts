@@ -4,11 +4,10 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { execFileSync, execFile, spawnSync } from 'node:child_process';
-import { promisify } from 'node:util';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   cardReportSchema,
   checkReportSchema,
@@ -18,19 +17,18 @@ import {
 } from '../../src/cli/json-schema.js';
 import { VERSION } from '../../src/version.js';
 
-const execFileAsync = promisify(execFile);
 const ROOT = join(import.meta.dirname, '..', '..');
 const CLI = join(ROOT, 'dist', 'cli.js');
 const RUN_TIMEOUT = 60_000;
 
-let greenfield: string;
-let brownfield: string;
+let greenfield = '';
+let brownfield = '';
 /** Files written next to (outside) a temp repo: event payloads, summaries, the fetch stub. */
 const sideFiles: string[] = [];
 
 /** A path next to `dir` (outside the repo), removed after all tests. */
 function sidePath(dir: string, suffix: string): string {
-  const p = join(dir, '..', `${dir.split('/').pop() ?? 'x'}-${suffix}`);
+  const p = join(dir, '..', `${basename(dir)}-${suffix}`);
   sideFiles.push(p);
   return p;
 }
@@ -73,8 +71,7 @@ function ciFreeEnv(): Record<string, string | undefined> {
   return out;
 }
 
-beforeAll(async () => {
-  await execFileAsync('npm', ['run', 'build', '--silent'], { cwd: ROOT, shell: false });
+beforeAll(() => {
   greenfield = mkdtempSync(join(tmpdir(), 'specode-e2e-gf-'));
   brownfield = mkdtempSync(join(tmpdir(), 'specode-e2e-bf-'));
   git(greenfield, ['init', '-q', '-b', 'main']);
@@ -96,8 +93,8 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  rmSync(greenfield, { recursive: true, force: true });
-  rmSync(brownfield, { recursive: true, force: true });
+  if (greenfield !== '') rmSync(greenfield, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  if (brownfield !== '') rmSync(brownfield, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   for (const p of sideFiles.splice(0)) rmSync(p, { force: true });
 });
 

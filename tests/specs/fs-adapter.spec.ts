@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { promises as fsp, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readRegularFile } from '../../src/adapters/fs.js';
@@ -20,11 +20,9 @@ beforeAll(() => {
   symlinkSync(outside, join(root, 'out-dir-link'));
   writeFileSync(join(root, 'dir', 'inner.txt'), 'inner\n');
   writeFileSync(join(root, 'locked.txt'), 'x\n');
-  chmodSync(join(root, 'locked.txt'), 0o000);
 });
 
 afterAll(() => {
-  chmodSync(join(root, 'locked.txt'), 0o644);
   rmSync(root, { recursive: true, force: true });
   rmSync(outside, { recursive: true, force: true });
 });
@@ -58,19 +56,24 @@ describe('readRegularFile', () => {
   });
 
   it('an unreadable file is reported, not thrown', async () => {
-    if (process.getuid?.() === 0) return; // root reads mode-000 files
-    const r = await readRegularFile(join(root, 'locked.txt'), root);
-    expect(r).toEqual({ kind: 'unreadable', reason: 'EACCES' });
+    const denied = Object.assign(new Error('denied'), { code: 'EACCES' });
+    const spy = vi.spyOn(fsp, 'readFile').mockRejectedValue(denied);
+    try {
+      const r = await readRegularFile(join(root, 'locked.txt'), root);
+      expect(r).toEqual({ kind: 'unreadable', reason: 'EACCES' });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('an lstat failure other than ENOENT is unreadable', async () => {
-    if (process.getuid?.() === 0) return;
-    chmodSync(join(root, 'dir'), 0o000);
+    const denied = Object.assign(new Error('denied'), { code: 'EACCES' });
+    const spy = vi.spyOn(fsp, 'lstat').mockRejectedValue(denied);
     try {
       const r = await readRegularFile(join(root, 'dir', 'x'), root);
       expect(r).toEqual({ kind: 'unreadable', reason: 'EACCES' });
     } finally {
-      chmodSync(join(root, 'dir'), 0o755);
+      spy.mockRestore();
     }
   });
 });

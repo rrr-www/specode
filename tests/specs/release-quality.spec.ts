@@ -48,9 +48,15 @@ describe('release quality gates', () => {
     expect(runs).not.toContain('npm install -g npm@latest');
   });
 
-  it('the postbuild step is portable Node rather than a POSIX chmod command', () => {
+  it('the build and postbuild steps are portable Node rather than shell-quoted or POSIX-only commands', () => {
+    expect(pkg.scripts['build']).toBe('node scripts/build.mjs');
+    expect(pkg.scripts['build']).not.toContain('--banner');
     expect(pkg.scripts['postbuild']).toBe('node scripts/postbuild.mjs');
     expect(pkg.scripts['postbuild']).not.toContain('chmod');
+  });
+
+  it('the dist bundle used by parallel end-to-end test files is built once before any of them start', () => {
+    expect((vitestConfig as { test?: { globalSetup?: unknown } }).test?.globalSetup).toBe('./tests/e2e/global-setup.ts');
   });
 
   it('CI exercises the test suite and build on Windows and macOS', () => {

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-28T21:47:11.126Z",
-  "reason": "quality gates, coverage, and Japanese deep-path output",
+  "lockedAt": "2026-11-29T02:11:04.609Z",
+  "reason": "portable Windows test fixtures and build setup",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -33,9 +33,14 @@
       "testCount": 11
     },
     "tests/e2e/cli.e2e.test.ts": {
-      "sha256": "2e854f1c0fb73161702cedd6680144fb354553870cd6904a329554cb49ed6b3e",
-      "lines": 636,
+      "sha256": "663aecb5269e4f458ab90209e0812325310e7ab88e5126a3bb54bfa0cef58fde",
+      "lines": 633,
       "testCount": 46
+    },
+    "tests/e2e/global-setup.ts": {
+      "sha256": "144ebf04de05e35ca3293dc5dedfce6b0d963565fc16798a4374dcedaba9117c",
+      "lines": 13,
+      "testCount": 0
     },
     "tests/e2e/hook.e2e.test.ts": {
       "sha256": "5e426d1a61a5f3ebb4c122a277b68254f7175cefbfefe5b52c5996e37ee01f28",
@@ -366,7 +371,7 @@
       "testCount": 15
     },
     "tests/specs/diff-binary.spec.ts": {
-      "sha256": "958126f05daa428dccd19fe4e17a94e2ede95510223c2a6e8606e66f79ff0725",
+      "sha256": "268a373ee3a65eb49ea278a26e3e76253d35026fd26b98d47bf79b064b540545",
       "lines": 222,
       "testCount": 15
     },
@@ -456,7 +461,7 @@
       "testCount": 6
     },
     "tests/specs/evidence.spec.ts": {
-      "sha256": "995aad818aa8decb80d6f229c2348c6739b6d51fad4094b8db7b9a4a73b37a3b",
+      "sha256": "702c441aef907ede18afce0a51ec793fcf89dbcf4326e0a3ca33eeceff81c4e6",
       "lines": 477,
       "testCount": 36
     },
@@ -476,8 +481,8 @@
       "testCount": 8
     },
     "tests/specs/fs-adapter.spec.ts": {
-      "sha256": "9c715d60a197cd0c65f3965fc5f9c5862fe40e1ab71b83d94854b0ce1854356d",
-      "lines": 76,
+      "sha256": "d9e9d5bf8675751edf196230935301af3a3a6ac500467f63d92e4650c1d975f8",
+      "lines": 79,
       "testCount": 7
     },
     "tests/specs/gc.spec.ts": {
@@ -626,7 +631,7 @@
       "testCount": 2
     },
     "tests/specs/pipeline-paths.spec.ts": {
-      "sha256": "1db5efa3e0cba6920a1863bac774fc9d49bd196fc826999416b1e373862371f8",
+      "sha256": "3fdc4dec19a3d25b875f8d8d1b8bc4a87ccd71d9373290e603b70368ba73038f",
       "lines": 416,
       "testCount": 18
     },
@@ -646,9 +651,9 @@
       "testCount": 12
     },
     "tests/specs/release-quality.spec.ts": {
-      "sha256": "13993b44f1a2f1686f343a7b66e147db64528b39d0b7c7b64fd0d529c5e4ebf9",
-      "lines": 85,
-      "testCount": 8
+      "sha256": "88a24aeaf1c56909c9cbf6e27ee969ca50f18ddc7e3ac5bf6173b41147a1e897",
+      "lines": 91,
+      "testCount": 9
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
       "sha256": "21347d682ae03c972fdfe21cf2f36c1e1a75904a981386f4e6052a84e9f7ca6e",
@@ -656,7 +661,7 @@
       "testCount": 1
     },
     "tests/specs/remediate-apply.spec.ts": {
-      "sha256": "9ac2e642f1887f5e55f334997e45575f4f46e84f0f81e2e693a630345644a281",
+      "sha256": "d686a2f0028700606e00c0cea1f61a5c7786921a39e613698641bb337963f767",
       "lines": 187,
       "testCount": 9
     },
@@ -666,7 +671,7 @@
       "testCount": 2
     },
     "tests/specs/remediate-audit.spec.ts": {
-      "sha256": "8e3044fcef747b1d03bbbab5bfc1bbbb4d53b5432c5c8ebe72224605b5b9f777",
+      "sha256": "4d1cc834de356c19eed9dccabc7902e4237b97e286dcd8f704837dd9a23fe772",
       "lines": 159,
       "testCount": 8
     },
@@ -731,8 +736,8 @@
       "testCount": 11
     },
     "tests/specs/runner.spec.ts": {
-      "sha256": "ca4771e52e2c25a8bab5d02fd7a85e3def913e9f310b2a8b76569463d73e917d",
-      "lines": 129,
+      "sha256": "1217be6903ed750259691a16b9881174dad466ce33b694fa261d676a4ad5e9f4",
+      "lines": 133,
       "testCount": 11
     },
     "tests/specs/scanners.spec.ts": {

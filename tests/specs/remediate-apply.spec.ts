@@ -120,7 +120,7 @@ describe('applyEditsAtomically', () => {
       calls.push(rel);
       return writeRepoFileNoFollow(root, rel, content);
     });
-    expect(r).toEqual({ ok: false, file: 'src/b.ts', reason: expect.stringContaining('EACCES') });
+    expect(r).toEqual({ ok: false, file: 'src/b.ts', reason: expect.stringContaining(process.platform === 'win32' ? 'EPERM' : 'EACCES') });
     expect(calls).toEqual([]);
     expect(read(dir, 'src/a.ts')).toBe(A);
   });
