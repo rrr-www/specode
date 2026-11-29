@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   cardReportSchema,
   checkReportSchema,
@@ -93,8 +94,8 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  if (greenfield !== '') rmSync(greenfield, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  if (brownfield !== '') rmSync(brownfield, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  if (greenfield !== '') rmSync(greenfield, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 });
+  if (brownfield !== '') rmSync(brownfield, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 });
   for (const p of sideFiles.splice(0)) rmSync(p, { force: true });
 });
 
@@ -613,7 +614,7 @@ describe('specode ci', () => {
       repo,
       ['ci', '--no-llm', '--json'],
       { GITHUB_EVENT_PATH: writeEvent(repo, pr(baseSha, headSha)), GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't', GITHUB_STEP_SUMMARY: summary },
-      ['--import', stub],
+      ['--import', pathToFileURL(stub).href],
     );
     expect(r.code).toBe(0);
     const doc = ciReportSchema.parse(JSON.parse(r.stdout));

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T02:11:04.609Z",
-  "reason": "portable Windows test fixtures and build setup",
+  "lockedAt": "2026-11-29T02:27:05.273Z",
+  "reason": "",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -33,8 +33,8 @@
       "testCount": 11
     },
     "tests/e2e/cli.e2e.test.ts": {
-      "sha256": "663aecb5269e4f458ab90209e0812325310e7ab88e5126a3bb54bfa0cef58fde",
-      "lines": 633,
+      "sha256": "35addc6dba35aa49d13215867bf317e4805bb925dd84b26ec3a6d38e280f8cde",
+      "lines": 634,
       "testCount": 46
     },
     "tests/e2e/global-setup.ts": {
@@ -461,7 +461,7 @@
       "testCount": 6
     },
     "tests/specs/evidence.spec.ts": {
-      "sha256": "702c441aef907ede18afce0a51ec793fcf89dbcf4326e0a3ca33eeceff81c4e6",
+      "sha256": "05028f167a9772a8552f0b4cf9f1cd935f68e140b5017f69aefbe62207023f6c",
       "lines": 477,
       "testCount": 36
     },

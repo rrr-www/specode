@@ -471,7 +471,7 @@ describe('cmdEvidence refusals (nothing runs, file stays parseable)', () => {
       const res = await cmdEvidence({ cwd: plain, kind: 'smoke' }, ['true']);
       expect(res.code).toBe('EVIDENCE_NO_GIT');
     } finally {
-      rmSync(plain, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+      rmSync(plain, { recursive: true, force: true, maxRetries: 60, retryDelay: 100 });
     }
   });
 });
