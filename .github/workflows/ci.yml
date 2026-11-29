@@ -68,6 +68,7 @@ jobs:
         run: npm run build
 
       - name: specode ci (dogfood)
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SPECODE_LLM_API_KEY: ${{ secrets.SPECODE_LLM_API_KEY }}
