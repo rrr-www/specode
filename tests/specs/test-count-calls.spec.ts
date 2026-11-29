@@ -116,3 +116,29 @@ describe('countLiveTests: a call chain ends at the line end', () => {
     expect(count(`it.each([1, 2])('n %i', { ${SKIP}: true }, (n) => {});`)).toBe(0);
   });
 });
+
+describe('countLiveTests: type-argument lists on the callee', () => {
+  it('counts calls that pass type arguments', () => {
+    expect(count("it.each<[string, number]>([['a', 1]])('x %s', (a, b) => {});")).toBe(1);
+    expect(count("it.each<FallbackReason>(['run_budget_exceeded'])('%s', (r) => {});")).toBe(1);
+    expect(count("test<Map<string, number[]>>('x', () => {});")).toBe(1);
+    expect(count("it.each<(a: string) => number>([] )('x', (f) => {});")).toBe(1);
+    expect(count("it.each<A | B>([])('x', () => {});", "it.each<A & B>([])('y', () => {});")).toBe(2);
+    expect(count(`it.each<T extends U ? A : B>([])('x', () => {});`)).toBe(1);
+    expect(count("describe.each<[string]>([['a']])('s %s', () => {", "  it('a', () => {});", '});')).toBe(1);
+    expect(count(`test.${SKIP}<T>('x', () => {});`, "it('real', () => {});")).toBe(1);
+  });
+  it('does not take a comparison expression for a type-argument list', () => {
+    expect(count('const r = values.filter(test => test < min || test > (max + tolerance));', "it('real', () => {});")).toBe(1);
+    expect(count('const r = test<min || test>(max + tolerance);', "it('real', () => {});")).toBe(1);
+    expect(count('const r = test<min && test>(max);', "it('real', () => {});")).toBe(1);
+    expect(count('const r = test<a = b>(c);', "it('real', () => {});")).toBe(1);
+    expect(count('const r = test<a <= b ? test>(c) : d;', "it('real', () => {});")).toBe(1);
+    expect(count('const r = test<only>(x); const s = test<T>(y);', "it('real', () => {});")).toBe(3);
+  });
+  it('does not lose a count when a comparison operand is renamed', () => {
+    const before = count("it('real', () => {});", 'const r = values.filter(test => test < min || test > (max + tolerance));');
+    const after = count("it('real', () => {});", 'const r = values.filter(test => test < min || test > upperBound);');
+    expect(before).toBe(after);
+  });
+});

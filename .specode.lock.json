@@ -1,7 +1,12 @@
 {
   "version": 1,
+<<<<<<< HEAD
   "lockedAt": "2026-11-29T11:59:08.883Z",
   "reason": "count generic each calls and keep e2e watch alive",
+=======
+  "lockedAt": "2026-11-29T23:17:08.048Z",
+  "reason": "replace machine-shaped HOME fixture value",
+>>>>>>> d281a93 (fix: count test calls that pass type-argument lists)
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -38,8 +43,13 @@
       "testCount": 46
     },
     "tests/e2e/global-setup.ts": {
+<<<<<<< HEAD
       "sha256": "1dd53c9fc32044f6cfc53446174d3825d9b1faee0ba9edca0d312a4052b96050",
       "lines": 34,
+=======
+      "sha256": "0bea7f758b412050c4007776826930cb59f9050d59433a5edf164e950b879b37",
+      "lines": 37,
+>>>>>>> d281a93 (fix: count test calls that pass type-argument lists)
       "testCount": 0
     },
     "tests/e2e/hook.e2e.test.ts": {
@@ -656,8 +666,8 @@
       "testCount": 12
     },
     "tests/specs/release-quality.spec.ts": {
-      "sha256": "08e380b22d9b09e5ee37619ddb739536f43fbe8ffa496e5ff3517e1d482f3226",
-      "lines": 150,
+      "sha256": "21a0ab72cea0193e61fb781e98f88ca745eae08b44f0dbcaee33475ce806d0c9",
+      "lines": 152,
       "testCount": 11
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
@@ -736,7 +746,7 @@
       "testCount": 14
     },
     "tests/specs/runner-env.spec.ts": {
-      "sha256": "ba36ed92e2b6d69cf89c2362e3926194b5de1d50aee22fd230817cc90a03016b",
+      "sha256": "12fecde0fb212bbb52fbe5d6ac11aae5792a8da2e9d724153a593a30f8c0f05c",
       "lines": 165,
       "testCount": 11
     },
@@ -821,9 +831,15 @@
       "testCount": 11
     },
     "tests/specs/test-count-calls.spec.ts": {
+<<<<<<< HEAD
       "sha256": "0b5d3ec158c6cbd6894442c409642cb4ffc3cb86fe9572a57f777c8d29a5d1fd",
       "lines": 118,
       "testCount": 12
+=======
+      "sha256": "2bd23e7a4d7066c24c7139cd3c6dece62d57e5c3f82a9ee7fb75f1bd37d571fa",
+      "lines": 143,
+      "testCount": 15
+>>>>>>> d281a93 (fix: count test calls that pass type-argument lists)
     },
     "tests/specs/test-count.spec.ts": {
       "sha256": "15d96f04f0ce4ae0603057753ab12e023350a7ece4638be894cabd97d0a19341",
