@@ -41,7 +41,8 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: node scripts/check-public-hygiene.mjs --range "origin/${BASE_REF:-main}...HEAD"
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-public-hygiene.mjs --range "origin/${BASE_REF:-main}...${HEAD_SHA:-HEAD}"
 
       - name: Public hygiene pushed commits
         if: github.event_name == 'push'
