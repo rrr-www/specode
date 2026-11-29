@@ -21,7 +21,7 @@ function git(cwd: string, args: readonly string[], env: Record<string, string> =
   });
 }
 
-function makeSource(): string {
+function makeSource(includeInternals = true): string {
   const repo = mkdtempSync(join(tmpdir(), 'specode-export-src-'));
   cleanups.push(repo);
   git(repo, ['init', '-q', '-b', 'main']);
@@ -29,10 +29,12 @@ function makeSource(): string {
   git(repo, ['config', 'user.name', 't']);
   writeFileSync(join(repo, '.gitignore'), 'node_modules\n');
   writeFileSync(join(repo, 'public.txt'), 'public\n');
-  mkdirSync(join(repo, 'private'));
-  writeFileSync(join(repo, 'private', 'strategy.md'), 'internal strategy\n');
+  if (includeInternals) {
+    mkdirSync(join(repo, 'private'));
+    writeFileSync(join(repo, 'private', 'strategy.md'), 'internal strategy\n');
+  }
   mkdirSync(join(repo, 'docs'));
-  writeFileSync(join(repo, 'docs', 'plan.md'), 'internal plan\n');
+  if (includeInternals) writeFileSync(join(repo, 'docs', 'plan.md'), 'internal plan\n');
   writeFileSync(join(repo, 'docs', 'public.md'), 'public docs\n');
   git(repo, ['add', '-A']);
   git(repo, ['commit', '-qm', 'chore: source']);
@@ -87,7 +89,7 @@ describe('public release export remote mode', () => {
     const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
     cleanups.push(remote);
     git(remote, ['init', '-q', '--bare', '-b', 'main']);
-    const seed = makeSource();
+    const seed = makeSource(false);
     git(seed, ['remote', 'add', 'release', remote]);
     git(seed, ['push', '-q', 'release', 'HEAD:main']);
     const parent = git(remote, ['rev-parse', 'refs/heads/main']).trim();

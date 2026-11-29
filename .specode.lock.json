@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T01:27:17.822Z",
-  "reason": "pin public export remote regression spec",
+  "lockedAt": "2026-11-29T01:29:08.060Z",
+  "reason": "pin hardened public hygiene scan specs",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -626,13 +626,13 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "c3322f22c51971c61bf8040566dea2561feef51fc7afbf765a9bcc0a06d7d7cd",
-      "lines": 150,
-      "testCount": 9
+      "sha256": "cea184a06fab4ba1cc46ea1333aa1c14740386854eafc9dfc9959c0137e275c5",
+      "lines": 169,
+      "testCount": 11
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "8a53cc162fd54d2c986a24fbb13cfc970add387e3686692a6414adfe740bd24a",
-      "lines": 119,
+      "sha256": "73f32c5803e4dd33e9bc379e9f46381441a8a39498d4fc80469314b20c679c78",
+      "lines": 121,
       "testCount": 4
     },
     "tests/specs/publish-workflow.spec.ts": {

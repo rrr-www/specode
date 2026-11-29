@@ -20,7 +20,7 @@ const PATH_RULES = [
   { re: /^docs\/(?:plan|check)\.md$/, label: 'internal planning documents', devAllowed: true },
   { re: /^\.devin\/config\.local\.json$/, label: 'local Devin configuration', devAllowed: true },
   { re: /^\.yomiyasu(?:\/|$)/, label: 'local writing-assistant state', devAllowed: true },
-  { re: /(?:^|\/)\.env(?:\.|$)/, label: 'environment files' },
+  { re: /(?:^|\/)\.env(?:rc|[.\-_]|$)/, label: 'environment files' },
   { re: /(?:^|\/)id_rsa$/, label: 'SSH private keys' },
   { re: /\.(?:pem|key|p12|pfx)$/i, label: 'certificate or key files' },
 ];
@@ -35,7 +35,7 @@ const SECRET_RULES = [
   { kind: 'Google API key', re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
   { kind: 'JWT', re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/ },
   { kind: 'credential-bearing URL', re: /\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i },
-  { kind: 'secret-like assignment', re: /\b(?:password|passwd|api[_-]?key|secret|token)\s*[:=]\s*["'][A-Za-z0-9+/=_-]{16,}["']/i },
+  { kind: 'secret-like assignment', re: /(?:password|passwd|api[_-]?key|secret|token)[A-Za-z0-9_-]*\s*[:=]\s*["']?[A-Za-z0-9+/=_-]{16,}["']?/i },
 ];
 
 const LOCAL_PATH_RULES = [
@@ -74,7 +74,8 @@ function violation(code, file, line, why, fix) {
 
 function pathViolations(path, dev = false) {
   const normalized = path.replaceAll('\\', '/');
-  return PATH_RULES.filter((rule) => rule.re.test(normalized) && !(dev && rule.devAllowed)).map((rule) =>
+  const searchable = normalized.toLowerCase();
+  return PATH_RULES.filter((rule) => rule.re.test(searchable) && !(dev && rule.devAllowed)).map((rule) =>
     violation(
       'PUBLIC_HYGIENE_PATH',
       normalized,

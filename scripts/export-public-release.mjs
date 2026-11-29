@@ -175,7 +175,8 @@ function main() {
     }
 
     if (args.values.push) {
-      git(staging, ['push', 'release', 'HEAD:refs/heads/main']);
+      const pushed = spawnSync('git', ['push', 'release', 'HEAD:refs/heads/main'], { cwd: staging, shell: false, encoding: 'utf8' });
+      if (pushed.status !== 0) throw new Error((pushed.stderr || pushed.stdout || 'git push failed').trim());
     }
 
     renameSync(staging, output);

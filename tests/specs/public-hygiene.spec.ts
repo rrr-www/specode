@@ -104,6 +104,25 @@ describe('public hygiene tree scan', () => {
     expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SYMLINK' && v.file === 'outside-link')).toBe(true);
   });
 
+  it('matches private paths case-insensitively', () => {
+    const repo = makeRepo();
+    mkdirSync(join(repo, 'PRIVATE'));
+    writeFileSync(join(repo, 'PRIVATE', 'NOTE.MD'), 'internal notes\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_PATH' && v.file === 'PRIVATE/NOTE.MD')).toBe(true);
+  });
+
+  it('detects unquoted secret assignments', () => {
+    const repo = makeRepo();
+    writeFileSync(join(repo, 'aws.txt'), `AWS_SECRET_ACCESS_KEY=${'A'.repeat(40)}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET' && v.file === 'aws.txt')).toBe(true);
+  });
+
   it('dev mode permits internal-only paths but still rejects credentials', () => {
     const repo = makeRepo();
     mkdirSync(join(repo, 'private'));
