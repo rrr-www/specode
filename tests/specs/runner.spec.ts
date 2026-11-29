@@ -62,6 +62,11 @@ describe('runCommand: termination is classified, never inferred', () => {
     expect(r.exitCode).toBeNull();
   });
 
+  it('our timer marks timeout and force-kills the direct child on every platform', async () => {
+    const r = await runCommand(node('setTimeout(() => {}, 60_000)'), { cwd: dir, timeoutMs: 300 });
+    expect(r).toMatchObject({ termination: 'timeout', timedOut: true, exitCode: null });
+  });
+
   it('our timer marks timeout and kills the whole process group (grandchildren too)', async () => {
     if (!POSIX) return; // no process groups on Windows
     const marker = join(dir, 'grandchild-survived');

@@ -23,12 +23,31 @@ interface CoverageConfig {
   exclude?: unknown;
   thresholds?: Record<string, unknown>;
 }
+interface SpecLock {
+  reason?: unknown;
+}
+interface VitestProject {
+  test?: {
+    name?: unknown;
+    include?: unknown;
+    exclude?: unknown;
+    globalSetup?: unknown;
+  };
+}
+interface VitestTestConfig {
+  coverage?: CoverageConfig;
+  exclude?: unknown;
+  globalSetup?: unknown;
+  projects?: VitestProject[];
+}
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as PackageFile;
+const specLock = JSON.parse(readFileSync('.specode.lock.json', 'utf8')) as SpecLock;
 const ci = parseYaml(readFileSync('.github/workflows/ci.yml', 'utf8')) as Workflow;
 const publish = parseYaml(readFileSync('.github/workflows/publish.yml', 'utf8')) as Workflow;
 const allRuns = Object.values(ci.jobs).flatMap((j) => (j.steps ?? []).map((s) => s.run ?? ''));
-const coverage = (vitestConfig as { test?: { coverage?: CoverageConfig } }).test?.coverage;
+const testConfig = (vitestConfig as { test?: VitestTestConfig }).test;
+const coverage = testConfig?.coverage;
 const benchScript = readFileSync('scripts/bench.mjs', 'utf8');
 
 describe('release quality gates', () => {
@@ -68,8 +87,28 @@ describe('release quality gates', () => {
     expect(lockAt).toBeGreaterThan(initAt);
   });
 
-  it('the dist bundle used by parallel end-to-end test files is built once before any of them start', () => {
-    expect((vitestConfig as { test?: { globalSetup?: unknown } }).test?.globalSetup).toBe('./tests/e2e/global-setup.ts');
+  it('the spec lock records why it was updated', () => {
+    expect(specLock.reason).toBeTypeOf('string');
+    expect((specLock.reason as string).trim()).not.toBe('');
+  });
+
+  it('the CLI bundle is built only for e2e tests and rebuilt on watch reruns', () => {
+    expect(testConfig?.globalSetup).toBeUndefined();
+    expect(testConfig?.exclude).toContain('tests/e2e/**');
+    expect(testConfig?.projects).toEqual([
+      {
+        extends: true,
+        test: expect.objectContaining({
+          name: 'e2e',
+          include: ['tests/e2e/**/*.test.ts'],
+          exclude: [],
+          globalSetup: './tests/e2e/global-setup.ts',
+        }),
+      },
+    ]);
+    const setup = readFileSync('tests/e2e/global-setup.ts', 'utf8');
+    expect(setup).toContain('project.onTestsRerun');
+    expect(setup).toContain('buildCli');
   });
 
   it('CI exercises the test suite and build on Windows and macOS', () => {

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T02:26:45.638Z",
-  "reason": "cover missing gc lock finding",
+  "lockedAt": "2026-11-29T11:00:25.700Z",
+  "reason": "pin review regression specs",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -18,9 +18,9 @@
       "testCount": 7
     },
     "tests/arch/security.test.ts": {
-      "sha256": "5289c60bec8f9a4054947d0013e20189893e8a1e6b229bd2c41cbec5fa16433b",
-      "lines": 248,
-      "testCount": 9
+      "sha256": "0e98c04c5e24ad5c1b250026b57eb29f0a9afabc1a9d6f2498b568ce5d3f8ebb",
+      "lines": 268,
+      "testCount": 10
     },
     "tests/arch/source-scan.ts": {
       "sha256": "44d2731a57a9fb8f2268a94ed703366ae0a8374cbd55b4cab673241c86934688",
@@ -651,9 +651,9 @@
       "testCount": 12
     },
     "tests/specs/release-quality.spec.ts": {
-      "sha256": "0abb7662b1c33a72939d3817985e43bd100da2cfed0832182e528f669268d91d",
-      "lines": 104,
-      "testCount": 10
+      "sha256": "6a5e424032d0157aa2065b152f61f82103366f1b289778a6106cae41900e4901",
+      "lines": 143,
+      "testCount": 11
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
       "sha256": "21347d682ae03c972fdfe21cf2f36c1e1a75904a981386f4e6052a84e9f7ca6e",
@@ -736,9 +736,9 @@
       "testCount": 11
     },
     "tests/specs/runner.spec.ts": {
-      "sha256": "ca4771e52e2c25a8bab5d02fd7a85e3def913e9f310b2a8b76569463d73e917d",
-      "lines": 129,
-      "testCount": 11
+      "sha256": "760332376481369fda140bc2b5fae838e7b027e0a35fd8778213aa7b59f85a77",
+      "lines": 134,
+      "testCount": 12
     },
     "tests/specs/scanners.spec.ts": {
       "sha256": "c3160dbaf4e9b5db0690c60778c9a449ecb9c0107d3b01302149673d4f32662b",
