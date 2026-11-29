@@ -171,14 +171,14 @@ describe('git diff with binaries (real repository)', () => {
 
   it('a NUL byte at the top of a source file does not hide the lines below it', async () => {
     git(['checkout', '-q', '-B', 'work', 'base']);
-    writeFileSync(join(repo, 'src', 'nul.ts'), `// \0\n${HATCH}\n`);
-    writeFileSync(join(repo, 'src', 'nul.js'), `// \0\n// eslint-disable-next-line\nexport const j = 1;\n`);
+    writeFileSync(join(repo, 'src', 'nul-byte.ts'), `// \0\n${HATCH}\n`);
+    writeFileSync(join(repo, 'src', 'nul-byte.js'), `// \0\n// eslint-disable-next-line\nexport const j = 1;\n`);
     git(['add', '-A']);
     git(['commit', '-qm', 'nul']);
     const p = await runPipeline({ cwd: repo, baseRef: 'base' });
     expect(p.escapeViolations.map((v) => [v.file, v.line])).toEqual([
-      ['src/nul.js', 2],
-      ['src/nul.ts', 2],
+      ['src/nul-byte.js', 2],
+      ['src/nul-byte.ts', 2],
     ]);
   });
 

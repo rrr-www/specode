@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T11:06:25.869Z",
-  "reason": "scope e2e build and harden git calls",
+  "lockedAt": "2026-11-29T11:47:25.106Z",
+  "reason": "relock after merging feat branch updates",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -33,8 +33,8 @@
       "testCount": 11
     },
     "tests/e2e/cli.e2e.test.ts": {
-      "sha256": "c41db7f675aa9befc12de4eeff1bb601965609d2e1ea325fe22954a181460041",
-      "lines": 633,
+      "sha256": "e82e45700f2ddfa53b42fce01b97113a242fc4d80f9bf7ef627388b73aa61c97",
+      "lines": 640,
       "testCount": 46
     },
     "tests/e2e/global-setup.ts": {
@@ -176,9 +176,9 @@
       "testCount": 20
     },
     "tests/specs/agent-settings.spec.ts": {
-      "sha256": "57e28727d8b04055351f1db1afdeb5438a2f23a7ee9313856f7af454288408f8",
-      "lines": 545,
-      "testCount": 41
+      "sha256": "fed0d1c354cadd3df7aafdd2b61965c3e13b52100323a7dc82eabb1e3bd91e55",
+      "lines": 620,
+      "testCount": 45
     },
     "tests/specs/bot-threads.spec.ts": {
       "sha256": "5a937b1658041a6fda9ff25df62d511eceed847f598f96b0e37f4fae827d7be7",
@@ -306,9 +306,9 @@
       "testCount": 7
     },
     "tests/specs/cli-usage.spec.ts": {
-      "sha256": "d6441be079c40233fa8326485d69d4871250ab2c19f513713b307efa9f9c16af",
-      "lines": 161,
-      "testCount": 19
+      "sha256": "7c4d451ea81c87b6fa6e5d156313462078bf4de5623d8f71265e86d85c8c80cf",
+      "lines": 170,
+      "testCount": 20
     },
     "tests/specs/compat-v01.spec.ts": {
       "sha256": "953a7a86b59b17eba04d8cc7724a93e3c9f3dfb27215d04dcec3b063e42d50e5",
@@ -371,7 +371,7 @@
       "testCount": 15
     },
     "tests/specs/diff-binary.spec.ts": {
-      "sha256": "958126f05daa428dccd19fe4e17a94e2ede95510223c2a6e8606e66f79ff0725",
+      "sha256": "268a373ee3a65eb49ea278a26e3e76253d35026fd26b98d47bf79b064b540545",
       "lines": 222,
       "testCount": 15
     },
@@ -461,8 +461,8 @@
       "testCount": 6
     },
     "tests/specs/evidence.spec.ts": {
-      "sha256": "995aad818aa8decb80d6f229c2348c6739b6d51fad4094b8db7b9a4a73b37a3b",
-      "lines": 477,
+      "sha256": "6354b28b5fa7a817e1ca82b5b24720d88b3d74b13941aa1b2990412f9792b0d0",
+      "lines": 486,
       "testCount": 36
     },
     "tests/specs/factory.spec.ts": {
@@ -471,9 +471,9 @@
       "testCount": 20
     },
     "tests/specs/formatter.spec.ts": {
-      "sha256": "5adb8e4ff23b47fb216676797b18c4a6df788f35cb685b550170544f62feee48",
-      "lines": 96,
-      "testCount": 7
+      "sha256": "4aa2bd794b3a7d149550c69f20b8c484efb6b640fdcbdd4f1837300c225d8d5f",
+      "lines": 112,
+      "testCount": 8
     },
     "tests/specs/fs-adapter-dotdot.spec.ts": {
       "sha256": "b6a8e4c16f12ba51ffb73e915be7ebdbfc895e2628ae9d88da1771a5b13366a2",
@@ -481,8 +481,8 @@
       "testCount": 8
     },
     "tests/specs/fs-adapter.spec.ts": {
-      "sha256": "9c715d60a197cd0c65f3965fc5f9c5862fe40e1ab71b83d94854b0ce1854356d",
-      "lines": 76,
+      "sha256": "d9e9d5bf8675751edf196230935301af3a3a6ac500467f63d92e4650c1d975f8",
+      "lines": 79,
       "testCount": 7
     },
     "tests/specs/gc.spec.ts": {
@@ -631,9 +631,9 @@
       "testCount": 2
     },
     "tests/specs/pipeline-paths.spec.ts": {
-      "sha256": "1db5efa3e0cba6920a1863bac774fc9d49bd196fc826999416b1e373862371f8",
-      "lines": 416,
-      "testCount": 18
+      "sha256": "5e05fba7f7d2ee38e58e847ed315083c21a00abed1536f3f4fcfb189bf5ba521",
+      "lines": 464,
+      "testCount": 22
     },
     "tests/specs/preset-governance-paths.spec.ts": {
       "sha256": "1e168385e9a43c53996c88e7a732c86c708ed4dc4b4b398720151f1c6e98000a",
@@ -661,7 +661,7 @@
       "testCount": 1
     },
     "tests/specs/remediate-apply.spec.ts": {
-      "sha256": "9ac2e642f1887f5e55f334997e45575f4f46e84f0f81e2e693a630345644a281",
+      "sha256": "d686a2f0028700606e00c0cea1f61a5c7786921a39e613698641bb337963f767",
       "lines": 187,
       "testCount": 9
     },
@@ -671,7 +671,7 @@
       "testCount": 2
     },
     "tests/specs/remediate-audit.spec.ts": {
-      "sha256": "8e3044fcef747b1d03bbbab5bfc1bbbb4d53b5432c5c8ebe72224605b5b9f777",
+      "sha256": "4d1cc834de356c19eed9dccabc7902e4237b97e286dcd8f704837dd9a23fe772",
       "lines": 159,
       "testCount": 8
     },
@@ -686,8 +686,8 @@
       "testCount": 16
     },
     "tests/specs/remediate-push-script.spec.ts": {
-      "sha256": "55292122860be6a84d8f52f8e29b0ecb0505462976c980b55bd986dfadce3951",
-      "lines": 219,
+      "sha256": "5546c84fde2f3fbaa9999ff88a0a3eb485b78a398694a11043b8b57f80cb8f9b",
+      "lines": 221,
       "testCount": 16
     },
     "tests/specs/remediate-worktree.spec.ts": {
@@ -736,8 +736,8 @@
       "testCount": 11
     },
     "tests/specs/runner.spec.ts": {
-      "sha256": "760332376481369fda140bc2b5fae838e7b027e0a35fd8778213aa7b59f85a77",
-      "lines": 134,
+      "sha256": "599e1ff9f327382596dea20f87805f4fc054a5f9bfdad37d7456faeaae20c570",
+      "lines": 138,
       "testCount": 12
     },
     "tests/specs/scanners.spec.ts": {
@@ -761,13 +761,13 @@
       "testCount": 17
     },
     "tests/specs/spec-lock.spec.ts": {
-      "sha256": "2c840e38ace8db6be6aa92a328554d70ebb2d9c9dea07e041cad628a45d17f2a",
-      "lines": 493,
-      "testCount": 49
+      "sha256": "c89e0766c290686c04dc25d75e11d3482e487cdbee0c5efc44f372090424110b",
+      "lines": 509,
+      "testCount": 51
     },
     "tests/specs/spec-separation.spec.ts": {
-      "sha256": "9e3b1c8b2bb31a0fca6c8e42dd0dd510458bd2a5d2c7818a262895b0faef56e1",
-      "lines": 458,
+      "sha256": "95ec317c0e4c0f751a5448338856d4af6f499844e3068d04909d0eeb41bcfec3",
+      "lines": 459,
       "testCount": 29
     },
     "tests/specs/spec-test-link-card.spec.ts": {
@@ -831,9 +831,9 @@
       "testCount": 22
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
-      "sha256": "4ac6a51255702362aeda245c522bf5e89b8b09385c7245beaa9f36f1ee600755",
-      "lines": 341,
-      "testCount": 32
+      "sha256": "19f30c9031d5be3660b61e80a185cab528b6e1d531cd9ff27775834b97e1f449",
+      "lines": 380,
+      "testCount": 33
     },
     "tests/specs/ts-program-gen.ts": {
       "sha256": "f96b6f7acb26243e55da9700e6d3456e528652fa44249e9c707a74d05f45c0b3",
@@ -856,7 +856,7 @@
       "testCount": 5
     },
     "tests/specs/workflow-loops.spec.ts": {
-      "sha256": "6da0f601fcc9d38fdac19cf0bdfe913d36fe37d100c192efebfead67d4f19bb5",
+      "sha256": "0f0e3a1b4b8d04cbbc6ef3873e1fa727fc1652144e447784ddcf72b0945b24c4",
       "lines": 140,
       "testCount": 8
     }

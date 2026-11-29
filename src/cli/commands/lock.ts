@@ -94,6 +94,25 @@ export async function cmdLock(
     });
     const unchanged =
       prev !== null && sameFiles(prev.files, fresh.files) && (reasonOpt === undefined || reasonOpt === prev.reason);
+
+    // A re-lock that changes the pinned contract needs its audit trail. The
+    // first lock (no valid previous manifest) is the bootstrap and exempt, as
+    // is a no-op run; everything else must say WHY the contract moves.
+    if (prev !== null && !unchanged && (reasonOpt === undefined || reasonOpt.trim() === '')) {
+      return {
+        error: 'Re-locking changed spec files requires `--reason`.',
+        code: 'LOCK_REASON_REQUIRED',
+        issues: [
+          {
+            path: LOCK_FILE,
+            message:
+              'The lock pins the spec contract; a re-lock that moves it without a reason leaves no audit trail, so nobody can tell later whether the change was intended.',
+            fix: 'Re-run `specode lock --reason "<why>"` describing the spec change.',
+          },
+        ],
+      };
+    }
+
     const manifest = unchanged && prev !== null ? prev : fresh;
     // An unchanged verdict against a codespec-era lock still writes: the
     // legacy file satisfied the comparison, but only .specode.lock.json

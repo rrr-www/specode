@@ -471,7 +471,16 @@ describe('cmdEvidence refusals (nothing runs, file stays parseable)', () => {
       const res = await cmdEvidence({ cwd: plain, kind: 'smoke' }, ['true']);
       expect(res.code).toBe('EVIDENCE_NO_GIT');
     } finally {
-      rmSync(plain, { recursive: true, force: true });
+      for (let attempt = 0; attempt <= 40; attempt++) {
+        try {
+          rmSync(plain, { recursive: true, force: true });
+          break;
+        } catch (e) {
+          const code = (e as NodeJS.ErrnoException).code;
+          if (process.platform !== 'win32' || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'ENOTEMPTY') || attempt === 40) throw e;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      }
     }
   });
 });

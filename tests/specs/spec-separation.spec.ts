@@ -46,6 +46,7 @@ describe('checkSpecSeparation (pure)', () => {
     expect(v[0]?.message).toContain('src/domain/price.ts');
     expect(v[0]?.why.length).toBeGreaterThan(0);
     expect(v[0]?.fix).toContain('spec-change-approved');
+    expect(v[0]?.fix).toContain('--allow-spec-change');
     expect(v[0]?.acknowledged).toBeUndefined();
   });
 

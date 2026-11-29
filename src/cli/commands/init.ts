@@ -18,6 +18,7 @@ import {
 import { MAINTENANCE_YML, REMEDIATE_YML } from '../../templates/workflow-loops.js';
 import { CONFIG_FILE, LOCK_FILE } from '../pipeline.js';
 import { optString } from '../args.js';
+import { getRepoRoot } from '../../adapters/git.js';
 import { VERSION } from '../../version.js';
 import { cmdLock } from './lock.js';
 import { toFailure } from '../errors.js';
@@ -228,12 +229,31 @@ export async function cmdInit(options: Record<string, string | boolean | undefin
   if ((await pathExists(join(cwd, LOCK_FILE))) && !force) {
     skipped.push(LOCK_FILE);
   } else {
-    const lock = await cmdLock({ cwd });
+    let lock = await cmdLock({ cwd });
+    // init --force regenerating the configuration IS the reason the contract
+    // moves: attribute the relock to it instead of failing half-written.
+    if (lock.result === undefined && lock.code === 'LOCK_REASON_REQUIRED') {
+      lock = await cmdLock({ cwd, reason: 'specode init regenerated the configuration' });
+    }
     if (lock.result === undefined) return lockFailed(toFailure('lock', lock), written);
     written.push(LOCK_FILE);
   }
 
   const warnings = options['with-hooks'] === true ? await addStopHook(cwd, written, skipped) : [];
+
+  // specode's checks diff against git history: initialising outside a work
+  // tree writes a config that cannot guard anything yet. Still succeed — the
+  // files are useful — but say so, or the first `check` failure is a surprise.
+  if ((await getRepoRoot(cwd)) === null) {
+    warnings.push({
+      code: 'NOT_A_GIT_REPO',
+      file: '.',
+      reason: 'no git work tree found',
+      message: 'init ran outside a git work tree: there is no git history to diff changes against.',
+      why: 'Every specode check compares your changes against git history; outside a work tree there is no history to compare yet.',
+      fix: 'Run `git init`, then `specode check` before the first commit — committed lines leave the diff, so initial code is only inspected beforehand; commits are only needed for history checks like `--base`.',
+    });
+  }
 
   return {
     result: {

@@ -80,7 +80,7 @@ const LISTED = 3;
 const WHY =
   'When one change writes both a spec and the code it constrains, they can be fitted to each other: the lock then pins whatever the code already does, not what a human intended.';
 const FIX =
-  'Split the PR — merge the spec change first after human review, then the implementation — or have a human review the spec and label the PR `spec-change-approved`.';
+  'Split the PR — merge the spec change first after human review, then the implementation — or re-run with `--allow-spec-change` to acknowledge the intended coupling (CI derives the flag from the `spec-change-approved` label after human review).';
 
 export function checkSpecSeparation(input: SpecSeparationInput): Violation[] {
   if (input.policy !== 'tier2' || input.changedSpecFiles.length === 0) return [];

@@ -115,6 +115,15 @@ describe('usageFailure — code + Why + single-action Fix', () => {
     expect(f.fix).toContain('specode check --config <path>');
   });
 
+  it("repairs the unclosed quote in node's unknown-option message", () => {
+    // node's parseArgs ends its hint with `as in '-- "--x"` — the opening single
+    // quote of the example is never closed. Showing broken punctuation erodes
+    // trust in every other message, so specode repairs it.
+    const e = usageErrorOf(['check', '--nope']);
+    expect(e.message).toContain(`'-- "--nope"'`);
+    expect(e.message).not.toMatch(/as in '-- "[^']+"$/);
+  });
+
   it('plain parse errors keep the stable USAGE code', () => {
     const f = usageFailure(usageErrorOf(['check', '--nope']));
     expect(f.code).toBe('USAGE');

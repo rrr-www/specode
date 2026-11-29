@@ -139,7 +139,7 @@ export interface SpecLockResult {
 }
 
 const WHY =
-  'Spec files are the contract: silent edits erode the link between code and spec. An intended spec change needs a re-lock (`specode lock --reason "<why>"`) approved with the `spec-change-approved` label.';
+  'Spec files are the contract: silent edits erode the link between code and spec. An intended spec change needs a re-lock (`specode lock --reason "<why>"`) acknowledged with `--allow-spec-change` (CI derives the flag from the `spec-change-approved` label).';
 
 function mkViolation(
   kind: SpecLockViolationKind,

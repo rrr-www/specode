@@ -5,11 +5,11 @@
  * the no-op `lock`.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import {
   accessSync,
-  chmodSync,
+  promises as fsp,
   constants as fsConstants,
   mkdirSync,
   mkdtempSync,
@@ -98,11 +98,6 @@ async function lockedRepo(pkg: string, extra: Record<string, string> = {}): Prom
 
 afterAll(() => {
   for (const r of tmpRoots) {
-    try {
-      chmodSync(join(r, 'src', 'secret.ts'), 0o644);
-    } catch {
-      // not every repo has the unreadable fixture
-    }
     rmSync(r, { recursive: true, force: true });
   }
 });
@@ -294,16 +289,20 @@ describe('non-regular and unreadable files', () => {
   });
 
   it('an unreadable changed file is a coded FILE_UNREADABLE error', async () => {
-    if (process.getuid?.() === 0) return; // root reads mode-000 files
     write(top, 'src/secret.ts', 'export const s = 1;\n');
-    chmodSync(join(top, 'src', 'secret.ts'), 0o000);
+    const original = fsp.readFile;
+    const denied = Object.assign(new Error('denied'), { code: 'EACCES' });
+    const spy = vi.spyOn(fsp, 'readFile').mockImplementation((path, options) => {
+      if (String(path).endsWith('secret.ts')) return Promise.reject(denied);
+      return original(path, options);
+    });
     try {
       const err: unknown = await runPipeline({ cwd: top }).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(PipelineError);
       expect(err instanceof PipelineError ? err.code : '').toBe('FILE_UNREADABLE');
       expect(err instanceof PipelineError ? err.issues[0]?.path : '').toBe('src/secret.ts');
     } finally {
-      chmodSync(join(top, 'src', 'secret.ts'), 0o644);
+      spy.mockRestore();
       rmSync(join(top, 'src', 'secret.ts'));
     }
   });
@@ -320,9 +319,10 @@ describe('lock is idempotent', () => {
     expect(again.result?.unchanged).toBe(true);
     expect(again.result?.reason).toBe('initial specs');
     expect(readFileSync(join(top, '.specode.lock.json'), 'utf8')).toBe(before);
-    // A real change rewrites it.
+    // A real change rewrites it — but only with a --reason (the audit trail).
     write(top, 'tests/b.spec.ts', 'it("b", () => {});\n');
-    const changed = await cmdLock({ cwd: top });
+    expect((await cmdLock({ cwd: top })).error).toBeDefined();
+    const changed = await cmdLock({ cwd: top, reason: 'add spec b' });
     expect(changed.result?.unchanged).toBe(false);
     expect(changed.result?.added).toEqual(['tests/b.spec.ts']);
     // A new --reason on unchanged files is an explicit rewrite.
@@ -330,6 +330,53 @@ describe('lock is idempotent', () => {
     expect(relabel.result?.unchanged).toBe(false);
     expect(relabel.result?.reason).toBe('why');
   });
+
+describe('lock --reason is the audit trail for spec changes', () => {
+  it('a content-changing re-lock without --reason fails with a coded, actionable error', async () => {
+    const top = newRepo('reason');
+    write(top, 'specode.yaml', CONFIG);
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\n');
+    expect((await cmdLock({ cwd: top })).error).toBeUndefined();
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\nit("b", () => {});\n');
+    const failed = await cmdLock({ cwd: top });
+    expect(failed.result).toBeUndefined();
+    expect(failed.error).toBeDefined();
+    expect(failed.code).toBe('LOCK_REASON_REQUIRED');
+    expect(failed.error).toContain('--reason');
+    // The lock file is left untouched: no silent re-lock happened.
+    const still = await cmdLock({ cwd: top });
+    expect(still.error).toBeDefined();
+  });
+
+  it('a whitespace-only --reason is no audit trail: the re-lock is refused', async () => {
+    const top = newRepo('reason-blank');
+    write(top, 'specode.yaml', CONFIG);
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\n');
+    expect((await cmdLock({ cwd: top })).error).toBeUndefined();
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\nit("b", () => {});\n');
+    const failed = await cmdLock({ cwd: top, reason: '   ' });
+    expect(failed.code).toBe('LOCK_REASON_REQUIRED');
+  });
+
+  it('the first lock (bootstrap) and a no-op re-lock need no --reason', async () => {
+    const top = newRepo('reason-boot');
+    write(top, 'specode.yaml', CONFIG);
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\n');
+    expect((await cmdLock({ cwd: top })).error).toBeUndefined();
+    expect((await cmdLock({ cwd: top })).error).toBeUndefined();
+  });
+
+  it('a content-changing re-lock with --reason records it', async () => {
+    const top = newRepo('reason-ok');
+    write(top, 'specode.yaml', CONFIG);
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\n');
+    await cmdLock({ cwd: top, reason: 'initial' });
+    write(top, 'tests/c.spec.ts', 'it("c", () => {});\n');
+    const ok = await cmdLock({ cwd: top, reason: 'cover parser edge cases' });
+    expect(ok.error).toBeUndefined();
+    expect(ok.result?.reason).toBe('cover parser edge cases');
+  });
+});
 
   it('commenting out a test after locking trips test_count_decreased', async () => {
     const top = newRepo('count');
@@ -344,16 +391,17 @@ describe('lock is idempotent', () => {
 });
 
 describe('hostile git config and file names (end to end)', () => {
-  it('finds escape hatches in untracked non-ASCII, quoted and space-edged files under color.ui=always', async () => {
+  it('finds escape hatches in untracked non-ASCII, quoted and whitespace-containing files under color.ui=always', async () => {
     const { top } = await lockedRepo('');
     git(top, ['config', 'color.ui', 'always']);
     git(top, ['config', 'diff.external', '/bin/false']);
     git(top, ['config', 'diff.noprefix', 'true']);
     write(top, 'src/a.ts', 'export const a = 1;\nexport const z = y as any;\n');
-    for (const n of ['ログ.ts', 'q"t.ts', 'trail .ts']) write(top, `src/${n}`, 'export const x = y as any;\n');
+    const names = process.platform === 'win32' ? ['ログ.ts', "q't.ts", 'space name.ts'] : ['ログ.ts', 'q"t.ts', 'trail .ts'];
+    for (const n of names) write(top, `src/${n}`, 'export const x = y as any;\n');
     const p = await runPipeline({ cwd: top });
     expect(p.escapeViolations.map((v) => v.file as string).sort()).toEqual(
-      ['src/a.ts', 'src/q"t.ts', 'src/trail .ts', 'src/ログ.ts'].sort(),
+      ['src/a.ts', ...names.map((n) => `src/${n}`)].sort(),
     );
   });
 

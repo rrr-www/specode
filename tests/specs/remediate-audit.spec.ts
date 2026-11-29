@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { auditHints, MAX_AUDIT_HINTS } from '../../src/domain/audit.js';
 import type { AuditFile } from '../../src/domain/audit.js';
 import type { CommitSha } from '../../src/domain/sha-discipline.js';
@@ -105,7 +105,7 @@ describe('remediate: audit findings reach the fixer', () => {
   it('warns about a symlinked audit file instead of following it, and still runs the loop', async () => {
     const { repo, head } = makeRepo();
     mkdirSync(join(repo, '.specode'), { recursive: true });
-    const outside = join(repo, '..', `${repo.split('/').pop()}-audit.json`);
+    const outside = join(repo, '..', `${basename(repo)}-audit.json`);
     writeFileSync(outside, JSON.stringify(audit({ sha: head })));
     cleanups.push(outside);
     symlinkSync(outside, join(repo, '.specode', 'audit.json'));

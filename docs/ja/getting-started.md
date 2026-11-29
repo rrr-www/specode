@@ -216,7 +216,7 @@ specode check --base main
 
 ✖ SPEC_LOCK_VIOLATION  tests/price.spec.ts
   検出: ロックした仕様ファイルが変更されました: tests/price.spec.ts（内容のハッシュが一致しません）
-  理由: 仕様ファイルはコードとの約束です。黙って書き換えると、コードと仕様のつながりが失われます。意図した仕様の変更なら、ロックを作り直し（`specode lock --reason "<理由>"`）、`spec-change-approved` ラベルで承認を受けてください。
+  理由: 仕様ファイルはコードとの約束です。黙って書き換えると、コードと仕様のつながりが失われます。意図した仕様の変更なら、ロックを作り直し（`specode lock --reason "<理由>"`）、`--allow-spec-change` で承認してください（CI では `spec-change-approved` ラベルからフラグが導かれます）。
   直し方: tests/price.spec.ts をロックした時点の内容に戻してください。
 ```
 
@@ -249,7 +249,7 @@ specode check --base main
 ✖ SPEC_LOCK_VIOLATION  .specode.lock.json
   検出: ガバナンスファイル（specode の約束事）が変更されました: .specode.lock.json
   理由: specode.yaml とそのプリセット、.specode.lock.json、.gitattributes、CI のワークフローは、specode の約束事そのものです。これらを編集・名前変更・削除する PR は、ほかのすべての検査を黙って弱めたり偽ったりできます。
-  直し方: この変更を人がレビューしてから、PR に `spec-change-approved` ラベルを付けてください。
+  直し方: 意図したガバナンスの変更なら、`--allow-spec-change` を付けて再実行してください（CI では、人がレビューしたあと `spec-change-approved` ラベルからフラグが導かれます）。
 ```
 
 今度は、ロックファイルの変更が指摘されました。ロックファイルは specode の約束事そのものなので、
