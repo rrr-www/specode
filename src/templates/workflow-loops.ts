@@ -182,7 +182,7 @@ jobs:
           # When only the loop's state is staged, a spec file HEAD already holds unlocked is not
           # part of this push: then only a staged path counts.
           if [ -f .specode.lock.json ]; then
-            relock=\$(specode lock --json)
+            relock=\$(specode lock --json --reason 'push-gate specPaths inspection')
             git checkout -- .specode.lock.json
             if [ "\${staged}" = "\${state}" ]; then
               if printf '%s' "\${relock}" | jq -e --arg s "\${state}" '(.added + .changed + .removed) | any(.[]; . == \$s)' >/dev/null; then

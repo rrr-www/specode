@@ -33,7 +33,7 @@ function blank(src: string, i: number, end: number, out: string[]): number {
  * `jsx` turns on JSX text (for `.tsx` / `.jsx` only — see `isJsxPath`).
  */
 export function maskTs(src: string, jsx = false): string {
-  const st: TsState = { inBlockComment: false, templates: [], jsx };
+  const st: TsState = { inBlockComment: false, jsx };
   return src
     .split('\n')
     .map((line) => scanTsLine(line, st).code)

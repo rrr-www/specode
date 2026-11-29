@@ -21,7 +21,7 @@ const CAST = `x as ${ANY}`;
 const HATCH = `(${CAST})`;
 const SKIP = 'sk' + 'ip';
 
-const fresh = (jsx = false): TsState => ({ inBlockComment: false, templates: [], jsx });
+const fresh = (jsx = false): TsState => ({ inBlockComment: false, jsx });
 /** Masked code of consecutive lines scanned with one state. */
 const mask = (lines: readonly string[], st: TsState = fresh()): string[] => lines.map((l) => scanTsLine(l, st).code);
 const maskTsx = (lines: readonly string[]): string[] => mask(lines, fresh(true));
@@ -173,12 +173,12 @@ describe('readings that diverge across lines (A-3)', () => {
     const st = fresh(true);
     mask(['n! /a/* 2', 'x = (<p>'], st);
     expect(st.alts).toBeDefined();
-    expect(st.jsxStack).toEqual([0]);
+    expect(st.jsxStack?.top).toBe(0);
     delete st.prev;
     st.inBlockComment = false;
     expect(mask(["const v = 'a b';"], st)).toEqual(["const v = '   ';"]);
     expect(st.alts).toBeUndefined();
-    expect(st.jsxStack).toEqual([]);
+    expect(st.jsxStack).toBeUndefined();
     expect(st.parens).toBeUndefined();
   });
   it('reports a line with more readings than it follows as uncertain', () => {
@@ -262,31 +262,57 @@ describe('JSX text (A-6)', () => {
 });
 
 describe('scan cost (A-7)', () => {
-  const LIMIT_MS = 1500;
-  const cases: readonly (readonly [string, string, boolean])[] = [
-    ['unclosed character classes', 'x = [/'.repeat(16000), false],
-    ['ambiguous slashes before unclosed classes', '}/['.repeat(16000), false],
-    ['forks that merge again', '}/a/;'.repeat(20000), false],
-    ['forks with unbalanced parens', '}/[(]/;'.repeat(15000), false],
-    ['forks opening templates', '}/`/;'.repeat(20000), false],
-    ['forks opening strings', "}/'/;".repeat(20000), false],
-    ['one regex end shared by many slashes, long flags', `${'}/[ '.repeat(16000)}]/${'g'.repeat(50000)}`, false],
-    ['one regex end shared by many slashes, long blanks', `${'}/[ '.repeat(16000)}]/${' '.repeat(50000)}x`, false],
-    ['escaped quotes in a JSX file', "a'\\'".repeat(30000), true],
-    ['glued quotes', "a'b' ".repeat(25000), false],
-    ['deep parens', '('.repeat(50000) + ')'.repeat(50000), false],
-    ['forks under deep nesting', '('.repeat(50000) + '}/a/+'.repeat(10000), false],
-    ['forks under shallow nesting', '('.repeat(250) + '}/a/+'.repeat(20000), false],
-    ['possible tags under nesting', `${'<a>'.repeat(250)}${'} <a x'.repeat(15000)}`, true],
-    ['JSX tags', '<a x={'.repeat(20000), true],
-    ['comment-like JSX text', `<p>${'//'.repeat(50000)}`, true],
+  // Wall-clock limits flake under coverage or a loaded runner, so — like the
+  // escape-hatch scan-cost suite — the property is checked by scaling:
+  // doubling the input must not quadruple the time. Linear ≈ 2×, quadratic ≈ 4×.
+  const RATIO = 3;
+  const SLACK_MS = 15;
+  const ROUNDS = 5;
+  // The ratio check bounds growth, not cost: a line twice as slow at 2N still
+  // passes. The two deep-nesting inputs once cost SECONDS per line, so they
+  // keep an absolute ceiling as well — ~10x over the current ~60-160ms, far
+  // enough from machine noise that a trip means a real catastrophe.
+  const DEEP_CEILING_MS = 1500;
+  const linearCases: readonly (readonly [string, (n: number) => string, boolean, number?])[] = [
+    ['unclosed character classes', (n) => 'x = [/'.repeat(n), false],
+    ['ambiguous slashes before unclosed classes', (n) => '}/['.repeat(n), false],
+    ['forks that merge again', (n) => '}/a/;'.repeat(n), false],
+    ['forks with unbalanced parens', (n) => '}/[(]/;'.repeat(n), false],
+    ['forks opening templates', (n) => '}/`/;'.repeat(n), false],
+    ['forks opening strings', (n) => "}/'/;".repeat(n), false],
+    ['one regex end shared by many slashes, long flags', (n) => `${'}/[ '.repeat(n)}]/${'g'.repeat(3 * n)}`, false],
+    ['one regex end shared by many slashes, long blanks', (n) => `${'}/[ '.repeat(n)}]/${' '.repeat(3 * n)}x`, false],
+    ['escaped quotes in a JSX file', (n) => "a'\\'".repeat(n), true],
+    ['glued quotes', (n) => "a'b' ".repeat(n), false],
+    ['deep parens', (n) => '('.repeat(n) + ')'.repeat(n), false],
+    ['forks under deep nesting', (n) => '('.repeat(n) + '}/a/+'.repeat(Math.ceil(n / 5)), false],
+    ['JSX tags', (n) => '<a x={'.repeat(n), true],
+    ['forks under shallow nesting', (n) => '('.repeat(250) + '}/a/+'.repeat(n), false, DEEP_CEILING_MS],
+    ['possible tags under nesting', (n) => `${'<a>'.repeat(250)}${'} <a x'.repeat(n)}`, true, DEEP_CEILING_MS],
+    ['comment-like JSX text', (n) => `<p>${'//'.repeat(n)}`, true],
   ];
-  it.each(cases)('a pathological ~100KB line scans in linear time: %s', (_name, line, jsx) => {
-    const started = performance.now();
-    const parts = scanTsLine(line, fresh(jsx));
-    expect(performance.now() - started).toBeLessThan(LIMIT_MS);
-    expect(parts.code).toHaveLength(line.length);
+  // n is sized so 2n lands in the original ~100KB regime: quadratic blowups
+  // were first seen there, and the ratio check is scale-invariant.
+  const timeOnce = (line: string, jsx: boolean): number => {
+    const t0 = performance.now();
+    scanTsLine(line, fresh(jsx));
+    return performance.now() - t0;
+  };
+  it.each(linearCases)('a pathological long line scans in linear time: %s', (_name, makeLine, jsx, ceiling) => {
+    timeOnce(makeLine(2000), jsx); // warm up the JIT
+    const atN = makeLine(8000);
+    const at2N = makeLine(16000);
+    expect(scanTsLine(at2N, fresh(jsx)).code).toHaveLength(at2N.length);
+    let single = Number.POSITIVE_INFINITY;
+    let double = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < ROUNDS; i += 1) {
+      single = Math.min(single, timeOnce(atN, jsx));
+      double = Math.min(double, timeOnce(at2N, jsx));
+    }
+    expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(RATIO * single + SLACK_MS);
+    if (ceiling !== undefined) expect(double, `${double.toFixed(1)}ms at 2N (ceiling ${ceiling}ms)`).toBeLessThan(ceiling);
   });
+
 });
 
 describe('PBT: masking against the TypeScript parser', () => {

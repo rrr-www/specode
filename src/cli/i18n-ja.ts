@@ -58,6 +58,15 @@ const EXACT: readonly (readonly [string, string])[] = [
   ['The GitHub API call did not succeed.', 'GitHub API の呼び出しに失敗しました。'],
   ['Check GITHUB_TOKEN permissions and the repository/PR arguments, then retry.', 'GITHUB_TOKEN の権限と、リポジトリや PR の指定を確かめてから、もう一度実行してください。'],
   ['Follow the instruction in the message above, then re-run the command.', '上のメッセージの指示に従ってから、もう一度実行してください。'],
+  ['Re-locking changed spec files requires `--reason`.', '変更のある仕様ファイルの再ロックには `--reason` が必要です。'],
+  [
+    'The lock pins the spec contract; a re-lock that moves it without a reason leaves no audit trail, so nobody can tell later whether the change was intended.',
+    'ロックは仕様の約束事を固定するものです。理由なしで約束事を動かす再ロックは記録が残らず、あとからその変更が意図されたものか分からなくなります。',
+  ],
+  [
+    'Re-run `specode lock --reason "<why>"` describing the spec change.',
+    '仕様の変更内容を表す `--reason "<理由>"` を付けて `specode lock` を再実行してください。',
+  ],
   ['Resolve the problem named in the message above, then re-run the command.', '上のメッセージに書かれた問題を解決してから、もう一度実行してください。'],
   ['init never overwrites an existing configuration silently.', 'init は既存の設定ファイルを黙って上書きしません。'],
   ['Pass --force to overwrite it, or edit specode.yaml directly.', '上書きするなら --force を付けてください。または specode.yaml を直接編集してください。'],

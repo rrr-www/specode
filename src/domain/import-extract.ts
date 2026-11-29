@@ -81,7 +81,7 @@ interface Masked {
  * newly added hidden import as well; boundaries do not report it twice.
  */
 function mask(sourceText: string, lang: Language, jsx: boolean): Masked {
-  const ts: TsState = { inBlockComment: false, templates: [], jsx };
+  const ts: TsState = { inBlockComment: false, jsx };
   const py: PyState = { inTriple: null, inTripleF: false, fDepth: 0 };
   const lines = sourceText.split('\n');
   const starts: number[] = [];

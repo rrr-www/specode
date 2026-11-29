@@ -14,8 +14,10 @@ import fc from 'fast-check';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { mergeStopHook, STOP_HOOK_COMMAND } from '../../src/domain/agent-settings.js';
 import { cmdInit } from '../../src/cli/commands/init.js';
+import { cmdLock } from '../../src/cli/commands/lock.js';
 import { hookText } from '../../src/cli/hook-text.js';
 
 const HOOK = { type: 'command', command: STOP_HOOK_COMMAND };
@@ -511,7 +513,7 @@ describe('cmdInit --with-hooks', () => {
     const { result, error } = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true, force: true });
     expect(error).toBeUndefined();
     expect(result?.skipped).toContain('.claude/settings.json');
-    expect(result?.warnings.map((w) => w.code)).toEqual(['CLAUDE_SETTINGS_INVALID']);
+    expect(result?.warnings.map((w) => w.code)).toEqual(['CLAUDE_SETTINGS_INVALID', 'NOT_A_GIT_REPO']);
     expect(result?.warnings[0]?.message).toContain('.claude/settings.json');
     expect(result?.warnings[0]?.fix).toContain(STOP_HOOK_COMMAND);
     expect(readFileSync(settingsPath(dir), 'utf8')).toBe('{ broken');
@@ -522,7 +524,7 @@ describe('cmdInit --with-hooks', () => {
     mkdirSync(join(dir, '.claude', 'settings.json'), { recursive: true });
     const { result } = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true });
     expect(result?.skipped).toContain('.claude/settings.json');
-    expect(result?.warnings.map((w) => w.code)).toEqual(['CLAUDE_SETTINGS_INVALID']);
+    expect(result?.warnings.map((w) => w.code)).toEqual(['CLAUDE_SETTINGS_INVALID', 'NOT_A_GIT_REPO']);
   });
 
   it('an unmigratable codespec-era command is kept and warned, in English and Japanese', async () => {
@@ -541,5 +543,78 @@ describe('cmdInit --with-hooks', () => {
     expect(ja.why).toContain('codespec');
     expect(ja.fix).toContain('specode hook stop');
     expect(readFileSync(settingsPath(dir), 'utf8')).toContain('/opt/tools/codespec hook stop');
+  });
+});
+
+describe('cmdInit --force with a spec-changing relock', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+
+  it('completes the relock with an init-derived reason instead of failing half-way', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'specode-init-relock-'));
+    dirs.push(dir);
+    writeFileSync(join(dir, 'package.json'), '{}');
+    mkdirSync(join(dir, 'tests'));
+    writeFileSync(join(dir, 'specode.yaml'), 'version: 1\nmode: enforce\nspecPaths:\n  - "tests/**"\n');
+    writeFileSync(join(dir, 'tests', 'a.spec.ts'), 'it("a", () => {});\n');
+    execFileSync('git', ['init'], { cwd: dir, shell: false, stdio: 'ignore' });
+    // first lock pins the spec, then the spec moves
+    expect((await cmdLock({ cwd: dir })).error).toBeUndefined();
+    writeFileSync(join(dir, 'tests', 'a.spec.ts'), 'it("a", () => {});\nit("b", () => {});\n');
+    const { result, error } = await cmdInit({ cwd: dir, force: true });
+    expect(error).toBeUndefined();
+    expect(result?.written).toContain('.specode.lock.json');
+    // the relock is attributed to the init run, not left unexplained
+    const lock = JSON.parse(readFileSync(join(dir, '.specode.lock.json'), 'utf8')) as { reason?: string };
+    expect(lock.reason).toContain('init');
+  });
+});
+
+describe('cmdInit outside a git work tree warns instead of silently half-working', () => {
+  const dirs: string[] = [];
+  const tmp = (): string => {
+    const d = mkdtempSync(join(tmpdir(), 'specode-init-git-'));
+    dirs.push(d);
+    writeFileSync(join(d, 'package.json'), '{}');
+    return d;
+  };
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+
+  it('init succeeds but warns with a coded, actionable warning outside git', async () => {
+    const dir = tmp();
+    const { result, error } = await cmdInit({ cwd: dir, greenfield: true });
+    expect(error).toBeUndefined();
+    const w = result?.warnings.find((x) => x.code === 'NOT_A_GIT_REPO');
+    expect(w).toBeDefined();
+    expect(w?.why.length).toBeGreaterThan(0);
+    expect(w?.fix).toContain('git init');
+    // Files are still written: the warning must not masquerade as a failure.
+    expect(result?.written).toContain('specode.yaml');
+  });
+
+  it('no git warning inside a git work tree', async () => {
+    const dir = tmp();
+    execFileSync('git', ['init'], { cwd: dir, shell: false, stdio: 'ignore' });
+    const { result } = await cmdInit({ cwd: dir, greenfield: true });
+    expect(result?.warnings.filter((x) => x.code === 'NOT_A_GIT_REPO')).toEqual([]);
+  });
+
+  it('the warning is fully translated for Japanese output', () => {
+    const w: import('../../src/cli/hook-text.js').InitWarning = {
+      code: 'NOT_A_GIT_REPO',
+      file: '.',
+      reason: 'test',
+      message: 'm',
+      why: 'w',
+      fix: 'f',
+    };
+    const ja = hookText('ja').settingsWarning(w);
+    expect(ja.message).not.toBe('m');
+    expect(ja.why).not.toBe('w');
+    expect(ja.fix).toContain('git init');
   });
 });

@@ -9,6 +9,7 @@
  */
 
 import { lineTerminatorIndex } from './scan-text.js';
+import { nestPop, nestPush, nestSetTop } from './ts-nest.js';
 import { isWordChar, slashContext, TERMINATORS } from './ts-slash.js';
 import { leave, show } from './ts-state.js';
 import type { LineScan, Reading, TsState } from './ts-state.js';
@@ -54,37 +55,36 @@ export function isTagChar(c: string): boolean {
 }
 
 export function topFrame(st: TsState): number | undefined {
-  return st.jsxStack?.[st.jsxStack.length - 1];
+  return st.jsxStack?.top;
 }
 
 /** `{` or `}` in code: adjust the innermost template `${…}` and JSX container depths. */
 export function countBrace(st: TsState, delta: 1 | -1): void {
-  const t = st.templates.length - 1;
-  const depth = st.templates[t];
-  if (depth !== undefined) st.templates[t] = depth + delta;
+  const t = st.templates;
+  if (t !== undefined) st.templates = nestSetTop(t, t.top + delta);
   const stack = st.jsxStack;
-  const frame = topFrame(st);
+  const frame = stack?.top;
   if (stack === undefined || frame === undefined || frame <= 0) return;
-  if (frame + delta === 0) stack.pop();
-  else stack[stack.length - 1] = frame + delta;
+  if (frame + delta === 0) st.jsxStack = nestPop(stack);
+  else st.jsxStack = nestSetTop(stack, frame + delta);
 }
 
 /** `{` in a tag or in JSX text: a new expression container, scanned as code. */
-export function openContainer(st: TsState, stack: number[]): void {
-  const t = st.templates.length - 1;
-  const depth = st.templates[t];
-  if (depth !== undefined) st.templates[t] = depth + 1;
-  stack.push(1);
+export function openContainer(st: TsState): void {
+  const t = st.templates;
+  if (t !== undefined) st.templates = nestSetTop(t, t.top + 1);
+  st.jsxStack = nestPush(st.jsxStack, 1);
 }
 
 /** `>` closing the tag frame on top of `stack`; `selfClosing` is `/>`. True when it ends a whole element (a value). */
-export function closeTag(stack: number[], selfClosing: boolean): boolean {
-  const tag = stack.pop();
+export function closeTag(st: TsState, selfClosing: boolean): boolean {
+  const tag = st.jsxStack?.top;
+  st.jsxStack = nestPop(st.jsxStack);
   if (tag === OPEN_TAG) {
-    if (!selfClosing) stack.push(TEXT);
+    if (!selfClosing) st.jsxStack = nestPush(st.jsxStack, TEXT);
     return selfClosing;
   }
-  stack.pop(); // a closing tag is only entered from its element's text
+  st.jsxStack = nestPop(st.jsxStack); // a closing tag is only entered from its element's text
   return true;
 }
 
@@ -95,16 +95,16 @@ export function closeTag(stack: number[], selfClosing: boolean): boolean {
  * masking here never hides code that reading sees. Comment-like text is also
  * collected.
  */
-export function jsxText(x: LineScan, r: Reading, c: string, stack: number[]): undefined {
+export function jsxText(x: LineScan, r: Reading, c: string): undefined {
   const { line } = x;
   const i = r.i;
   const next = line.charAt(i + 1);
   if (c === '{') {
-    openContainer(r.st, stack);
+    openContainer(r.st);
     r.st.prev = c;
     show(x, i, i + 1);
   } else if (c === '<' && (next === '/' || next === '>' || isNameStart(next))) {
-    stack.push(next === '/' ? CLOSE_TAG : OPEN_TAG);
+    r.st.jsxStack = nestPush(r.st.jsxStack, next === '/' ? CLOSE_TAG : OPEN_TAG);
     r.st.prev = c;
     show(x, i, i + 1);
   } else if (c === '/' && (next === '/' || next === '*') && !x.textComment) {

@@ -224,6 +224,22 @@ describe('checkGovernanceChanges', () => {
     expect(v[0]!.acknowledged).toBe(true);
   });
 
+  it('fix names --allow-spec-change so a local user is never stuck after a re-lock', () => {
+    // The label only exists in CI; locally the acknowledgment mechanism is the
+    // flag itself (CI derives the flag FROM the label). A fix that only says
+    // "label the PR" leaves a developer who just re-locked with no way forward.
+    const v = checkGovernanceChanges([toPosixPath('.specode.lock.json')]);
+    expect(v[0]!.fix).toContain('--allow-spec-change');
+    expect(v[0]!.fix).toContain('spec-change-approved');
+  });
+
+  it('spec-lock why explains the --allow-spec-change acknowledgment path', () => {
+    const r = verifySpecLock(MANIFEST, [entry('a/spec.ts', 'f'.repeat(64), 2), entry('b/spec.ts', 'b'.repeat(64), 3)]);
+    const modified = r.violations.find((v) => v.kind === 'modified');
+    expect(modified).toBeDefined();
+    expect(modified!.why).toContain('--allow-spec-change');
+  });
+
   it('PBT: only governance paths produce violations', () => {
     const GOV = new Set(['specode.yaml', '.specode.lock.json']);
     // `.gitattributes` (any directory) is governance too; `../` climbs out of
