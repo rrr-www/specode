@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T11:47:25.106Z",
-  "reason": "relock after merging feat branch updates",
+  "lockedAt": "2026-11-29T11:51:30.610Z",
+  "reason": "relock after merging main",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -23,7 +23,7 @@
       "testCount": 10
     },
     "tests/arch/source-scan.ts": {
-      "sha256": "44d2731a57a9fb8f2268a94ed703366ae0a8374cbd55b4cab673241c86934688",
+      "sha256": "a1d502935e5ce9f6cb1b426615f4d34177b7ad6cd56c7bb28eae5b5ea1d5d221",
       "lines": 105,
       "testCount": 0
     },
@@ -366,7 +366,7 @@
       "testCount": 8
     },
     "tests/specs/detection-handoff.spec.ts": {
-      "sha256": "464c599e2aa44c15a46dda0f1da0a4fbd6837e4b7993a56e379409ce9e0dacf6",
+      "sha256": "a20711bfa603311993e564310374153aa9cd525a59c13c8a62e2f58386d56922",
       "lines": 183,
       "testCount": 15
     },
@@ -741,7 +741,7 @@
       "testCount": 12
     },
     "tests/specs/scanners.spec.ts": {
-      "sha256": "c3160dbaf4e9b5db0690c60778c9a449ecb9c0107d3b01302149673d4f32662b",
+      "sha256": "5ed33637bced1ed9a6b94247030a997e55939675958b3878ad20e67c882ac474",
       "lines": 142,
       "testCount": 22
     },
@@ -831,9 +831,9 @@
       "testCount": 22
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
-      "sha256": "19f30c9031d5be3660b61e80a185cab528b6e1d531cd9ff27775834b97e1f449",
-      "lines": 380,
-      "testCount": 33
+      "sha256": "cfdf8b4bedbb5d56f9276535b105e1cb42ecb57daada53960d6f8e3080bed4d5",
+      "lines": 367,
+      "testCount": 31
     },
     "tests/specs/ts-program-gen.ts": {
       "sha256": "f96b6f7acb26243e55da9700e6d3456e528652fa44249e9c707a74d05f45c0b3",

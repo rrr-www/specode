@@ -125,13 +125,13 @@ function maskAdded(file: ChangedFile, dialect: SourceDialect, path: PosixPath): 
       }));
     }
   }
-  const ts: TsState = { inBlockComment: false, templates: [], jsx: isJsxPath(path) };
+  const ts: TsState = { inBlockComment: false, jsx: isJsxPath(path) };
   const py: PyState = { inTriple: null, inTripleF: false, fDepth: 0 };
   let prevLine = -10;
   return file.addedLines.map(({ lineNumber, content: raw }) => {
     if (lineNumber !== prevLine + 1) {
       ts.inBlockComment = false;
-      ts.templates = [];
+      delete ts.templates;
       delete ts.prev;
       py.inTriple = null;
       py.inTripleF = false;

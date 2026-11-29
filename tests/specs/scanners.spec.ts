@@ -7,7 +7,7 @@ import { scanPyLine, scanTsLine } from '../../src/domain/escape-hatch-scanners.j
 import type { PyState, TsState } from '../../src/domain/escape-hatch-scanners.js';
 import { extractImports } from '../../src/domain/import-extract.js';
 
-const ts = (line: string, st: TsState = { inBlockComment: false, templates: [] }) => scanTsLine(line, st);
+const ts = (line: string, st: TsState = { inBlockComment: false }) => scanTsLine(line, st);
 const py = (line: string): string => scanPyLine(line, { inTriple: null, inTripleF: false, fDepth: 0 }).code;
 
 describe('scanTsLine: regex literals', () => {
@@ -27,7 +27,7 @@ describe('scanTsLine: regex literals', () => {
     expect(ts('x = /a\rb/').code).toBe('x = /a\rb/');
   });
   it('carries the previous token across lines', () => {
-    const st: TsState = { inBlockComment: false, templates: [] };
+    const st: TsState = { inBlockComment: false };
     scanTsLine('const a = b', st);
     expect(st.prev).toBe('b');
     expect(scanTsLine('/c/', st).code).toBe('/c/');
@@ -77,7 +77,7 @@ describe('PBT: masking preserves length', () => {
   it('masked code has the same length as the input line', () => {
     fc.assert(
       fc.property(fc.array(fc.string(), { maxLength: 5 }), (lines) => {
-        const t: TsState = { inBlockComment: false, templates: [] };
+        const t: TsState = { inBlockComment: false };
         const p: PyState = { inTriple: null, inTripleF: false, fDepth: 0 };
         return lines.every(
           (l) => scanTsLine(l, t).code.length === l.length && scanPyLine(l, p).code.length === l.length,
@@ -104,17 +104,17 @@ describe('scanTsLine: ambiguous slashes never hide code', () => {
   });
   it('an ambiguous regex holding a quote is skipped unmasked and opens no string', () => {
     expect(ts("if (!/'/.test(s)) f(a);").code).toBe("if (!/'/.test(s)) f(a);");
-    const st: TsState = { inBlockComment: false, templates: [] };
+    const st: TsState = { inBlockComment: false };
     scanTsLine('function f() {}', st);
     expect(scanTsLine('/`/.test(s);', st).code).toBe('/`/.test(s);');
-    expect(st.templates).toEqual([]);
+    expect(st.templates).toBeUndefined();
   });
   it('an ambiguous pair of slashes followed by `*` or `/` is skipped unmasked', () => {
     expect(ts('n! /a/* 2; k = 1').code).toBe('n! /a/* 2; k = 1');
     expect(ts('n! / [a/b] / 2').code).toBe('n! / [a/b] / 2');
   });
   it('records `++`, `--` and property names in the carried token', () => {
-    const st: TsState = { inBlockComment: false, templates: [] };
+    const st: TsState = { inBlockComment: false };
     scanTsLine('i++', st);
     expect(st.prev).toBe('++');
     scanTsLine('o.return', st);
@@ -126,7 +126,7 @@ describe('scanTsLine: ambiguous slashes never hide code', () => {
 
 describe('scanTsLine: quotes that cannot be string literals', () => {
   it('in JSX files, leaves a quote without a closing quote on the line as code', () => {
-    const jsx = (): TsState => ({ inBlockComment: false, templates: [], jsx: true });
+    const jsx = (): TsState => ({ inBlockComment: false, jsx: true });
     expect(ts("<p>the 'cat</p>, y = 1;", jsx()).code).toBe("<p>the 'cat</p>, y = 1;");
     expect(ts("a = 'x y'; b = 2", jsx()).code).toBe("a = '   '; b = 2");
     expect(ts("a = 'open; b = 2").code).toBe('a =             ');
