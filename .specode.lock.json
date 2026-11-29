@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T11:57:01.831Z",
-  "reason": "pin generic each counting and e2e rerun resilience",
+  "lockedAt": "2026-11-29T11:59:08.883Z",
+  "reason": "count generic each calls and keep e2e watch alive",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -38,8 +38,8 @@
       "testCount": 46
     },
     "tests/e2e/global-setup.ts": {
-      "sha256": "fe5d6f860ce86691e96a39f397e4a0f29c66157ee1b89359ec450de0799c1615",
-      "lines": 21,
+      "sha256": "1dd53c9fc32044f6cfc53446174d3825d9b1faee0ba9edca0d312a4052b96050",
+      "lines": 34,
       "testCount": 0
     },
     "tests/e2e/hook.e2e.test.ts": {
@@ -228,7 +228,7 @@
     "tests/specs/card-publish-hardening.spec.ts": {
       "sha256": "8c406057ae008378fa4c9686e7cb20293ac7aab976ed22d320046fa314e4ad20",
       "lines": 280,
-      "testCount": 23
+      "testCount": 24
     },
     "tests/specs/card-publish.spec.ts": {
       "sha256": "141eac19ad8a9e1cd30644c6cb7e7326f84a37171d251a5ff1d014b115dd7b81",
@@ -258,7 +258,7 @@
     "tests/specs/ci-merge-queue.spec.ts": {
       "sha256": "4cb2095790e2b6dcad3fcc49aa89fb4f6192a76a87534d022df5d223adf39598",
       "lines": 255,
-      "testCount": 14
+      "testCount": 15
     },
     "tests/specs/ci-sha-mismatch-card.spec.ts": {
       "sha256": "663d366b5f235dc042cde40dcd15e51e4a36caeafe2485e1934e0c49401cc225",
@@ -396,7 +396,7 @@
       "testCount": 5
     },
     "tests/specs/e2e-global-setup.spec.ts": {
-      "sha256": "dd31b04684b53289e20001870d957f2c36b10750d37227ce804ab10f2cb85e5c",
+      "sha256": "409d8c3bdcbbdc5fff89baa2bb607d1e23be7e43deff4a279e112aa679b860fa",
       "lines": 52,
       "testCount": 2
     },
@@ -683,7 +683,7 @@
     "tests/specs/remediate-halt-budget.spec.ts": {
       "sha256": "26ca55caa64b696f32ce34d4c1a5dff977cfb0e262ce6f259eb1c24d5a69c0e3",
       "lines": 158,
-      "testCount": 3
+      "testCount": 4
     },
     "tests/specs/remediate-halt.spec.ts": {
       "sha256": "62c787a8a5fbaa83a716067d439c25bca3c6520b177d30dd0dd1f0dc53b8d881",
@@ -833,12 +833,12 @@
     "tests/specs/tier0-gate.spec.ts": {
       "sha256": "e0fc7557bba4c7a74637ea7c6cce1f83870a0f4f2b74500d3b7d7da880f4b1e3",
       "lines": 385,
-      "testCount": 22
+      "testCount": 23
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
       "sha256": "cfdf8b4bedbb5d56f9276535b105e1cb42ecb57daada53960d6f8e3080bed4d5",
       "lines": 367,
-      "testCount": 31
+      "testCount": 32
     },
     "tests/specs/ts-program-gen.ts": {
       "sha256": "f96b6f7acb26243e55da9700e6d3456e528652fa44249e9c707a74d05f45c0b3",

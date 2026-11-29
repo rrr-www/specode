@@ -38,7 +38,7 @@ export interface TestCallScan {
   readonly orphans: readonly OptionHit[];
 }
 
-const HEAD_RE = /(?<![\w$.#])(it|test|describe|suite|context|bench|xit|xtest|xdescribe)((?:\s*\.\s*[\w$]+)*)\s*(`[^`]*`\s*)?\(/g;
+const HEAD_RE = /(?<![\w$.#])(it|test|describe|suite|context|bench|xit|xtest|xdescribe)((?:\s*\.\s*[\w$]+)*)(?=\s*(?:[<(`]))/g;
 /** Names that are also ordinary function names: their options need extra evidence. */
 const GENERIC = new Set(['suite', 'context', 'bench']);
 /** Members whose first call takes a table or a condition; the test call is the chained one. */
@@ -65,6 +65,40 @@ const strictValue = (h: OptionHit): boolean => h.value === 'true' || (h.value ==
  */
 const accepted = (f: Frame, h: OptionHit): boolean => !GENERIC.has(f.call?.name ?? '') || f.literalTitle || strictValue(h);
 
+/** End just past a balanced type-argument list, or -1 when `<…>` never closes. */
+function typeArgsEnd(code: string, from: number): number {
+  let depth = 0;
+  for (let k = from; k < code.length; k += 1) {
+    const c = code.charAt(k);
+    if (c === '=' && code.charAt(k + 1) === '>') {
+      k += 1; // `=>` inside a function type is not an angle bracket.
+    } else if (c === '<') depth += 1;
+    else if (c === '>') {
+      depth -= 1;
+      if (depth === 0) return k + 1;
+    }
+  }
+  return -1;
+}
+
+/** Opening `(` of a call after optional type arguments or a tagged-table template. */
+function callOpen(code: string, from: number): { open: number; tagged: boolean } | undefined {
+  let tagged = false;
+  let atOpen = skipWs(code, from);
+  if (code.charAt(atOpen) === '<') {
+    atOpen = typeArgsEnd(code, atOpen);
+    if (atOpen < 0) return undefined;
+    atOpen = skipWs(code, atOpen);
+  }
+  if (code.charAt(atOpen) === '`') {
+    const end = code.indexOf('`', atOpen + 1);
+    if (end < 0) return undefined;
+    tagged = true;
+    atOpen = skipWs(code, end + 1);
+  }
+  return code.charAt(atOpen) === '(' ? { open: atOpen, tagged } : undefined;
+}
+
 function collectHeads(code: string): Map<number, { call: TestCall; curried: boolean }> {
   const heads = new Map<number, { call: TestCall; curried: boolean }>();
   for (const m of code.matchAll(HEAD_RE)) {
@@ -73,9 +107,10 @@ function collectHeads(code: string): Map<number, { call: TestCall; curried: bool
       .split('.')
       .map((s) => s.trim())
       .filter((s) => s !== '');
-    const open = m.index + m[0].length - 1;
-    const call: TestCall = { name: at(m, 1), mods, head: m.index, open, end: code.length, decl: false, hits: [] };
-    heads.set(open, { call, curried: m[3] === undefined && CURRIED.has(mods[mods.length - 1] ?? '') });
+    const head = callOpen(code, m.index + m[0].length);
+    if (head === undefined) continue;
+    const call: TestCall = { name: at(m, 1), mods, head: m.index, open: head.open, end: code.length, decl: false, hits: [] };
+    heads.set(head.open, { call, curried: !head.tagged && CURRIED.has(mods[mods.length - 1] ?? '') });
   }
   return heads;
 }

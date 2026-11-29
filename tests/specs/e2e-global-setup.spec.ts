@@ -3,19 +3,19 @@
  * reported through Vitest instead of ending the watch session.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { TestProject, TestSpecification } from 'vitest/node';
 import setup from '../e2e/global-setup.js';
+import type { WatchProject, WatchSpec } from '../e2e/global-setup.js';
 
-type Rerun = (specs: TestSpecification[]) => void | Promise<void>;
+type Rerun = (specs: readonly WatchSpec[]) => void | Promise<void>;
 
-function fakeProject(): { project: TestProject; rerun: () => Rerun } {
+function fakeProject(): { project: WatchProject; rerun: () => Rerun } {
   let rerun: Rerun | undefined;
-  const project = {
-    onTestsRerun: (cb: Rerun) => {
+  const project: WatchProject = {
+    onTestsRerun: (cb) => {
       rerun = cb;
     },
     vitest: { logger: { printError: vi.fn() } },
-  } as TestProject;
+  };
   return {
     project,
     rerun: () => {
@@ -35,7 +35,7 @@ describe('e2e global setup: watch-mode rebuilds', () => {
       if (builds === 2) throw new Error('esbuild failed');
     });
 
-    await rerun()([{ project } as TestSpecification]);
+    await rerun()([{ project }]);
     expect(builds).toBe(2);
     expect(printError).toHaveBeenCalledOnce();
   });
