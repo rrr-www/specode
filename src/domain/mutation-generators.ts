@@ -139,7 +139,7 @@ function lineCandidates(ctx: LineCtx): Candidate[] {
 
 /** Mask every line (comments, strings, TS regex literals); null = unmaskable. */
 function maskLines(lines: readonly string[], lang: Language, jsx: boolean): (string | null)[] {
-  const ts: TsState = { inBlockComment: false, templates: [], jsx };
+  const ts: TsState = { inBlockComment: false, jsx };
   const py: PyState = { inTriple: null, inTripleF: false, fDepth: 0 };
   return lines.map((raw) =>
     lang === 'typescript' ? maskRegexLiterals(scanTsLine(raw, ts).code) : scanPyLine(raw, py).code,

@@ -40,7 +40,7 @@ export function listFiles(dir: string, skipDirs: readonly string[] = []): string
 }
 
 export function maskTs(content: string): string {
-  const st: TsState = { inBlockComment: false, templates: [] };
+  const st: TsState = { inBlockComment: false };
   return content
     .split('\n')
     .map((line) => scanTsLine(line, st).code)

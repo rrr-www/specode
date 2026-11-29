@@ -93,7 +93,7 @@ describe('escape-hatch detection: a line the lexer cannot verify', () => {
       for (const entry of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })) {
         if (!/\.[cm]?[jt]sx?$/.test(entry)) continue;
         files += 1;
-        const st: TsState = { inBlockComment: false, templates: [], jsx: isJsxPath(entry) };
+        const st: TsState = { inBlockComment: false, jsx: isJsxPath(entry) };
         readFileSync(join(root, dir, entry), 'utf8')
           .split('\n')
           .forEach((line, i) => {

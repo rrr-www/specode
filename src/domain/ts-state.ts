@@ -3,6 +3,8 @@
  * one reading of an ambiguous line at once. Pure module.
  */
 
+import { nestPop, nestPush, sameNest } from './ts-nest.js';
+import type { Nest } from './ts-nest.js';
 import { HEAD, UNKNOWN, VALUE } from './ts-slash.js';
 import type { RegexEnds } from './ts-slash.js';
 
@@ -13,7 +15,7 @@ export interface TsState {
    * template's innermost `${…}` (0 = scanning literal text). `${…}` regions
    * are real code and are emitted verbatim so patterns fire inside them.
    */
-  templates: number[];
+  templates?: Nest<number> | undefined;
   /**
    * Last significant code token, carried across lines: an identifier/keyword
    * (`.name` when it is a property name), a punctuator char, `++` / `--`, or a
@@ -33,13 +35,13 @@ export interface TsState {
    * open element, -1 / -2 = inside an opening / closing tag, n > 0 = an
    * expression container `{…}` scanned as code at `{}` depth n.
    */
-  jsxStack?: number[];
+  jsxStack?: Nest<number> | undefined;
   /**
    * Open parentheses, innermost last: `h` = head of `if` / `while` / `for` /
    * `with` (a statement follows its `)`), `v` = call or group (a value), `u` =
    * unknown. A `)` with no entry closes a paren opened before the scan began.
    */
-  parens?: string[];
+  parens?: Nest<string> | undefined;
   /**
    * Other readings of the lines so far that are still possible (an ambiguous
    * `/` forked them). Code is masked only where every reading masks it.
@@ -88,11 +90,12 @@ export function leave(r: Reading, to: number): undefined {
 }
 
 function copyState(st: TsState): TsState {
-  const out: TsState = { inBlockComment: st.inBlockComment, templates: [...st.templates] };
+  const out: TsState = { inBlockComment: st.inBlockComment };
+  if (st.templates !== undefined) out.templates = st.templates;
   if (st.prev !== undefined) out.prev = st.prev;
   if (st.jsx !== undefined) out.jsx = st.jsx;
-  if (st.jsxStack !== undefined) out.jsxStack = [...st.jsxStack];
-  if (st.parens !== undefined) out.parens = [...st.parens];
+  if (st.jsxStack !== undefined) out.jsxStack = st.jsxStack;
+  if (st.parens !== undefined) out.parens = st.parens;
   return out;
 }
 
@@ -101,24 +104,15 @@ export function forkReading(r: Reading): Reading {
   return { st: copyState(r.st), i: r.i, inWord: r.inWord, lastPunct: r.lastPunct };
 }
 
-/** Same stacks; compared from the top, where stacks that differ usually differ. */
-function sameList(a: readonly (number | string)[] | undefined, b: readonly (number | string)[] | undefined): boolean {
-  const x = a ?? [];
-  const y = b ?? [];
-  if (x.length !== y.length) return false;
-  for (let k = x.length - 1; k >= 0; k--) if (x[k] !== y[k]) return false;
-  return true;
-}
-
 /** Nesting carried by `st`: what a fork has to copy. */
 export function nesting(st: TsState): number {
-  return st.templates.length + (st.jsxStack?.length ?? 0) + (st.parens?.length ?? 0);
+  return (st.templates?.size ?? 0) + (st.jsxStack?.size ?? 0) + (st.parens?.size ?? 0);
 }
 
 /** Both states mask the same way from here on: same comment, template and JSX nesting. */
 export function sameMode(a: TsState, b: TsState): boolean {
   return (
-    a.inBlockComment === b.inBlockComment && sameList(a.templates, b.templates) && sameList(a.jsxStack, b.jsxStack)
+    a.inBlockComment === b.inBlockComment && sameNest(a.templates, b.templates) && sameNest(a.jsxStack, b.jsxStack)
   );
 }
 
@@ -133,7 +127,7 @@ export function absorb(a: Reading, b: Reading): void {
     a.inWord = false;
     a.lastPunct = -2;
   }
-  if (!sameList(a.st.parens, b.st.parens)) delete a.st.parens;
+  if (!sameNest(a.st.parens, b.st.parens)) delete a.st.parens;
 }
 
 const HEAD_WORDS = new Set(['if', 'while', 'for', 'with']);
@@ -155,10 +149,11 @@ export function note(r: Reading, c: string, at: number): void {
   }
   if (c === '(') {
     const known = st.prev === undefined || st.prev === UNKNOWN || st.prev === 'await' ? 'u' : 'v';
-    (st.parens ??= []).push(HEAD_WORDS.has(st.prev ?? '') ? 'h' : known);
+    st.parens = nestPush(st.parens, HEAD_WORDS.has(st.prev ?? '') ? 'h' : known);
     st.prev = c;
   } else if (c === ')') {
-    const kind = st.parens?.pop();
+    const kind = st.parens?.top;
+    st.parens = nestPop(st.parens);
     st.prev = kind === 'h' ? HEAD : kind === 'v' ? VALUE : c;
   } else if (c === '.' && r.inWord && st.prev !== undefined && /^[0-9]/.test(st.prev)) {
     st.prev += c; // `1.` is a number, not a member access
