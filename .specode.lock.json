@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T23:20:11.851Z",
-  "reason": "count tests that pass type-argument lists",
+  "lockedAt": "2026-11-29T23:26:14.541Z",
+  "reason": "share the Windows temp-dir removal retry",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -286,8 +286,8 @@
       "testCount": 8
     },
     "tests/specs/cli-error-codes.spec.ts": {
-      "sha256": "87bde7e6e8a62ac42e59b2906010c43c487a499d52480b3afb033e919daaf65c",
-      "lines": 212,
+      "sha256": "78e3465aba08a6367ac9fcfcd95292a6b978cecde525a94b8f3303e815f7604b",
+      "lines": 213,
       "testCount": 15
     },
     "tests/specs/cli-ja.spec.ts": {
@@ -466,8 +466,8 @@
       "testCount": 6
     },
     "tests/specs/evidence.spec.ts": {
-      "sha256": "6354b28b5fa7a817e1ca82b5b24720d88b3d74b13941aa1b2990412f9792b0d0",
-      "lines": 486,
+      "sha256": "781897d60d8694e6f8723d6c576f39c9afe554d4923ce7d8d9cb5c56e5cd6988",
+      "lines": 478,
       "testCount": 36
     },
     "tests/specs/factory.spec.ts": {
@@ -734,6 +734,11 @@
       "sha256": "ee5e0ddf1808c833543ffc4a9fda68660806380d7f3edb20117747e9de027089",
       "lines": 147,
       "testCount": 14
+    },
+    "tests/specs/rm-retry.ts": {
+      "sha256": "932185c70729a4f37cdbe6c35972f79564d8d577772d5c51c9c1fb914c534b41",
+      "lines": 20,
+      "testCount": 0
     },
     "tests/specs/runner-env.spec.ts": {
       "sha256": "12fecde0fb212bbb52fbe5d6ac11aae5792a8da2e9d724153a593a30f8c0f05c",
