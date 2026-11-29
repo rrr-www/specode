@@ -22,6 +22,7 @@ function scan(args) {
       shell: false,
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
     if (result) process.stderr.write(result);
     return 0;

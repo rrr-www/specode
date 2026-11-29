@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T11:47:12.289Z",
-  "reason": "harden public hygiene fixtures",
+  "lockedAt": "2026-11-29T11:48:19.855Z",
+  "reason": "allow github webflow noreply metadata",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -626,9 +626,9 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "45daed2f9ff4b8eb88986cc296e892409b6c70eccc009557cc720fe601e5fa4a",
-      "lines": 270,
-      "testCount": 19
+      "sha256": "fdd151ecb0db6982df9fb34f68e8e7bb95425f8fbbb67506f78efd5f6a0df145",
+      "lines": 285,
+      "testCount": 20
     },
     "tests/specs/public-release-export.spec.ts": {
       "sha256": "47520edeea957cefdf0b6b62a30854f84a032745c324751bfb5b4c1f160368a4",

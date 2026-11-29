@@ -213,6 +213,21 @@ describe('public hygiene range scan', () => {
     expect(codes).toContain('PUBLIC_HYGIENE_COMMIT_EMAIL');
   });
 
+
+  it('accepts GitHub web-flow noreply commit metadata', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'change.txt'), 'change\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: change'], {
+      cwd: repo,
+      shell: false,
+      env: { ...process.env, GIT_COMMITTER_EMAIL: 'noreply@github.com' },
+    });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(0);
+  });
+
   it('detects a binary forbidden-path file added in the pushed range', () => {
     const repo = makeRepo();
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
