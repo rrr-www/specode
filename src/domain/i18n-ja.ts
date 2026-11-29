@@ -32,19 +32,19 @@ const EXACT: readonly (readonly [string, string])[] = [
     '1つの変更で仕様とそれが縛るコードの両方を書くと、互いに辻褄を合わせられてしまいます。その場合ロックが固定するのは、人が意図した動作ではなく、コードがすでにしている動作です。',
   ],
   [
-    'Split the PR — merge the spec change first after human review, then the implementation — or have a human review the spec and label the PR `spec-change-approved`.',
-    'PR を分けてください。仕様の変更を人がレビューして先にマージし、そのあとで実装をマージします。分けない場合は、人が仕様をレビューしてから PR に `spec-change-approved` ラベルを付けてください。',
+    'Split the PR — merge the spec change first after human review, then the implementation — or re-run with `--allow-spec-change` to acknowledge the intended coupling (CI derives the flag from the `spec-change-approved` label after human review).',
+    'PR を分けてください。仕様の変更を人がレビューして先にマージし、そのあとで実装をマージします。分けない場合は `--allow-spec-change` を付けて再実行し、意図した結合であることを承認してください（CI では、人がレビューしたあと `spec-change-approved` ラベルからフラグが導かれます）。',
   ],
   // Spec lock and governance (spec-lock.ts, governance.ts)
   [
-    'Spec files are the contract: silent edits erode the link between code and spec. An intended spec change needs a re-lock (`specode lock --reason "<why>"`) approved with the `spec-change-approved` label.',
-    '仕様ファイルはコードとの約束です。黙って書き換えると、コードと仕様のつながりが失われます。意図した仕様の変更なら、ロックを作り直し（`specode lock --reason "<理由>"`）、`spec-change-approved` ラベルで承認を受けてください。',
+    'Spec files are the contract: silent edits erode the link between code and spec. An intended spec change needs a re-lock (`specode lock --reason "<why>"`) acknowledged with `--allow-spec-change` (CI derives the flag from the `spec-change-approved` label).',
+    '仕様ファイルはコードとの約束です。黙って書き換えると、コードと仕様のつながりが失われます。意図した仕様の変更なら、ロックを作り直し（`specode lock --reason "<理由>"`）、`--allow-spec-change` で承認してください（CI では `spec-change-approved` ラベルからフラグが導かれます）。',
   ],
   [
     'specode.yaml, its preset files, .specode.lock.json, .gitattributes, and CI workflows are the harness contract — a PR that edits, renames or deletes them can silently weaken or forge every other check.',
     'specode.yaml とそのプリセット、.specode.lock.json、.gitattributes、CI のワークフローは、specode の約束事そのものです。これらを編集・名前変更・削除する PR は、ほかのすべての検査を黙って弱めたり偽ったりできます。',
   ],
-  ['Get human review for the governance change, then label the PR `spec-change-approved`.', 'この変更を人がレビューしてから、PR に `spec-change-approved` ラベルを付けてください。'],
+  ['Re-run with `--allow-spec-change` to acknowledge an intended governance change (CI derives the flag from the `spec-change-approved` label after human review).', '意図したガバナンスの変更なら、`--allow-spec-change` を付けて再実行してください（CI では、人がレビューしたあと `spec-change-approved` ラベルからフラグが導かれます）。'],
   [
     'An unreadable lock pins nothing: every spec file would go unverified while the check still looks green.',
     '読めないロックは何も守りません。検査は合格に見えたまま、すべての仕様ファイルが確かめられなくなります。',
