@@ -47,12 +47,12 @@ const SNIPPET_MAX = 120;
 /** Masked code of each line; the lexer restarts wherever the diff skips lines. */
 export function maskLines(lines: readonly AddedLine[], lang: Language, path: string): string[] {
   const out: string[] = [];
-  let ts: TsState = { inBlockComment: false, templates: [], jsx: isJsxPath(path) };
+  let ts: TsState = { inBlockComment: false, jsx: isJsxPath(path) };
   let py: PyState = { inTriple: null, inTripleF: false, fDepth: 0 };
   let prev = -1;
   for (const l of lines) {
     if (l.lineNumber !== prev + 1) {
-      ts = { inBlockComment: false, templates: [], jsx: isJsxPath(path) };
+      ts = { inBlockComment: false, jsx: isJsxPath(path) };
       py = { inTriple: null, inTripleF: false, fDepth: 0 };
     }
     prev = l.lineNumber;

@@ -6,6 +6,7 @@
  */
 
 import { lineTerminatorIndex, quoteEnd } from './scan-text.js';
+import { nestPop, nestPush } from './ts-nest.js';
 import { closeTag, countBrace, isTagChar, jsxText, openContainer, opensTag, topFrame, OPEN_TAG, TEXT } from './ts-jsx.js';
 import { cannotFollowValue, flagsEnd, isNameChar, resolveSlash, slashContext, TERMINATORS, VALUE } from './ts-slash.js';
 import { forkReading, leave, nesting, note, noteWord, show } from './ts-state.js';
@@ -23,7 +24,7 @@ const STRING_AFTER_WORD = new Set([
   'module', 'namespace', 'keyof', 'implements', 'export', 'require',
 ]);
 
-/** Deepest nesting a reading may carry and still fork; copying more per fork would make a line quadratic. */
+/** Deepest nesting a reading may carry and still fork; beyond this the per-line merge bookkeeping is not worth its cost. */
 const MAX_NESTING = 256;
 
 /**
@@ -33,21 +34,21 @@ const MAX_NESTING = 256;
  */
 function plain(x: LineScan, r: Reading, c: string, compare = false): Reading | undefined {
   const st = r.st;
-  const stack = st.jsx === true ? (st.jsxStack ??= []) : undefined;
-  const frame = stack?.[stack.length - 1];
+  const jsx = st.jsx === true;
+  const frame = jsx ? st.jsxStack?.top : undefined;
   const inTag = frame !== undefined && frame < 0;
   let element = false;
   let other: Reading | undefined;
-  if (stack !== undefined && inTag && c === '{') {
-    openContainer(st, stack);
+  if (jsx && inTag && c === '{') {
+    openContainer(st);
   } else if (c === '{' || c === '}') {
     countBrace(st, c === '{' ? 1 : -1);
-  } else if (stack !== undefined && inTag && c === '>') {
-    element = closeTag(stack, st.prev === '/');
-  } else if (stack !== undefined && c === '<' && !compare) {
+  } else if (jsx && inTag && c === '>') {
+    element = closeTag(st, st.prev === '/');
+  } else if (jsx && c === '<' && !compare) {
     const tag = opensTag(x.line, r.i, st.prev);
     if (tag === 'maybe') other = branch(x, r, c);
-    if (tag !== false) stack.push(OPEN_TAG);
+    if (tag !== false) st.jsxStack = nestPush(st.jsxStack, OPEN_TAG);
   }
   show(x, r.i, r.i + 1);
   note(r, c, r.i);
@@ -74,7 +75,7 @@ function templateText(x: LineScan, r: Reading, c: string): undefined {
   const i = r.i;
   if (c === '\\') return leave(r, Math.min(i + 2, line.length));
   if (c === '`') {
-    st.templates.pop();
+    st.templates = nestPop(st.templates);
     show(x, i, i + 1);
     st.prev = '`';
     return leave(r, i + 1);
@@ -168,14 +169,14 @@ export function step(x: LineScan, r: Reading): Reading | undefined {
     return leave(r, stop);
   }
   const c = line.charAt(i);
-  if (st.templates[st.templates.length - 1] === 0) return templateText(x, r, c);
+  if (st.templates?.top === 0) return templateText(x, r, c);
   const frame = topFrame(st);
-  if (st.jsxStack !== undefined && frame === TEXT) return jsxText(x, r, c, st.jsxStack);
+  if (st.jsxStack !== undefined && frame === TEXT) return jsxText(x, r, c);
   const inTag = frame !== undefined && frame < 0;
   const next = line.charAt(i + 1);
   if (inTag && (!isTagChar(c) || (c === '/' && (next === '/' || next === '*')))) {
     // No tag holds this: it was a comparison or a generic after all.
-    st.jsxStack?.pop();
+    st.jsxStack = nestPop(st.jsxStack);
     return undefined;
   }
   if (c === ' ' || isNameChar(c)) {
@@ -208,7 +209,7 @@ export function step(x: LineScan, r: Reading): Reading | undefined {
     if (other !== false) return other;
   } else if (c === '`') {
     // Template literal (possibly nested inside a ${…} expression).
-    st.templates.push(0);
+    st.templates = nestPush(st.templates, 0);
     show(x, i, i + 1);
     return leave(r, i + 1);
   }

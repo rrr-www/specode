@@ -21,7 +21,7 @@ const CAST = `x as ${ANY}`;
 const HATCH = `(${CAST})`;
 const SKIP = 'sk' + 'ip';
 
-const fresh = (jsx = false): TsState => ({ inBlockComment: false, templates: [], jsx });
+const fresh = (jsx = false): TsState => ({ inBlockComment: false, jsx });
 /** Masked code of consecutive lines scanned with one state. */
 const mask = (lines: readonly string[], st: TsState = fresh()): string[] => lines.map((l) => scanTsLine(l, st).code);
 const maskTsx = (lines: readonly string[]): string[] => mask(lines, fresh(true));
@@ -173,12 +173,12 @@ describe('readings that diverge across lines (A-3)', () => {
     const st = fresh(true);
     mask(['n! /a/* 2', 'x = (<p>'], st);
     expect(st.alts).toBeDefined();
-    expect(st.jsxStack).toEqual([0]);
+    expect(st.jsxStack?.top).toBe(0);
     delete st.prev;
     st.inBlockComment = false;
     expect(mask(["const v = 'a b';"], st)).toEqual(["const v = '   ';"]);
     expect(st.alts).toBeUndefined();
-    expect(st.jsxStack).toEqual([]);
+    expect(st.jsxStack).toBeUndefined();
     expect(st.parens).toBeUndefined();
   });
   it('reports a line with more readings than it follows as uncertain', () => {
@@ -282,6 +282,8 @@ describe('scan cost (A-7)', () => {
     ['deep parens', (n) => '('.repeat(n) + ')'.repeat(n), false],
     ['forks under deep nesting', (n) => '('.repeat(n) + '}/a/+'.repeat(Math.ceil(n / 5)), false],
     ['JSX tags', (n) => '<a x={'.repeat(n), true],
+    ['forks under shallow nesting', (n) => '('.repeat(250) + '}/a/+'.repeat(n), false],
+    ['possible tags under nesting', (n) => `${'<a>'.repeat(250)}${'} <a x'.repeat(n)}`, true],
     ['comment-like JSX text', (n) => `<p>${'//'.repeat(n)}`, true],
   ];
   // n is sized so 2n lands in the original ~100KB regime: quadratic blowups
@@ -305,27 +307,6 @@ describe('scan cost (A-7)', () => {
     expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(RATIO * single + SLACK_MS);
   });
 
-  // KNOWN DEBT: fork state copies the nesting stacks (ts-state forkReading),
-  // so under ~250-deep nesting the scan is measurably superlinear — doubling
-  // the input multiplies time by ~2.9-3.8 (roughly n^1.5), not 2. A ratio test
-  // cannot separate that from a quadratic regression (asymptote 4x) without
-  // flaking, so these two inputs carry an absolute tripwire instead: the
-  // original blowups cost 1-7 SECONDS, while the current scan needs well under
-  // 100ms even loaded — 10x of headroom catches a catastrophe without depending
-  // on machine speed noise. Restore the ratio check when the lexer stops
-  // copying deep nesting per fork.
-  const SUPERLINEAR_TRIPWIRE_MS = 1000;
-  const superlinearCases: readonly (readonly [string, (n: number) => string, boolean])[] = [
-    ['forks under shallow nesting', (n) => '('.repeat(250) + '}/a/+'.repeat(n), false],
-    ['possible tags under nesting', (n) => `${'<a>'.repeat(250)}${'} <a x'.repeat(n)}`, true],
-  ];
-  it.each(superlinearCases)('a deep-nesting pathological line scans below the catastrophe tripwire: %s', (_name, makeLine, jsx) => {
-    const line = makeLine(8000);
-    expect(scanTsLine(line, fresh(jsx)).code).toHaveLength(line.length);
-    let best = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < ROUNDS; i += 1) best = Math.min(best, timeOnce(line, jsx));
-    expect(best, `${best.toFixed(1)}ms (tripwire ${SUPERLINEAR_TRIPWIRE_MS}ms)`).toBeLessThan(SUPERLINEAR_TRIPWIRE_MS);
-  });
 });
 
 describe('PBT: masking against the TypeScript parser', () => {
