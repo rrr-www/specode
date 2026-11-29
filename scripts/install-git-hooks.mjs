@@ -28,6 +28,18 @@ async function main() {
     return;
   }
   const root = resolve(args.values.cwd);
+  let configuredHooksPath = '';
+  try {
+    configuredHooksPath = (await git(root, ['config', '--get', 'core.hooksPath'])).trim();
+  } catch {
+    configuredHooksPath = '';
+  }
+  if (configuredHooksPath && isAbsolute(configuredHooksPath)) {
+    const message = `core.hooksPath points to a shared absolute path: ${configuredHooksPath}. Fix: set a repository-relative core.hooksPath (for example .githooks) before installing the hook.`;
+    if (args.values.json) console.log(JSON.stringify({ ok: false, code: 'GIT_HOOK_SHARED_PATH', error: message }, null, 2));
+    else console.error(`GIT_HOOK_SHARED_PATH ${message}`);
+    process.exit(1);
+  }
   let hookPath;
   try {
     hookPath = (await git(root, ['rev-parse', '--git-path', 'hooks/pre-push'])).trim();

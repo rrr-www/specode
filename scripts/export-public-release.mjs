@@ -35,7 +35,7 @@ async function git(cwd, args, options = {}) {
 }
 
 async function gitBuffer(cwd, args) {
-  const result = await execFileAsync('git', args, { cwd, shell: false, maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
+  const result = await execFileAsync('git', args, { cwd, shell: false, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
   return result.stdout;
 }
 
@@ -136,9 +136,9 @@ async function remoteDefaultTip(staging) {
   return sha ? { refname: null, sha } : null;
 }
 
-async function fetchSha(staging, refname, label) {
+async function fetchSha(staging, refspec, label) {
   try {
-    await git(staging, ['fetch', '--depth=1', 'release', `refs/heads/${refname}`]);
+    await git(staging, ['fetch', '--depth=1', 'release', refspec]);
   } catch (error) {
     throw new Error(`failed to fetch release ${label}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -147,20 +147,20 @@ async function fetchSha(staging, refname, label) {
 
 async function fetchParent(staging, remote, cwd, targetRef) {
   await git(staging, ['remote', 'add', 'release', remoteSpecifier(remote, cwd)]);
-  let sha;
   try {
-    sha = await remoteBranchTip(staging, targetRef);
-    if (!sha) {
+    if (targetRef) {
+      const sha = await remoteBranchTip(staging, targetRef);
+      if (sha) return await fetchSha(staging, `refs/heads/${targetRef}`, targetRef);
       if (targetRef === 'main') {
         throw new Error('--target-ref must name an existing release branch; use a release PR branch instead of pushing main directly');
       }
-      const base = await remoteDefaultTip(staging);
-      return base ? await fetchSha(staging, base.refname ?? 'HEAD', base.refname ?? 'HEAD') : null;
     }
+    const base = await remoteDefaultTip(staging);
+    return base ? await fetchSha(staging, base.refname ? `refs/heads/${base.refname}` : 'HEAD', base.refname ?? 'HEAD') : null;
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith('--target-ref')) throw error;
     throw new Error(`failed to query release remote: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return await fetchSha(staging, targetRef, targetRef);
 }
 
 async function main() {
@@ -192,8 +192,8 @@ async function main() {
   if (!args.values.output) fail('PUBLIC_EXPORT_USAGE', usage(), args.values.json);
   if (args.values.push && !args.values.remote) fail('PUBLIC_EXPORT_USAGE', '--push requires --remote <url>', args.values.json);
   if (args.values.push && !args.values['target-ref']) fail('PUBLIC_EXPORT_USAGE', '--push requires an explicit --target-ref <release-pr-branch>', args.values.json);
-  const targetRef = args.values['target-ref'] ?? 'main';
-  if (!validTargetRef(targetRef)) fail('PUBLIC_EXPORT_USAGE', '--target-ref must be a git branch name without .. or trailing /', args.values.json);
+  const targetRef = args.values['target-ref'] ?? null;
+  if (targetRef && !validTargetRef(targetRef)) fail('PUBLIC_EXPORT_USAGE', '--target-ref must be a git branch name without .. or trailing /', args.values.json);
 
   const cwd = resolve(args.values.cwd);
   const output = resolve(args.values.output);

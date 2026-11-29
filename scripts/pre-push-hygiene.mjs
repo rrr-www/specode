@@ -67,6 +67,18 @@ function listRemote(name) {
   return { refs, defaultTip };
 }
 
+function remoteTarget(name, url) {
+  try {
+    return execFileSync('git', ['remote', 'get-url', '--push', name], {
+      shell: false,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }).trim() || url || name;
+  } catch {
+    return url || name;
+  }
+}
+
 function main() {
   const [remoteName = '', remoteUrl = ''] = process.argv.slice(2);
   if (!existsSync(SCANNER)) {
@@ -75,7 +87,7 @@ function main() {
   }
   const dev = !isPublicRemote(remoteName, remoteUrl);
   const mode = dev ? ['--dev'] : [];
-  const remote = listRemote(remoteName);
+  const remote = listRemote(remoteTarget(remoteName, remoteUrl));
   let status = 0;
   for (const line of readFileSync(0, 'utf8').split('\n')) {
     const [localRef, localSha, remoteRef] = line.trim().split(/\s+/);

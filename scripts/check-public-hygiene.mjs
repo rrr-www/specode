@@ -308,6 +308,12 @@ async function scanCommitPatch(cwd, sha, dev = false) {
   let lineNo = 0;
   let inHunk = false;
   for (const line of patch.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      file = null;
+      lineNo = 0;
+      inHunk = false;
+      continue;
+    }
     if (line.startsWith('+++ ') && !inHunk) {
       const target = line.slice(4).trim();
       file = target === '/dev/null' ? null : target.startsWith('b/') ? target.slice(2) : target;
