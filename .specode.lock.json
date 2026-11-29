@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T23:26:14.541Z",
-  "reason": "share the Windows temp-dir removal retry",
+  "lockedAt": "2026-11-29T23:31:56.752Z",
+  "reason": "allow a slower batch fixture setup on Windows",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -391,8 +391,8 @@
       "testCount": 9
     },
     "tests/specs/diff-text-batches.spec.ts": {
-      "sha256": "874788a65274b3e93deb8ff7793dab71bb97c5597f7837ec717eb6af8bd9cdb5",
-      "lines": 106,
+      "sha256": "71d648b2f7404eb57063a3615585ea88657905b817868ce9b82a80f1f7b6124c",
+      "lines": 107,
       "testCount": 5
     },
     "tests/specs/e2e-global-setup.spec.ts": {
