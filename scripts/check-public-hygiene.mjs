@@ -8,12 +8,13 @@ import { parseArgs } from 'node:util';
 const DEFAULT_EMAIL_DOMAINS = [
   'example.com',
   'example.org',
-  'github.com',
   'noreply.github.com',
   'specode.dev',
   't.dev',
   'users.noreply.github.com',
 ];
+
+const ALLOWED_EMAILS = new Set(['noreply@github.com']);
 
 const PATH_RULES = [
   { re: /(?:^|\/)\.claude(?:\/|$)/, label: '.claude agent worktrees', devAllowed: true },
@@ -72,6 +73,13 @@ function allowedEmailDomains() {
   return new Set([...DEFAULT_EMAIL_DOMAINS, ...extra]);
 }
 
+function emailAllowed(email) {
+  const normalized = email.toLowerCase();
+  if (ALLOWED_EMAILS.has(normalized)) return true;
+  const domain = normalized.split('@').at(-1) ?? '';
+  return allowedEmailDomains().has(domain);
+}
+
 function violation(code, file, line, why, fix) {
   return { code, file, line, why, fix };
 }
@@ -118,7 +126,7 @@ function decodeTextBuffer(buf) {
       else oddNul += 1;
     }
   }
-  if (oddNul > limit / 8) {
+  if (evenNul > limit / 8) {
     const swapped = Buffer.allocUnsafe(buf.length - (buf.length % 2));
     for (let i = 0; i + 1 < buf.length; i += 2) {
       swapped[i] = buf[i + 1];
@@ -126,13 +134,12 @@ function decodeTextBuffer(buf) {
     }
     return swapped.toString('utf16le');
   }
-  if (evenNul > limit / 8) return buf.toString('utf16le');
+  if (oddNul > limit / 8) return buf.toString('utf16le');
   return buf.includes(0) ? null : buf.toString('utf8');
 }
 
 function scanText(path, text, dev = false) {
   const out = [];
-  const emailDomains = allowedEmailDomains();
   const home = process.env.HOME && isAbsolute(process.env.HOME) ? process.env.HOME : null;
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
@@ -173,7 +180,7 @@ function scanText(path, text, dev = false) {
     }
     for (const match of dev ? [] : line.matchAll(EMAIL_RE)) {
       const domain = match[1].toLowerCase();
-      if (!emailDomains.has(domain)) {
+      if (!emailAllowed(match[0])) {
         out.push(violation(
           'PUBLIC_HYGIENE_EMAIL',
           path,
@@ -239,12 +246,11 @@ function metadataViolations(cwd, sha, dev = false) {
   const parts = raw.split('\0');
   const [authorName, authorEmail, committerName, committerEmail, ...messageParts] = parts;
   const message = messageParts.join('\0');
-  const domains = allowedEmailDomains();
   const out = [];
   const file = `commit:${sha}`;
   const check = (email, role) => {
     const domain = email.split('@').at(-1)?.toLowerCase() ?? '';
-    if (!domains.has(domain)) {
+    if (!emailAllowed(email)) {
       out.push(violation(
         'PUBLIC_HYGIENE_COMMIT_EMAIL',
         file,
@@ -258,7 +264,7 @@ function metadataViolations(cwd, sha, dev = false) {
   if (!dev && committerEmail) check(committerEmail, `committer (${committerName})`);
   for (const match of dev ? [] : message.matchAll(EMAIL_RE)) {
     const domain = match[1].toLowerCase();
-    if (!domains.has(domain)) {
+    if (!emailAllowed(match[0])) {
       out.push(violation(
         'PUBLIC_HYGIENE_COMMIT_EMAIL',
         file,
@@ -323,8 +329,8 @@ function scanCommitPatch(cwd, sha, dev = false) {
 
 function changedPaths(cwd, sha, parents) {
   const args = parents.length > 1
-    ? ['diff', '--name-only', parents[0], sha]
-    : ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', sha];
+    ? ['diff', '--diff-filter=d', '--name-only', parents[0], sha]
+    : ['diff-tree', '--root', '--no-commit-id', '--diff-filter=d', '--name-only', '-r', sha];
   return git(cwd, ['-c', 'core.quotePath=false', ...args]).split('\n').filter(Boolean);
 }
 
@@ -397,10 +403,9 @@ function scanTag(cwd, ref, dev = false, base = '0'.repeat(40)) {
   if (type === 'tag') {
     const raw = git(cwd, ['cat-file', '-p', sha]);
     const file = `tag:${sha}`;
-    const domains = allowedEmailDomains();
-    for (const match of raw.matchAll(EMAIL_RE)) {
+    for (const match of dev ? [] : raw.matchAll(EMAIL_RE)) {
       const domain = match[1].toLowerCase();
-      if (!domains.has(domain)) {
+      if (!emailAllowed(match[0])) {
         out.push(violation(
           'PUBLIC_HYGIENE_COMMIT_EMAIL',
           file,
