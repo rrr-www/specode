@@ -56,8 +56,10 @@ function setup(files: Record<string, string>) {
   git(work, ['commit', '-qm', 'base']);
   git(work, ['remote', 'add', 'origin', origin]);
   git(work, ['push', '-q', 'origin', 'HEAD:refs/heads/pr']);
-  // Fixed stubs: `specode lock --json` prints RELOCK_JSON; `gh auth setup-git` does nothing.
-  writeFileSync(join(bin, 'specode'), '#!/bin/sh\nprintf \'%s\' "$RELOCK_JSON"\n');
+  // Fixed stubs: `specode lock --json` prints RELOCK_JSON but — like the real
+  // CLI since LOCK_REASON_REQUIRED — only when the script re-locks for
+  // inspection with an explicit --reason; `gh auth setup-git` does nothing.
+  writeFileSync(join(bin, 'specode'), '#!/bin/sh\ncase "$*" in *--reason*) printf \'%s\' "$RELOCK_JSON";; *) exit 2;; esac\n');
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 0\n');
   chmodSync(join(bin, 'specode'), 0o755);
   chmodSync(join(bin, 'gh'), 0o755);
