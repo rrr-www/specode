@@ -39,8 +39,6 @@ export interface TestCallScan {
 }
 
 const HEAD_RE = /(?<![\w$.#])(it|test|describe|suite|context|bench|xit|xtest|xdescribe)((?:\s*\.\s*[\w$]+)*)(?=\s*(?:[<(`]))/g;
-/** Bounded walk for a type-argument list, same bound as option objects. */
-const GENERIC_SPAN = 600;
 /** Names that are also ordinary function names: their options need extra evidence. */
 const GENERIC = new Set(['suite', 'context', 'bench']);
 /** Members whose first call takes a table or a condition; the test call is the chained one. */
@@ -69,15 +67,20 @@ const accepted = (f: Frame, h: OptionHit): boolean => !GENERIC.has(f.call?.name 
 
 /**
  * End just past a type-argument list opening at `from` (the `<`), or -1 when
- * the span is not a plausible type-argument list. Logical operators (`||`,
- * `&&`, `??`), a `;` and a bare `=` never appear inside type arguments, so a
- * comparison like `test<min || test>(x)` is rejected; `=>` of a function type
- * is allowed and its `>` does not close the list.
+ * the span is not a plausible type-argument list. The walk is one linear pass
+ * bounded by the text itself, so a long or multi-line type is never cut off.
+ * Logical operators (`||`, `&&`, `??`) never appear inside type arguments, so
+ * a comparison like `test<min || test>(x)` is rejected; `=>` of a function
+ * type is allowed and its `>` does not close the list. Inside the list the
+ * `{…}` / `[…]` / `(…)` groups and the angle depth are tracked: `;` separates
+ * members of an object type and `=` starts a default inside a group or a
+ * nested type-parameter list, so they only reject at the top level, where
+ * they mean the `<` was a comparison.
  */
 function typeArgsEnd(code: string, from: number): number {
   let depth = 0;
-  const limit = Math.min(code.length, from + GENERIC_SPAN);
-  for (let k = from; k < limit; k += 1) {
+  let group = 0;
+  for (let k = from; k < code.length; k += 1) {
     const c = code.charAt(k);
     if (c === '=' && code.charAt(k + 1) === '>') {
       k += 1; // `=>` inside a function type is not an angle bracket.
@@ -86,7 +89,9 @@ function typeArgsEnd(code: string, from: number): number {
       depth -= 1;
       if (depth === 0) return k + 1;
     } else if ((c === '|' || c === '&' || c === '?') && code.charAt(k + 1) === c) return -1;
-    else if (c === '=' || c === ';') return -1;
+    else if (c === '{' || c === '[' || c === '(') group += 1;
+    else if (c === '}' || c === ']' || c === ')') group = Math.max(0, group - 1);
+    else if ((c === '=' || c === ';') && group === 0 && depth === 1) return -1;
   }
   return -1;
 }
