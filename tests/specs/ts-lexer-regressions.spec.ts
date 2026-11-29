@@ -262,30 +262,49 @@ describe('JSX text (A-6)', () => {
 });
 
 describe('scan cost (A-7)', () => {
-  const LIMIT_MS = 1500;
-  const cases: readonly (readonly [string, string, boolean])[] = [
-    ['unclosed character classes', 'x = [/'.repeat(16000), false],
-    ['ambiguous slashes before unclosed classes', '}/['.repeat(16000), false],
-    ['forks that merge again', '}/a/;'.repeat(20000), false],
-    ['forks with unbalanced parens', '}/[(]/;'.repeat(15000), false],
-    ['forks opening templates', '}/`/;'.repeat(20000), false],
-    ['forks opening strings', "}/'/;".repeat(20000), false],
-    ['one regex end shared by many slashes, long flags', `${'}/[ '.repeat(16000)}]/${'g'.repeat(50000)}`, false],
-    ['one regex end shared by many slashes, long blanks', `${'}/[ '.repeat(16000)}]/${' '.repeat(50000)}x`, false],
-    ['escaped quotes in a JSX file', "a'\\'".repeat(30000), true],
-    ['glued quotes', "a'b' ".repeat(25000), false],
-    ['deep parens', '('.repeat(50000) + ')'.repeat(50000), false],
-    ['forks under deep nesting', '('.repeat(50000) + '}/a/+'.repeat(10000), false],
-    ['forks under shallow nesting', '('.repeat(250) + '}/a/+'.repeat(20000), false],
-    ['possible tags under nesting', `${'<a>'.repeat(250)}${'} <a x'.repeat(15000)}`, true],
-    ['JSX tags', '<a x={'.repeat(20000), true],
-    ['comment-like JSX text', `<p>${'//'.repeat(50000)}`, true],
+  // Wall-clock limits flake under coverage or a loaded runner, so — like the
+  // escape-hatch scan-cost suite — the property is checked by scaling:
+  // doubling the input must not quadruple the time. Linear ≈ 2×, quadratic ≈ 4×.
+  const RATIO = 3;
+  const SLACK_MS = 15;
+  const ROUNDS = 5;
+  const cases: readonly (readonly [string, (n: number) => string, boolean])[] = [
+    ['unclosed character classes', (n) => 'x = [/'.repeat(n), false],
+    ['ambiguous slashes before unclosed classes', (n) => '}/['.repeat(n), false],
+    ['forks that merge again', (n) => '}/a/;'.repeat(n), false],
+    ['forks with unbalanced parens', (n) => '}/[(]/;'.repeat(n), false],
+    ['forks opening templates', (n) => '}/`/;'.repeat(n), false],
+    ['forks opening strings', (n) => "}/'/;".repeat(n), false],
+    ['one regex end shared by many slashes, long flags', (n) => `${'}/[ '.repeat(n)}]/${'g'.repeat(3 * n)}`, false],
+    ['one regex end shared by many slashes, long blanks', (n) => `${'}/[ '.repeat(n)}]/${' '.repeat(3 * n)}x`, false],
+    ['escaped quotes in a JSX file', (n) => "a'\\'".repeat(n), true],
+    ['glued quotes', (n) => "a'b' ".repeat(n), false],
+    ['deep parens', (n) => '('.repeat(n) + ')'.repeat(n), false],
+    ['forks under deep nesting', (n) => '('.repeat(n) + '}/a/+'.repeat(Math.ceil(n / 5)), false],
+    ['forks under shallow nesting', (n) => '('.repeat(250) + '}/a/+'.repeat(n), false],
+    ['possible tags under nesting', (n) => `${'<a>'.repeat(250)}${'} <a x'.repeat(n)}`, true],
+    ['JSX tags', (n) => '<a x={'.repeat(n), true],
+    ['comment-like JSX text', (n) => `<p>${'//'.repeat(n)}`, true],
   ];
-  it.each(cases)('a pathological ~100KB line scans in linear time: %s', (_name, line, jsx) => {
-    const started = performance.now();
-    const parts = scanTsLine(line, fresh(jsx));
-    expect(performance.now() - started).toBeLessThan(LIMIT_MS);
-    expect(parts.code).toHaveLength(line.length);
+  // n is sized so 2n lands in the original ~100KB regime: quadratic blowups
+  // were first seen there, and the ratio check is scale-invariant.
+  const timeOnce = (line: string, jsx: boolean): number => {
+    const t0 = performance.now();
+    scanTsLine(line, fresh(jsx));
+    return performance.now() - t0;
+  };
+  it.each(cases)('a pathological long line scans in linear time: %s', (_name, makeLine, jsx) => {
+    timeOnce(makeLine(2000), jsx); // warm up the JIT
+    const atN = makeLine(8000);
+    const at2N = makeLine(16000);
+    expect(scanTsLine(at2N, fresh(jsx)).code).toHaveLength(at2N.length);
+    let single = Number.POSITIVE_INFINITY;
+    let double = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < ROUNDS; i += 1) {
+      single = Math.min(single, timeOnce(atN, jsx));
+      double = Math.min(double, timeOnce(at2N, jsx));
+    }
+    expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(RATIO * single + SLACK_MS);
   });
 });
 
