@@ -29,15 +29,21 @@ describe('e2e global setup: watch-mode rebuilds', () => {
   it('reports a failed rerun rebuild without throwing out of the watch callback', async () => {
     const { project, rerun } = fakeProject();
     const printError = vi.mocked(project.vitest.logger.printError);
+    const fail = vi.fn();
     let builds = 0;
-    setup(project, () => {
-      builds += 1;
-      if (builds === 2) throw new Error('esbuild failed');
-    });
+    setup(
+      project,
+      () => {
+        builds += 1;
+        if (builds === 2) throw new Error('esbuild failed');
+      },
+      fail,
+    );
 
     await rerun()([{ project }]);
     expect(builds).toBe(2);
     expect(printError).toHaveBeenCalledOnce();
+    expect(fail).toHaveBeenCalledOnce();
   });
 
   it('still fails setup when the initial build fails', () => {

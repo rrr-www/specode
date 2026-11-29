@@ -116,6 +116,8 @@ describe('release quality gates', () => {
     const setup = readFileSync('tests/e2e/global-setup.ts', 'utf8');
     expect(setup).toContain('project.onTestsRerun');
     expect(setup).toContain('buildCli');
+    expect(setup).toContain('catch');
+    expect(setup).toMatch(/writeFileSync\(CLI/);
   });
 
   it('CI exercises the test suite and build on Windows and macOS', () => {
