@@ -268,7 +268,12 @@ describe('scan cost (A-7)', () => {
   const RATIO = 3;
   const SLACK_MS = 15;
   const ROUNDS = 5;
-  const linearCases: readonly (readonly [string, (n: number) => string, boolean])[] = [
+  // The ratio check bounds growth, not cost: a line twice as slow at 2N still
+  // passes. The two deep-nesting inputs once cost SECONDS per line, so they
+  // keep an absolute ceiling as well — ~10x over the current ~60-160ms, far
+  // enough from machine noise that a trip means a real catastrophe.
+  const DEEP_CEILING_MS = 1500;
+  const linearCases: readonly (readonly [string, (n: number) => string, boolean, number?])[] = [
     ['unclosed character classes', (n) => 'x = [/'.repeat(n), false],
     ['ambiguous slashes before unclosed classes', (n) => '}/['.repeat(n), false],
     ['forks that merge again', (n) => '}/a/;'.repeat(n), false],
@@ -282,8 +287,8 @@ describe('scan cost (A-7)', () => {
     ['deep parens', (n) => '('.repeat(n) + ')'.repeat(n), false],
     ['forks under deep nesting', (n) => '('.repeat(n) + '}/a/+'.repeat(Math.ceil(n / 5)), false],
     ['JSX tags', (n) => '<a x={'.repeat(n), true],
-    ['forks under shallow nesting', (n) => '('.repeat(250) + '}/a/+'.repeat(n), false],
-    ['possible tags under nesting', (n) => `${'<a>'.repeat(250)}${'} <a x'.repeat(n)}`, true],
+    ['forks under shallow nesting', (n) => '('.repeat(250) + '}/a/+'.repeat(n), false, DEEP_CEILING_MS],
+    ['possible tags under nesting', (n) => `${'<a>'.repeat(250)}${'} <a x'.repeat(n)}`, true, DEEP_CEILING_MS],
     ['comment-like JSX text', (n) => `<p>${'//'.repeat(n)}`, true],
   ];
   // n is sized so 2n lands in the original ~100KB regime: quadratic blowups
@@ -293,7 +298,7 @@ describe('scan cost (A-7)', () => {
     scanTsLine(line, fresh(jsx));
     return performance.now() - t0;
   };
-  it.each(linearCases)('a pathological long line scans in linear time: %s', (_name, makeLine, jsx) => {
+  it.each(linearCases)('a pathological long line scans in linear time: %s', (_name, makeLine, jsx, ceiling) => {
     timeOnce(makeLine(2000), jsx); // warm up the JIT
     const atN = makeLine(8000);
     const at2N = makeLine(16000);
@@ -305,6 +310,7 @@ describe('scan cost (A-7)', () => {
       double = Math.min(double, timeOnce(at2N, jsx));
     }
     expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(RATIO * single + SLACK_MS);
+    if (ceiling !== undefined) expect(double, `${double.toFixed(1)}ms at 2N (ceiling ${ceiling}ms)`).toBeLessThan(ceiling);
   });
 
 });

@@ -107,7 +107,7 @@ describe('scanTsLine: ambiguous slashes never hide code', () => {
     const st: TsState = { inBlockComment: false };
     scanTsLine('function f() {}', st);
     expect(scanTsLine('/`/.test(s);', st).code).toBe('/`/.test(s);');
-    expect(st.templates).toEqual([]);
+    expect(st.templates).toBeUndefined();
   });
   it('an ambiguous pair of slashes followed by `*` or `/` is skipped unmasked', () => {
     expect(ts('n! /a/* 2; k = 1').code).toBe('n! /a/* 2; k = 1');

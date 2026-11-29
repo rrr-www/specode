@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T10:42:59.159Z",
-  "reason": "lexer: persistent shared nesting stacks replace per-fork array copies; deep-nesting scan-cost cases restored to ratio assertions",
+  "lockedAt": "2026-11-29T11:00:18.436Z",
+  "reason": "review: empty template stack asserted as undefined; deep-nesting cases keep an absolute ceiling on top of the ratio check",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -716,7 +716,7 @@
       "testCount": 11
     },
     "tests/specs/scanners.spec.ts": {
-      "sha256": "7586c6cb1083c75eac1a3a3e70251d6e5819df359cede9f92ef9e8af5a9f9ff0",
+      "sha256": "5ed33637bced1ed9a6b94247030a997e55939675958b3878ad20e67c882ac474",
       "lines": 142,
       "testCount": 22
     },
@@ -806,8 +806,8 @@
       "testCount": 22
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
-      "sha256": "56c5852e37cb0768f1088b113a4dd57d80d630a2b1e86db79999dc11669bc85e",
-      "lines": 361,
+      "sha256": "df87a282886d370471f9bd1ba5e4b944c1ef0d787667b660c9d0a65ebbc49b0d",
+      "lines": 367,
       "testCount": 32
     },
     "tests/specs/ts-program-gen.ts": {
