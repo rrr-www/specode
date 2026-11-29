@@ -104,22 +104,52 @@ function validTargetRef(ref) {
   return /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(ref) && !ref.includes('..') && !ref.endsWith('/');
 }
 
+function remoteBranchTip(staging, refname) {
+  const refs = git(staging, ['ls-remote', 'release', `refs/heads/${refname}`]);
+  return refs.split('\n').map((line) => line.split(/\s+/)[0]).filter(Boolean)[0] ?? null;
+}
+
+function remoteDefaultTip(staging) {
+  const out = git(staging, ['ls-remote', '--symref', 'release', 'HEAD']);
+  let target = null;
+  let sha = null;
+  for (const line of out.split('\n')) {
+    const symref = line.match(/^ref: refs\/heads\/(\S+)\tHEAD$/);
+    if (symref) {
+      target = symref[1];
+      continue;
+    }
+    const entry = line.match(/^([0-9a-f]{40})\tHEAD$/);
+    if (entry) sha = entry[1];
+  }
+  if (target) return { refname: target, sha };
+  return sha ? { refname: null, sha } : null;
+}
+
+function fetchSha(staging, refname, label) {
+  try {
+    git(staging, ['fetch', '--depth=1', 'release', `refs/heads/${refname}`]);
+  } catch (error) {
+    throw new Error(`failed to fetch release ${label}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return git(staging, ['rev-parse', '--verify', 'FETCH_HEAD']).trim();
+}
+
 function fetchParent(staging, remote, cwd, targetRef) {
   git(staging, ['remote', 'add', 'release', remoteSpecifier(remote, cwd)]);
-  let refs;
+  let sha;
   try {
-    refs = git(staging, ['ls-remote', 'release', `refs/heads/${targetRef}`]);
+    sha = remoteBranchTip(staging, targetRef);
+    if (!sha) {
+      // A brand-new target ref still needs a shared ancestor with the remote's
+      // base branch, otherwise a release pull request cannot be opened.
+      const base = remoteDefaultTip(staging);
+      return base ? fetchSha(staging, base.refname ?? 'HEAD', base.refname ?? 'HEAD') : null;
+    }
   } catch (error) {
     throw new Error(`failed to query release remote: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const sha = refs.split('\n').map((line) => line.split(/\s+/)[0]).filter(Boolean)[0];
-  if (!sha) return null;
-  try {
-    git(staging, ['fetch', '--depth=1', 'release', `refs/heads/${targetRef}`]);
-  } catch (error) {
-    throw new Error(`failed to fetch release ${targetRef}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  return git(staging, ['rev-parse', '--verify', 'FETCH_HEAD']).trim();
+  return fetchSha(staging, targetRef, targetRef);
 }
 
 function main() {
