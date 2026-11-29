@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T12:03:49.747Z",
-  "reason": "spec: cover pre-push hook range selection against stale remote-tracking refs",
+  "lockedAt": "2026-11-29T22:58:53.205Z",
+  "reason": "spec: pin hygiene scanner hardening for utf16 order, tag dev mode, delete-only commits, and release PR parenting",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -626,14 +626,14 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "fdd151ecb0db6982df9fb34f68e8e7bb95425f8fbbb67506f78efd5f6a0df145",
-      "lines": 285,
-      "testCount": 20
+      "sha256": "9e99e66ed9303d240015102a481fea1f298e6a071170036ed495c17077ad3c77",
+      "lines": 344,
+      "testCount": 24
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "8d571b0d729b2cf9479b4016245254c7f711a96e40709512d9bb216547d7bee0",
-      "lines": 272,
-      "testCount": 12
+      "sha256": "f9aa8fd28f3d919bab83ee7526416f144a6ed1f4ce8adb8a6d8c517aa3c4e3e0",
+      "lines": 290,
+      "testCount": 13
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",

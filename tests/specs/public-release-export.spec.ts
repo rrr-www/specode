@@ -135,6 +135,24 @@ describe('public release export', () => {
     expect(git(remote, ['rev-parse', 'refs/heads/release-candidate']).trim()).toBe(parsed.commit);
   });
 
+  it('parents a new target ref on the remote base branch so a release PR can be opened', () => {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'main']);
+    const seed = makeSource(false);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+    const base = git(remote, ['rev-parse', 'refs/heads/main']).trim();
+
+    const source = makeSource();
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output, ['--remote', remote, '--push', '--target-ref', 'release-candidate']);
+    expect(result.status).toBe(0);
+    const parsed = JSON.parse(result.stdout) as { commit: string; parent: string | null };
+    expect(parsed.parent).toBe(base);
+    expect(git(remote, ['merge-base', 'refs/heads/main', 'refs/heads/release-candidate']).trim()).toBe(base);
+  });
+
 });
 
 
