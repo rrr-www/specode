@@ -35,7 +35,13 @@ while read local_ref local_sha remote_ref remote_sha; do
   esac
   base=$remote_sha
   case "$base" in
-    0000000000000000000000000000000000000000|'') base=0000000000000000000000000000000000000000 ;;
+    0000000000000000000000000000000000000000|'')
+      base=0000000000000000000000000000000000000000
+      if git rev-parse --verify --quiet "$remote_name/main" >/dev/null 2>&1; then
+        merge_base=$(git merge-base "$local_sha" "$remote_name/main" 2>/dev/null || true)
+        [ -n "$merge_base" ] && base=$merge_base
+      fi
+      ;;
   esac
   if ! node scripts/check-public-hygiene.mjs --range "$base..$local_sha" $scanner_args; then
     status=1
