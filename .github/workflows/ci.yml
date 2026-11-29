@@ -34,26 +34,24 @@ jobs:
         run: npm ci
 
       - name: Public hygiene tree scan
-        run: node scripts/check-public-hygiene.mjs --tree
+        env:
+          HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
+        run: node scripts/check-public-hygiene.mjs --tree ${HYGIENE_MODE}
 
       - name: Public hygiene pull request commits
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/check-public-hygiene.mjs --range "origin/${BASE_REF:-main}...${HEAD_SHA:-HEAD}"
+          HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
+        run: node scripts/check-public-hygiene.mjs --range "origin/${BASE_REF:-main}...${HEAD_SHA:-HEAD}" ${HYGIENE_MODE}
 
       - name: Public hygiene pushed commits
         if: github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
-        run: |
-          BASE="${BEFORE:-0000000000000000000000000000000000000000}"
-          if [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
-            MERGE_BASE=$(git merge-base HEAD origin/main 2>/dev/null || true)
-            [ -n "$MERGE_BASE" ] && BASE="$MERGE_BASE"
-          fi
-          node scripts/check-public-hygiene.mjs --range "$BASE..HEAD"
+          HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
+        run: node scripts/check-public-hygiene.mjs --range "${BEFORE:-0000000000000000000000000000000000000000}..HEAD" --fallback-base origin/main ${HYGIENE_MODE}
 
       - name: Typecheck
         run: npm run typecheck

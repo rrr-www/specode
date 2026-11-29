@@ -42,13 +42,14 @@ const SECRET_RULES = [
 const LOCAL_PATH_RULES = [
   { kind: 'macOS user path', re: /\/Users\/[A-Za-z0-9._-]+/ },
   { kind: 'container workspace path', re: /\/workspaces\/[A-Za-z0-9._-]+/ },
+  { kind: 'Linux user path', re: /\/home\/[A-Za-z0-9._-]+/ },
 ];
 
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g;
 const ZERO_SHA = /^0{40}$/;
 
 function usage() {
-  return `Usage: node scripts/check-public-hygiene.mjs (--tree | --range <base..head>) [--cwd <dir>] [--dev] [--json]\n`;
+  return `Usage: node scripts/check-public-hygiene.mjs (--tree | --range <base..head> | --tag <ref>) [--cwd <dir>] [--dev] [--fallback-base <ref>] [--json]\n`;
 }
 
 function git(cwd, args, options = {}) {
@@ -57,6 +58,7 @@ function git(cwd, args, options = {}) {
     shell: false,
     encoding: options.buffer ? undefined : 'utf8',
     maxBuffer: 64 * 1024 * 1024,
+    stdio: ['pipe', 'pipe', 'pipe'],
     ...options,
   });
 }
@@ -91,6 +93,42 @@ function looksPlaceholder(value) {
   return /(?:example|dummy|placeholder|redacted|your[_-]?|xxx+|\*+|<[^>]+>)/i.test(value);
 }
 
+function regexMatches(line, re) {
+  const flags = re.flags.includes('g') ? re.flags : `${re.flags}g`;
+  return line.matchAll(new RegExp(re.source, flags));
+}
+
+function decodeTextBuffer(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString('utf16le');
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    const swapped = Buffer.allocUnsafe(buf.length - 2);
+    for (let i = 2; i + 1 < buf.length; i += 2) {
+      swapped[i - 2] = buf[i + 1];
+      swapped[i - 1] = buf[i];
+    }
+    return swapped.toString('utf16le');
+  }
+  const limit = Math.min(buf.length, 4096);
+  let evenNul = 0;
+  let oddNul = 0;
+  for (let i = 0; i < limit; i++) {
+    if (buf[i] === 0) {
+      if (i % 2 === 0) evenNul += 1;
+      else oddNul += 1;
+    }
+  }
+  if (oddNul > limit / 8) {
+    const swapped = Buffer.allocUnsafe(buf.length - (buf.length % 2));
+    for (let i = 0; i + 1 < buf.length; i += 2) {
+      swapped[i] = buf[i + 1];
+      swapped[i + 1] = buf[i];
+    }
+    return swapped.toString('utf16le');
+  }
+  if (evenNul > limit / 8) return buf.toString('utf16le');
+  return buf.includes(0) ? null : buf.toString('utf8');
+}
+
 function scanText(path, text, dev = false) {
   const out = [];
   const emailDomains = allowedEmailDomains();
@@ -100,8 +138,8 @@ function scanText(path, text, dev = false) {
     const lineNo = i + 1;
     const line = lines[i];
     for (const rule of SECRET_RULES) {
-      const match = line.match(rule.re);
-      if (match && !looksPlaceholder(match[0])) {
+      for (const match of regexMatches(line, rule.re)) {
+      if (!looksPlaceholder(match[0])) {
         out.push(violation(
           'PUBLIC_HYGIENE_SECRET',
           path,
@@ -110,8 +148,9 @@ function scanText(path, text, dev = false) {
           'Remove the credential, rotate it if it was ever valid, and keep it outside git.',
         ));
       }
+      }
     }
-    for (const rule of LOCAL_PATH_RULES) {
+    for (const rule of dev ? [] : LOCAL_PATH_RULES) {
       if (rule.re.test(line)) {
         out.push(violation(
           'PUBLIC_HYGIENE_LOCAL_PATH',
@@ -122,7 +161,7 @@ function scanText(path, text, dev = false) {
         ));
       }
     }
-    if (home && home.length > 5 && line.includes(home)) {
+    if (!dev && home && home.length > 5 && line.includes(home)) {
       out.push(violation(
         'PUBLIC_HYGIENE_LOCAL_PATH',
         path,
@@ -148,7 +187,7 @@ function scanText(path, text, dev = false) {
 }
 
 function scanTree(cwd, dev = false) {
-  const output = git(cwd, ['ls-files', '-z'], { encoding: undefined });
+  const output = git(cwd, ['ls-files', '-z'], { encoding: 'buffer' });
   const paths = output.toString('utf8').split('\0').filter(Boolean).sort();
   const out = [];
   const root = realpathSync(cwd);
@@ -176,9 +215,9 @@ function scanTree(cwd, dev = false) {
       continue;
     }
     if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
-    const buf = readFileSync(full);
-    if (buf.includes(0)) continue;
-    out.push(...scanText(path, buf.toString('utf8'), dev));
+    const text = decodeTextBuffer(readFileSync(full));
+    if (text === null) continue;
+    out.push(...scanText(path, text, dev));
   }
   return out;
 }
@@ -232,9 +271,29 @@ function metadataViolations(cwd, sha, dev = false) {
   return { out, message };
 }
 
+function commitParents(cwd, sha) {
+  const parents = git(cwd, ['show', '-s', '--format=%P', sha]).trim();
+  return parents ? parents.split(/\s+/) : [];
+}
+
+function commitPatch(cwd, sha) {
+  const parents = commitParents(cwd, sha);
+  if (parents.length > 1) {
+    return {
+      parents,
+      patch: git(cwd, ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-renames', '--no-ext-diff', parents[0], sha]),
+    };
+  }
+  return {
+    parents,
+    patch: git(cwd, ['-c', 'core.quotePath=false', 'show', '--format=', '--unified=0', '--no-renames', '--no-ext-diff', sha]),
+  };
+}
+
 function scanCommitPatch(cwd, sha, dev = false) {
-  const patch = git(cwd, ['-c', 'core.quotePath=false', 'show', '--format=', '--unified=0', '--no-renames', '--no-ext-diff', sha]);
+  const { parents, patch } = commitPatch(cwd, sha);
   const out = [];
+  const scannedPaths = new Set();
   let file = null;
   let lineNo = 0;
   for (const line of patch.split('\n')) {
@@ -251,26 +310,108 @@ function scanCommitPatch(cwd, sha, dev = false) {
     }
     if (!file) continue;
     if (line.startsWith('+') && !line.startsWith('+++')) {
+      scannedPaths.add(file);
       out.push(...scanText(file, line.slice(1), dev).map((v) => ({ ...v, line: lineNo })));
       lineNo += 1;
     } else if (!line.startsWith('-') && !line.startsWith('\\')) {
       lineNo += 1;
     }
   }
+  return { out, parents, scannedPaths };
+}
+
+function changedPaths(cwd, sha, parents) {
+  const args = parents.length > 1
+    ? ['diff', '--name-only', parents[0], sha]
+    : ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', sha];
+  return git(cwd, ['-c', 'core.quotePath=false', ...args]).split('\n').filter(Boolean);
+}
+
+function scanChangedBlobs(cwd, sha, parents, scannedPaths, dev = false) {
+  const out = [];
+  for (const path of changedPaths(cwd, sha, parents)) {
+    if (!scannedPaths.has(path)) out.push(...pathViolations(path, dev));
+    if (scannedPaths.has(path)) continue;
+    let buf;
+    try {
+      buf = git(cwd, ['show', `${sha}:${path}`], { encoding: 'buffer' });
+    } catch {
+      continue;
+    }
+    if (buf.length > 2 * 1024 * 1024) continue;
+    const text = decodeTextBuffer(buf);
+    if (text === null) continue;
+    out.push(...scanText(path, text, dev));
+  }
   return out;
 }
 
-function scanRange(cwd, spec, dev = false) {
-  const { base, head } = splitRange(spec, cwd);
-  const headSha = git(cwd, ['rev-parse', '--verify', head]).trim();
-  const commits = ZERO_SHA.test(base)
+function commitExists(cwd, rev) {
+  try {
+    git(cwd, ['cat-file', '-e', `${rev}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveBase(cwd, base, headSha, fallbackBase) {
+  if (!ZERO_SHA.test(base) && commitExists(cwd, base)) return base;
+  if (fallbackBase && commitExists(cwd, fallbackBase)) {
+    try {
+      return git(cwd, ['merge-base', fallbackBase, headSha]).trim();
+    } catch {
+      return '0'.repeat(40);
+    }
+  }
+  return '0'.repeat(40);
+}
+
+function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = null) {
+  const resolvedBase = resolveBase(cwd, base, headSha, fallbackBase);
+  const commits = ZERO_SHA.test(resolvedBase)
     ? git(cwd, ['rev-list', '--reverse', headSha]).trim().split('\n').filter(Boolean)
-    : git(cwd, ['rev-list', '--reverse', `${base}..${headSha}`]).trim().split('\n').filter(Boolean);
+    : git(cwd, ['rev-list', '--reverse', `${resolvedBase}..${headSha}`]).trim().split('\n').filter(Boolean);
   const out = [];
   for (const sha of commits) {
     out.push(...metadataViolations(cwd, sha, dev).out);
-    out.push(...scanCommitPatch(cwd, sha, dev));
+    const patch = scanCommitPatch(cwd, sha, dev);
+    out.push(...patch.out);
+    out.push(...scanChangedBlobs(cwd, sha, patch.parents, patch.scannedPaths, dev));
   }
+  return out;
+}
+
+function scanRange(cwd, spec, dev = false, fallbackBase = null) {
+  const { base, head } = splitRange(spec, cwd);
+  const headSha = git(cwd, ['rev-parse', '--verify', `${head}^{}`]).trim();
+  return scanCommitRange(cwd, base, headSha, dev, fallbackBase);
+}
+
+function scanTag(cwd, ref, dev = false, base = '0'.repeat(40)) {
+  const sha = git(cwd, ['rev-parse', '--verify', ref]).trim();
+  const type = git(cwd, ['cat-file', '-t', sha]).trim();
+  const target = git(cwd, ['rev-parse', '--verify', `${sha}^{}`]).trim();
+  const out = [];
+  if (type === 'tag') {
+    const raw = git(cwd, ['cat-file', '-p', sha]);
+    const file = `tag:${sha}`;
+    const domains = allowedEmailDomains();
+    for (const match of raw.matchAll(EMAIL_RE)) {
+      const domain = match[1].toLowerCase();
+      if (!domains.has(domain)) {
+        out.push(violation(
+          'PUBLIC_HYGIENE_COMMIT_EMAIL',
+          file,
+          1,
+          `Tag metadata email domain ${domain} is not in the public-release allowlist.`,
+          'Recreate the tag using a GitHub noreply email address before publishing it.',
+        ));
+      }
+    }
+    out.push(...scanText(file, raw, dev).filter((v) => v.code !== 'PUBLIC_HYGIENE_EMAIL'));
+  }
+  out.push(...scanCommitRange(cwd, base, target, dev));
   return out;
 }
 
@@ -294,6 +435,8 @@ function main() {
       options: {
         tree: { type: 'boolean' },
         range: { type: 'string' },
+        tag: { type: 'string' },
+        'fallback-base': { type: 'string' },
         cwd: { type: 'string', default: process.cwd() },
         json: { type: 'boolean' },
         dev: { type: 'boolean' },
@@ -306,14 +449,17 @@ function main() {
     console.error(`PUBLIC_HYGIENE_USAGE ${error instanceof Error ? error.message : String(error)}`);
     process.exit(2);
   }
-  if (args.values.help || (!args.values.tree && !args.values.range)) {
+  const modes = [args.values.tree, Boolean(args.values.range), Boolean(args.values.tag)].filter(Boolean).length;
+  if (args.values.help || modes !== 1) {
     console.error(usage());
     process.exit(args.values.help ? 0 : 2);
   }
   const cwd = resolve(args.values.cwd);
   let violations;
   try {
-    violations = args.values.tree ? scanTree(cwd, args.values.dev) : scanRange(cwd, args.values.range, args.values.dev);
+    if (args.values.tree) violations = scanTree(cwd, args.values.dev);
+    else if (args.values.tag) violations = scanTag(cwd, args.values.tag, args.values.dev);
+    else violations = scanRange(cwd, args.values.range, args.values.dev, args.values['fallback-base']);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (args.values.json) console.log(JSON.stringify({ ok: false, code: 'PUBLIC_HYGIENE_SCAN_ERROR', error: message }, null, 2));

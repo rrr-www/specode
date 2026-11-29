@@ -2,7 +2,7 @@
 /** Export a filtered development commit as a clean public-release snapshot commit. */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve, win32 } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const SCANNER = join(import.meta.dirname, 'check-public-hygiene.mjs');
@@ -12,7 +12,7 @@ const PREFIX_EXCLUSIONS = ['.claude/', '.devin/', '.yomiyasu/', 'node_modules/',
 const GITIGNORE_REQUIRED = ['node_modules', '.claude/', 'private/', '.devin/config.local.json', '.devin/hooks/', '.yomiyasu/'];
 
 function usage() {
-  return 'Usage: node scripts/export-public-release.mjs --output <dir> [--cwd <dir>] [--source <ref>] [--message <text>] [--remote <url>] [--push] [--author-name <name>] [--author-email <email>] [--json]\n';
+  return 'Usage: node scripts/export-public-release.mjs --output <dir> [--cwd <dir>] [--source <ref>] [--message <text>] [--remote <url>] [--push] [--target-ref <name>] [--author-name <name>] [--author-email <email>] [--json]\n';
 }
 
 function fail(code, message, json) {
@@ -27,12 +27,13 @@ function git(cwd, args, options = {}) {
     shell: false,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
+    stdio: ['pipe', 'pipe', 'pipe'],
     ...options,
   });
 }
 
 function gitBuffer(cwd, args) {
-  return execFileSync('git', args, { cwd, shell: false, maxBuffer: 64 * 1024 * 1024 });
+  return execFileSync('git', args, { cwd, shell: false, maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
 }
 
 function excluded(path) {
@@ -40,7 +41,7 @@ function excluded(path) {
 }
 
 function validRepoPath(path) {
-  return path !== '' && !path.startsWith('/') && !path.split('/').some((part) => part === '' || part === '.' || part === '..');
+  return path !== '' && !path.startsWith('/') && !path.includes('\\') && !win32.isAbsolute(path) && !path.split('/').some((part) => part === '' || part === '.' || part === '..');
 }
 
 function parseTreeEntries(raw) {
@@ -94,10 +95,30 @@ function relayScanFailure(result, json) {
   }
 }
 
-function fetchParent(staging, remote) {
-  git(staging, ['remote', 'add', 'release', remote]);
-  const fetched = spawnSync('git', ['fetch', '--depth=1', 'release', 'main'], { cwd: staging, shell: false, encoding: 'utf8' });
-  if (fetched.status !== 0) return null;
+function remoteSpecifier(remote, cwd) {
+  if (isAbsolute(remote) || /^[a-z][a-z0-9+.-]*:/i.test(remote) || /^[^/@\s]+@[^/:\s]+:/.test(remote)) return remote;
+  return resolve(cwd, remote);
+}
+
+function validTargetRef(ref) {
+  return /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(ref) && !ref.includes('..') && !ref.endsWith('/');
+}
+
+function fetchParent(staging, remote, cwd, targetRef) {
+  git(staging, ['remote', 'add', 'release', remoteSpecifier(remote, cwd)]);
+  let refs;
+  try {
+    refs = git(staging, ['ls-remote', 'release', `refs/heads/${targetRef}`]);
+  } catch (error) {
+    throw new Error(`failed to query release remote: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const sha = refs.split('\n').map((line) => line.split(/\s+/)[0]).filter(Boolean)[0];
+  if (!sha) return null;
+  try {
+    git(staging, ['fetch', '--depth=1', 'release', `refs/heads/${targetRef}`]);
+  } catch (error) {
+    throw new Error(`failed to fetch release ${targetRef}: ${error instanceof Error ? error.message : String(error)}`);
+  }
   return git(staging, ['rev-parse', '--verify', 'FETCH_HEAD']).trim();
 }
 
@@ -112,6 +133,7 @@ function main() {
         message: { type: 'string', default: 'chore: public release snapshot' },
         remote: { type: 'string' },
         push: { type: 'boolean' },
+        'target-ref': { type: 'string', default: 'main' },
         'author-name': { type: 'string' },
         'author-email': { type: 'string' },
         json: { type: 'boolean' },
@@ -128,6 +150,8 @@ function main() {
   }
   if (!args.values.output) fail('PUBLIC_EXPORT_USAGE', usage(), args.values.json);
   if (args.values.push && !args.values.remote) fail('PUBLIC_EXPORT_USAGE', '--push requires --remote <url>', args.values.json);
+  const targetRef = args.values['target-ref'];
+  if (!validTargetRef(targetRef)) fail('PUBLIC_EXPORT_USAGE', '--target-ref must be a git branch name without .. or trailing /', args.values.json);
 
   const cwd = resolve(args.values.cwd);
   const output = resolve(args.values.output);
@@ -137,14 +161,15 @@ function main() {
     mkdirSync(dirname(output), { recursive: true });
     staging = mkdtempSync(join(dirname(output), '.specode-public-export-'));
   } catch (error) {
-    fail('PUBLIC_EXPORT_FAILED', error instanceof Error ? error.message : String(error), args.values.json);
+    const message = error instanceof Error ? error.message : String(error);
+    fail('PUBLIC_EXPORT_FAILED', `${message}. Fix: choose an unused --output path inside a writable directory.`, args.values.json);
   }
 
   try {
     exportFiles(cwd, args.values.source, staging);
     ensureGitignore(staging);
     git(staging, ['init', '-q', '-b', 'main']);
-    git(staging, ['add', '-A']);
+    git(staging, ['add', '-f', '-A']);
 
     const treeScan = scan(staging, ['--tree']);
     if (treeScan.status !== 0) {
@@ -154,7 +179,7 @@ function main() {
       throw error;
     }
 
-    const parent = args.values.remote ? fetchParent(staging, args.values.remote) : null;
+    const parent = args.values.remote ? fetchParent(staging, args.values.remote, cwd, targetRef) : null;
     const tree = git(staging, ['write-tree']).trim();
     const authorName = args.values['author-name'] ?? process.env.SPECODE_RELEASE_AUTHOR_NAME ?? 'specode release';
     const authorEmail = args.values['author-email'] ?? process.env.SPECODE_RELEASE_AUTHOR_EMAIL ?? 'specode-release@users.noreply.github.com';
@@ -180,12 +205,16 @@ function main() {
     }
 
     if (args.values.push) {
-      const pushed = spawnSync('git', ['push', 'release', 'HEAD:refs/heads/main'], { cwd: staging, shell: false, encoding: 'utf8' });
-      if (pushed.status !== 0) throw new Error((pushed.stderr || pushed.stdout || 'git push failed').trim());
+      try {
+        git(staging, ['push', 'release', `HEAD:refs/heads/${targetRef}`]);
+      } catch (error) {
+        const e = error;
+        throw new Error(String(e.stderr || e.stdout || e.message || 'git push failed').trim());
+      }
     }
 
     renameSync(staging, output);
-    const result = { ok: true, commit, output, pushed: Boolean(args.values.push), parent };
+    const result = { ok: true, commit, output, pushed: Boolean(args.values.push), parent, targetRef };
     if (args.values.json) console.log(JSON.stringify(result, null, 2));
     else console.log(`✓ public release snapshot ${commit} written to ${output}${args.values.push ? ' and pushed' : ''}`);
   } catch (error) {

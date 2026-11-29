@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T10:57:47.668Z",
-  "reason": "spec public hygiene audit hardening",
+  "lockedAt": "2026-11-29T11:47:12.289Z",
+  "reason": "harden public hygiene fixtures",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -626,7 +626,7 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "e977d783ad86d6f4484703e59ee7c107746e46be8e8cfc5b3287081330381bd0",
+      "sha256": "45daed2f9ff4b8eb88986cc296e892409b6c70eccc009557cc720fe601e5fa4a",
       "lines": 270,
       "testCount": 19
     },
@@ -716,7 +716,7 @@
       "testCount": 14
     },
     "tests/specs/runner-env.spec.ts": {
-      "sha256": "ba36ed92e2b6d69cf89c2362e3926194b5de1d50aee22fd230817cc90a03016b",
+      "sha256": "0e77a5cb24f188b278dd6efcb9d0ee7c9e09b098afd66573f12b5c73266bd280",
       "lines": 165,
       "testCount": 11
     },
