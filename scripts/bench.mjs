@@ -33,9 +33,9 @@ try {
   git(['init', '-q', '-b', 'main']);
   git(['config', 'user.email', 'bench@specode.dev']);
   git(['config', 'user.name', 'bench']);
-  run(['init', '--greenfield']);
   mkdirSync(join(repo, 'tests', 'specs'), { recursive: true });
   writeFileSync(join(repo, 'tests', 'specs', 'bench.spec.ts'), 'it("x", () => {});\n');
+  run(['init', '--greenfield']);
   mkdirSync(join(repo, 'src'), { recursive: true });
   for (let i = 0; i < FILE_COUNT; i++) {
     writeFileSync(join(repo, 'src', `f${i}.ts`), `export const f${i} = 0;\n`);
