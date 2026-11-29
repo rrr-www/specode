@@ -156,7 +156,9 @@ async function fetchParent(staging, remote, cwd, targetRef) {
       }
     }
     const base = await remoteDefaultTip(staging);
-    return base ? await fetchSha(staging, base.refname ? `refs/heads/${base.refname}` : 'HEAD', base.refname ?? 'HEAD') : null;
+    if (base) return await fetchSha(staging, base.refname ? `refs/heads/${base.refname}` : 'HEAD', base.refname ?? 'HEAD');
+    const mainSha = await remoteBranchTip(staging, 'main');
+    return mainSha ? await fetchSha(staging, 'refs/heads/main', 'main') : null;
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('--target-ref')) throw error;
     throw new Error(`failed to query release remote: ${error instanceof Error ? error.message : String(error)}`);

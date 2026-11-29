@@ -349,7 +349,6 @@ async function scanChangedBlobs(cwd, sha, parents, scannedPaths, dev = false) {
   const out = [];
   for (const path of await changedPaths(cwd, sha, parents)) {
     if (!scannedPaths.has(path)) out.push(...pathViolations(path, dev));
-    if (scannedPaths.has(path)) continue;
     let buf;
     try {
       buf = await git(cwd, ['show', `${sha}:${path}`], { encoding: 'buffer' });
