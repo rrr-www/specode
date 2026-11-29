@@ -2,7 +2,6 @@ name: ci
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -48,7 +47,13 @@ jobs:
         if: github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
-        run: node scripts/check-public-hygiene.mjs --range "${BEFORE:-0000000000000000000000000000000000000000}..HEAD"
+        run: |
+          BASE="${BEFORE:-0000000000000000000000000000000000000000}"
+          if [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            MERGE_BASE=$(git merge-base HEAD origin/main 2>/dev/null || true)
+            [ -n "$MERGE_BASE" ] && BASE="$MERGE_BASE"
+          fi
+          node scripts/check-public-hygiene.mjs --range "$BASE..HEAD"
 
       - name: Typecheck
         run: npm run typecheck
