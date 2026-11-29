@@ -224,6 +224,11 @@ export function formatFailure(f: CliFailure, color: boolean, locale: Locale = 'e
     `  ${L.why}: ${t(f.why)}`,
     `  ${L.fix}: ${t(f.fix)}`,
   ];
-  for (const i of f.issues ?? []) lines.push(`  - ${sanitize(i.path)}: ${sanitize(t(i.message))}`, `    ${L.fix}: ${sanitize(t(i.fix))}`);
+  for (const i of f.issues ?? []) {
+    lines.push(`  - ${sanitize(i.path)}: ${sanitize(t(i.message))}`);
+    // The top-level fix is often derived from the first issue: repeating the
+    // same sentence under it is noise, not information.
+    if (i.fix !== f.fix) lines.push(`    ${L.fix}: ${sanitize(t(i.fix))}`);
+  }
   return `${lines.join('\n')}\n`;
 }
