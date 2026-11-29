@@ -2,9 +2,24 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['tests/**/*.spec.ts', 'tests/**/*.test.ts'],
-    globalSetup: './tests/e2e/global-setup.ts',
+    include: ['tests/**/*.spec.ts', 'tests/*.test.ts', 'tests/!(e2e)/**/*.test.ts'],
     testTimeout: 30_000,
+    projects: [
+      {
+        extends: true,
+        test: { name: 'default' },
+      },
+      {
+        extends: false,
+        test: {
+          name: 'e2e',
+          include: ['tests/e2e/**/*.test.ts'],
+          globalSetup: './tests/e2e/global-setup.ts',
+          testTimeout: 30_000,
+          env: { SPECODE_LANG: 'en' },
+        },
+      },
+    ],
     // Output language is fixed to English so a developer's OS locale (LANG=ja_JP…)
     // never changes what the English assertions see; Japanese specs opt in explicitly.
     env: { SPECODE_LANG: 'en' },

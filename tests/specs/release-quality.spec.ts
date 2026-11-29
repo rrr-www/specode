@@ -36,6 +36,7 @@ interface VitestProject {
 }
 interface VitestTestConfig {
   coverage?: CoverageConfig;
+  include?: unknown;
   exclude?: unknown;
   globalSetup?: unknown;
   projects?: VitestProject[];
@@ -94,15 +95,21 @@ describe('release quality gates', () => {
 
   it('the CLI bundle is built only for e2e tests and rebuilt on watch reruns', () => {
     expect(testConfig?.globalSetup).toBeUndefined();
-    expect(testConfig?.exclude).toContain('tests/e2e/**');
+    expect(testConfig?.include).toContain('tests/!(e2e)/**/*.test.ts');
+    expect(testConfig?.exclude ?? []).not.toContain('tests/e2e/**');
     expect(testConfig?.projects).toEqual([
       {
         extends: true,
+        test: expect.objectContaining({ name: 'default' }),
+      },
+      {
+        extends: false,
         test: expect.objectContaining({
           name: 'e2e',
           include: ['tests/e2e/**/*.test.ts'],
-          exclude: [],
           globalSetup: './tests/e2e/global-setup.ts',
+          testTimeout: 30_000,
+          env: { SPECODE_LANG: 'en' },
         }),
       },
     ]);

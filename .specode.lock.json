@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T11:00:25.700Z",
-  "reason": "pin review regression specs",
+  "lockedAt": "2026-11-29T11:06:25.869Z",
+  "reason": "scope e2e build and harden git calls",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -13,7 +13,7 @@
       "testCount": 11
     },
     "tests/arch/charter.test.ts": {
-      "sha256": "1d14c1c83f64cf9ff24d947db954821791757bba36d4e627d66db16febecca92",
+      "sha256": "076ebcbe4277b02844d9f2a3bb4ec105227a193cc4248cfe3cfcd3adbff17549",
       "lines": 93,
       "testCount": 7
     },
@@ -38,8 +38,8 @@
       "testCount": 46
     },
     "tests/e2e/global-setup.ts": {
-      "sha256": "144ebf04de05e35ca3293dc5dedfce6b0d963565fc16798a4374dcedaba9117c",
-      "lines": 13,
+      "sha256": "fe5d6f860ce86691e96a39f397e4a0f29c66157ee1b89359ec450de0799c1615",
+      "lines": 21,
       "testCount": 0
     },
     "tests/e2e/hook.e2e.test.ts": {
@@ -651,8 +651,8 @@
       "testCount": 12
     },
     "tests/specs/release-quality.spec.ts": {
-      "sha256": "6a5e424032d0157aa2065b152f61f82103366f1b289778a6106cae41900e4901",
-      "lines": 143,
+      "sha256": "08e380b22d9b09e5ee37619ddb739536f43fbe8ffa496e5ff3517e1d482f3226",
+      "lines": 150,
       "testCount": 11
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
@@ -771,7 +771,7 @@
       "testCount": 29
     },
     "tests/specs/spec-test-link-card.spec.ts": {
-      "sha256": "eecdd8a61264ecb38ddba81516f0bd82b39f1d9dc8fbe638d68e836112268540",
+      "sha256": "6fc49b370cf4994f6e6e49412ca126ea598f42faf06d5673db7786a1329771b6",
       "lines": 127,
       "testCount": 5
     },

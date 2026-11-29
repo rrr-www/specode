@@ -79,7 +79,7 @@ describe('charter rules detect violations (self-test)', () => {
 
 describe('repo hygiene', () => {
   it('git does not track node_modules (a committed self-referential symlink breaks installs)', () => {
-    const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' });
+    const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, shell: false, encoding: 'utf8' });
     const entries = tracked.split('\n').filter((p) => p === 'node_modules' || p.startsWith('node_modules/'));
     expect(entries).toEqual([]);
   });
