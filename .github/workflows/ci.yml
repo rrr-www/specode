@@ -30,22 +30,28 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Checkout trusted base hygiene scanner
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.base_ref || 'main' }}
-          path: .ci/base
-          sparse-checkout: scripts/check-public-hygiene.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
       - name: Select trusted hygiene scanner
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || 'main' }}
         run: |
-          if [ -f .ci/base/scripts/check-public-hygiene.mjs ]; then
-            echo "HYGIENE_SCANNER=.ci/base/scripts/check-public-hygiene.mjs" >> "$GITHUB_ENV"
-          else
-            echo "HYGIENE_SCANNER=scripts/check-public-hygiene.mjs" >> "$GITHUB_ENV"
-          fi
+          node --input-type=module <<'EOF'
+          import { execFile } from 'node:child_process';
+          import { copyFileSync, writeFileSync } from 'node:fs';
+          import { promisify } from 'node:util';
+          const execFileAsync = promisify(execFile);
+          const target = '/tmp/specode-trusted-hygiene.mjs';
+          try {
+            const result = await execFileAsync('git', ['show', `origin/${process.env.BASE_REF}:scripts/check-public-hygiene.mjs`], {
+              shell: false,
+              encoding: 'utf8',
+              maxBuffer: 4 * 1024 * 1024,
+            });
+            writeFileSync(target, result.stdout, { mode: 0o755 });
+          } catch {
+            copyFileSync('scripts/check-public-hygiene.mjs', target);
+          }
+          EOF
+          echo "HYGIENE_SCANNER=/tmp/specode-trusted-hygiene.mjs" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: npm ci
