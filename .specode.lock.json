@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T01:50:37.762Z",
-  "reason": "pin review regression specs",
+  "lockedAt": "2026-11-29T02:03:38.382Z",
+  "reason": "pin portable e2e build setup",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -33,9 +33,14 @@
       "testCount": 11
     },
     "tests/e2e/cli.e2e.test.ts": {
-      "sha256": "2e854f1c0fb73161702cedd6680144fb354553870cd6904a329554cb49ed6b3e",
-      "lines": 636,
+      "sha256": "c41db7f675aa9befc12de4eeff1bb601965609d2e1ea325fe22954a181460041",
+      "lines": 633,
       "testCount": 46
+    },
+    "tests/e2e/global-setup.ts": {
+      "sha256": "144ebf04de05e35ca3293dc5dedfce6b0d963565fc16798a4374dcedaba9117c",
+      "lines": 13,
+      "testCount": 0
     },
     "tests/e2e/hook.e2e.test.ts": {
       "sha256": "5e426d1a61a5f3ebb4c122a277b68254f7175cefbfefe5b52c5996e37ee01f28",
