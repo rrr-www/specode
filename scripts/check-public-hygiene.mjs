@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 
 const DEFAULT_EMAIL_DOMAINS = [
   'example.com',
+  'example.org',
   'noreply.github.com',
   'specode.dev',
   't.dev',

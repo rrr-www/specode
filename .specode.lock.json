@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T01:30:59.647Z",
-  "reason": "pin nested private path hygiene spec",
+  "lockedAt": "2026-11-29T01:32:22.476Z",
+  "reason": "pin reserved-domain email hygiene spec",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -626,7 +626,7 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "a29d4acd492a74af35b019f3b7806c08faeca973bd374ee5f4bb114c4535cbba",
+      "sha256": "6067cdf1f0d6f1b28468aa2a348333b314a3a5e9b45cb619cb88b723747be5aa",
       "lines": 183,
       "testCount": 12
     },

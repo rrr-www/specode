@@ -81,7 +81,7 @@ describe('public hygiene tree scan', () => {
 
   it('detects non-allowlisted email addresses in tracked content', () => {
     const repo = makeRepo();
-    writeFileSync(join(repo, 'mail.txt'), 'contact ' + 'person@' + 'example.org' + '\n');
+    writeFileSync(join(repo, 'mail.txt'), 'contact ' + 'person@' + 'example.invalid' + '\n');
     execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
     const result = scan(['--tree'], repo);
     expect(result.status).toBe(1);
@@ -170,10 +170,10 @@ describe('public hygiene range scan', () => {
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
     writeFileSync(join(repo, 'change.txt'), 'change\n');
     execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
-    execFileSync('git', ['commit', '-qm', 'chore: change\n\nCo-authored-by: Person <' + 'person@' + 'example.org' + '>'], {
+    execFileSync('git', ['commit', '-qm', 'chore: change\n\nCo-authored-by: Person <' + 'person@' + 'example.invalid' + '>'], {
       cwd: repo,
       shell: false,
-      env: { ...process.env, GIT_AUTHOR_EMAIL: 'person@' + 'example.org' },
+      env: { ...process.env, GIT_AUTHOR_EMAIL: 'person@' + 'example.invalid' },
     });
     const result = scan(['--range', `${base}..HEAD`], repo);
     expect(result.status).toBe(1);
