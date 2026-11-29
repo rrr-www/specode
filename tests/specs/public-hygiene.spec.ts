@@ -253,6 +253,63 @@ describe('public hygiene range scan', () => {
     expect(result.status).toBe(0);
   });
 
+
+  it('detects a secret on an added line that begins like a patch header', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'header.txt'), `++ token=ghp_${'i'.repeat(40)}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add header-like line'], { cwd: repo, shell: false });
+    execFileSync('git', ['rm', '-q', 'header.txt'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: remove header-like line'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
+  it('does not treat a real credential as placeholder merely because it contains example text', () => {
+    const repo = makeRepo();
+    const secret = `${'a'.repeat(20)}example${'b'.repeat(20)}`;
+    writeFileSync(join(repo, 'real.txt'), `password=${secret}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
+  it('detects UTF-16 secrets in files larger than two MiB', () => {
+    const repo = makeRepo();
+    const text = `${'a'.repeat(3 * 1024 * 1024)}\ntoken=ghp_${'j'.repeat(40)}\n`;
+    writeFileSync(join(repo, 'large-utf16.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
+  it('allows a pushed range that only deletes a forbidden file', () => {
+    const repo = makeRepo();
+    writeFileSync(join(repo, '.env'), 'OLD=value\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add env'], { cwd: repo, shell: false });
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    execFileSync('git', ['rm', '-q', '.env'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: remove env'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(0);
+  });
+
+  it('permits a private-development annotated tag email in dev mode', () => {
+    const repo = makeRepo();
+    execFileSync('git', ['tag', '-a', 'v-dev', '-m', 'dev tag'], {
+      cwd: repo,
+      shell: false,
+      env: { ...process.env, GIT_COMMITTER_EMAIL: 'person@' + 'example.invalid' },
+    });
+    const result = scan(['--tag', 'v-dev', '--dev'], repo);
+    expect(result.status).toBe(0);
+  });
+
   it('detects a binary forbidden-path file added in the pushed range', () => {
     const repo = makeRepo();
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();

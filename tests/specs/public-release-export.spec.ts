@@ -135,22 +135,56 @@ describe('public release export', () => {
     expect(git(remote, ['rev-parse', 'refs/heads/release-candidate']).trim()).toBe(parsed.commit);
   });
 
-  it('parents a new target ref on the remote base branch so a release PR can be opened', () => {
+  it('excludes nested and differently cased private development directories', () => {
+    const source = makeSource(false);
+    mkdirSync(join(source, 'docs', 'private'), { recursive: true });
+    mkdirSync(join(source, 'PRIVATE'));
+    writeFileSync(join(source, 'docs', 'private', 'notes.md'), 'internal notes\n');
+    writeFileSync(join(source, 'PRIVATE', 'NOTE.MD'), 'internal notes\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: add nested private docs']);
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output);
+    expect(result.status).toBe(0);
+    expect(existsSync(join(output, 'docs', 'private'))).toBe(false);
+    expect(existsSync(join(output, 'PRIVATE'))).toBe(false);
+  });
+
+  it('parents a new release branch on the public base ref', () => {
     const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
     cleanups.push(remote);
     git(remote, ['init', '-q', '--bare', '-b', 'main']);
     const seed = makeSource(false);
     git(seed, ['remote', 'add', 'release', remote]);
     git(seed, ['push', '-q', 'release', 'HEAD:main']);
-    const base = git(remote, ['rev-parse', 'refs/heads/main']).trim();
-
+    const parent = git(remote, ['rev-parse', 'refs/heads/main']).trim();
     const source = makeSource();
     const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
     const result = exportRelease(source, output, ['--remote', remote, '--push', '--target-ref', 'release-candidate']);
     expect(result.status).toBe(0);
     const parsed = JSON.parse(result.stdout) as { commit: string; parent: string | null };
-    expect(parsed.parent).toBe(base);
-    expect(git(remote, ['merge-base', 'refs/heads/main', 'refs/heads/release-candidate']).trim()).toBe(base);
+    expect(parsed.parent).toBe(parent);
+    expect(git(remote, ['merge-base', 'main', 'release-candidate']).trim()).toBe(parent);
+  });
+
+  it('requires an explicit target ref for push mode', () => {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'main']);
+    const source = makeSource();
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output, ['--remote', remote, '--push', '--target-ref', 'main']);
+    expect(result.status).toBe(1);
+    expect(result.stderr + result.stdout).toContain('--target-ref');
+  });
+
+  it('reports a fix when the output path already exists', () => {
+    const source = makeSource();
+    const output = mkdtempSync(join(tmpdir(), 'specode-export-existing-'));
+    cleanups.push(output);
+    const result = exportRelease(source, output);
+    expect(result.status).toBe(1);
+    expect(result.stderr + result.stdout).toContain('Fix: choose an unused --output path');
   });
 
 });
@@ -171,7 +205,7 @@ describe('public release export remote mode', () => {
     git(source, ['add', '-A']);
     git(source, ['commit', '-qm', 'chore: next']);
     const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
-    const result = exportRelease(source, output, ['--remote', remote, '--push']);
+    const result = exportRelease(source, output, ['--remote', remote, '--push', '--target-ref', 'main']);
     expect(result.status).toBe(0);
     const parsed = JSON.parse(result.stdout) as { commit: string; parent: string | null; pushed: boolean };
     expect(parsed.parent).toBe(parent);
@@ -287,4 +321,21 @@ describe('pre-push hygiene hook', () => {
     expect(result.status).toBe(1);
     expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
   });
+
+  it('installs into core.hooksPath and additional git worktrees', () => {
+    const source = makeSource();
+    git(source, ['config', 'core.hooksPath', '.githooks']);
+    const custom = execFileSync(process.execPath, [HOOK_INSTALLER, '--cwd', source, '--json'], { shell: false, encoding: 'utf8' });
+    expect(JSON.parse(custom)).toMatchObject({ ok: true });
+    expect(existsSync(join(source, '.githooks', 'pre-push'))).toBe(true);
+
+    const worktree = join(mkdtempSync(join(tmpdir(), 'specode-worktree-parent-')), 'wt');
+    cleanups.push(worktree);
+    git(source, ['worktree', 'add', '-q', '--detach', worktree]);
+    git(source, ['config', '--unset', 'core.hooksPath']);
+    const installed = execFileSync(process.execPath, [HOOK_INSTALLER, '--cwd', worktree, '--json'], { shell: false, encoding: 'utf8' });
+    expect(JSON.parse(installed)).toMatchObject({ ok: true });
+    expect(existsSync(join(source, '.git', 'hooks', 'pre-push'))).toBe(true);
+  });
+
 });
