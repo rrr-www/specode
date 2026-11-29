@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const SCRIPT = join(import.meta.dirname, '..', '..', 'scripts', 'export-public-release.mjs');
+const HOOK_INSTALLER = join(import.meta.dirname, '..', '..', 'scripts', 'install-git-hooks.mjs');
 const cleanups: string[] = [];
 
 afterEach(() => {
@@ -38,9 +39,9 @@ function makeSource(): string {
   return repo;
 }
 
-function exportRelease(source: string, output: string): { status: number; stdout: string; stderr: string } {
+function exportRelease(source: string, output: string, extra: readonly string[] = []): { status: number; stdout: string; stderr: string } {
   try {
-    const stdout = execFileSync(process.execPath, [SCRIPT, '--cwd', source, '--source', 'HEAD', '--output', output, '--json'], {
+    const stdout = execFileSync(process.execPath, [SCRIPT, '--cwd', source, '--source', 'HEAD', '--output', output, ...extra, '--json'], {
       shell: false,
       encoding: 'utf8',
     });
@@ -77,5 +78,42 @@ describe('public release export', () => {
     expect(result.status).toBe(1);
     expect(result.stderr + result.stdout).toContain('PUBLIC_HYGIENE_SECRET');
     expect(existsSync(join(output, '.git'))).toBe(false);
+  });
+});
+
+
+describe('public release export remote mode', () => {
+  it('parents the snapshot on the fetched release main and pushes without force', () => {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'main']);
+    const seed = makeSource();
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+    const parent = git(remote, ['rev-parse', 'refs/heads/main']).trim();
+
+    const source = makeSource();
+    writeFileSync(join(source, 'public.txt'), 'next public state\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: next']);
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output, ['--remote', remote, '--push']);
+    expect(result.status).toBe(0);
+    const parsed = JSON.parse(result.stdout) as { commit: string; parent: string | null; pushed: boolean };
+    expect(parsed.parent).toBe(parent);
+    expect(parsed.pushed).toBe(true);
+    expect(git(remote, ['rev-parse', 'refs/heads/main']).trim()).toBe(parsed.commit);
+    expect(git(output, ['rev-parse', 'HEAD^']).trim()).toBe(parent);
+  });
+});
+
+describe('git hook installer', () => {
+  it('installs an executable pre-push hook without changing git config', () => {
+    const source = makeSource();
+    const result = execFileSync(process.execPath, [HOOK_INSTALLER, '--cwd', source, '--json'], { shell: false, encoding: 'utf8' });
+    expect(JSON.parse(result)).toMatchObject({ ok: true, hook: '.git/hooks/pre-push' });
+    const hook = join(source, '.git', 'hooks', 'pre-push');
+    expect(existsSync(hook)).toBe(true);
+    expect(() => execFileSync('test', ['-x', hook], { shell: false })).not.toThrow();
   });
 });

@@ -34,6 +34,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Public hygiene tree scan
+        run: node scripts/check-public-hygiene.mjs --tree
+
+      - name: Public hygiene pull request commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/check-public-hygiene.mjs --range "origin/${BASE_REF:-main}...HEAD"
+
+      - name: Public hygiene pushed commits
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/check-public-hygiene.mjs --range "${BEFORE:-0000000000000000000000000000000000000000}..HEAD"
+
       - name: Typecheck
         run: npm run typecheck
 

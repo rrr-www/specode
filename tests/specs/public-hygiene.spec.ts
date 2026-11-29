@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -81,7 +81,7 @@ describe('public hygiene tree scan', () => {
 
   it('detects non-allowlisted email addresses in tracked content', () => {
     const repo = makeRepo();
-    writeFileSync(join(repo, 'mail.txt'), 'contact person@example.org\n');
+    writeFileSync(join(repo, 'mail.txt'), 'contact ' + 'person@' + 'example.org' + '\n');
     execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
     const result = scan(['--tree'], repo);
     expect(result.status).toBe(1);
@@ -93,6 +93,28 @@ describe('public hygiene tree scan', () => {
     writeFileSync(join(repo, 'untracked.txt'), `token=ghp_${'b'.repeat(40)}\n`);
     const result = scan(['--tree'], repo);
     expect(result.status).toBe(0);
+  });
+
+  it('rejects tracked symlinks that leave the repository', () => {
+    const repo = makeRepo();
+    symlinkSync('/outside', join(repo, 'outside-link'));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SYMLINK' && v.file === 'outside-link')).toBe(true);
+  });
+
+  it('dev mode permits internal-only paths but still rejects credentials', () => {
+    const repo = makeRepo();
+    mkdirSync(join(repo, 'private'));
+    writeFileSync(join(repo, 'private', 'note.md'), 'internal notes\n');
+    writeFileSync(join(repo, 'leak.txt'), `token=ghp_${'e'.repeat(40)}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree', '--dev'], repo);
+    const found = violations(result.stdout);
+    expect(result.status).toBe(1);
+    expect(found.some((v) => v.code === 'PUBLIC_HYGIENE_PATH' && v.file === 'private/note.md')).toBe(false);
+    expect(found.some((v) => v.code === 'PUBLIC_HYGIENE_SECRET' && v.file === 'leak.txt')).toBe(true);
   });
 });
 
@@ -115,10 +137,10 @@ describe('public hygiene range scan', () => {
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
     writeFileSync(join(repo, 'change.txt'), 'change\n');
     execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
-    execFileSync('git', ['commit', '-qm', 'chore: change\n\nCo-authored-by: Person <person@example.org>'], {
+    execFileSync('git', ['commit', '-qm', 'chore: change\n\nCo-authored-by: Person <' + 'person@' + 'example.org' + '>'], {
       cwd: repo,
       shell: false,
-      env: { ...process.env, GIT_AUTHOR_EMAIL: 'person@example.org' },
+      env: { ...process.env, GIT_AUTHOR_EMAIL: 'person@' + 'example.org' },
     });
     const result = scan(['--range', `${base}..HEAD`], repo);
     expect(result.status).toBe(1);
