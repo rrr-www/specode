@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T01:27:17.325Z",
-  "reason": "make perf specs load-invariant: ratio-tested linear cases, documented tripwire for known-superlinear nesting inputs, best-of-2 e2e timing",
+  "lockedAt": "2026-11-29T10:40:03.552Z",
+  "reason": "review fixes: whitespace-only --reason rejected, remediation push passes explicit reason to its inspection re-lock, init outside git advises check before first commit",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -611,9 +611,9 @@
       "testCount": 29
     },
     "tests/specs/pipeline-paths.spec.ts": {
-      "sha256": "92ba330b52248e3c2efc23fb1a092f9d25f01759eccba12633640bed4c12769f",
-      "lines": 454,
-      "testCount": 21
+      "sha256": "22c1ed5a60ad52c2c1b59c3a95382c66689ce729545dcd0c1a101dfe4923ed7f",
+      "lines": 464,
+      "testCount": 22
     },
     "tests/specs/preset-governance-paths.spec.ts": {
       "sha256": "1e168385e9a43c53996c88e7a732c86c708ed4dc4b4b398720151f1c6e98000a",
@@ -661,8 +661,8 @@
       "testCount": 16
     },
     "tests/specs/remediate-push-script.spec.ts": {
-      "sha256": "55292122860be6a84d8f52f8e29b0ecb0505462976c980b55bd986dfadce3951",
-      "lines": 219,
+      "sha256": "5546c84fde2f3fbaa9999ff88a0a3eb485b78a398694a11043b8b57f80cb8f9b",
+      "lines": 221,
       "testCount": 16
     },
     "tests/specs/remediate-worktree.spec.ts": {
@@ -831,7 +831,7 @@
       "testCount": 5
     },
     "tests/specs/workflow-loops.spec.ts": {
-      "sha256": "6da0f601fcc9d38fdac19cf0bdfe913d36fe37d100c192efebfead67d4f19bb5",
+      "sha256": "0f0e3a1b4b8d04cbbc6ef3873e1fa727fc1652144e447784ddcf72b0945b24c4",
       "lines": 140,
       "testCount": 8
     }

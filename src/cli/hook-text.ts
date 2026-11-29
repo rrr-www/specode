@@ -97,8 +97,8 @@ const JA: HookText = {
     if (w.code === 'NOT_A_GIT_REPO') {
       return {
         message: 'git リポジトリの外で init を実行しました。変更の比較対象になる git の履歴がありません。',
-        why: 'specode の検査は、変更を git の履歴と比べて行います。ファイルをコミットするまで、書き出した設定では何も守れません。',
-        fix: '`specode check` を使う前に `git init` を実行し、最初のコミットを作ってください。',
+        why: 'specode の検査は、変更を git の履歴と比べて行います。git の履歴がないため、まだ比較対象がありません。',
+        fix: '`git init` のあと、最初のコミットを作る前に `specode check` を実行してください。コミット済みの行は差分から外れるため、初期コードはコミット前にだけ検査できます。コミットは `--base` など履歴を指定する検査にだけ必要です。',
       };
     }
     return {

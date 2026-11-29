@@ -250,8 +250,8 @@ export async function cmdInit(options: Record<string, string | boolean | undefin
       file: '.',
       reason: 'no git work tree found',
       message: 'init ran outside a git work tree: there is no git history to diff changes against.',
-      why: 'Every specode check compares your changes against git history; the written configuration cannot guard anything until the files are committed.',
-      fix: 'Run `git init` and make the first commit before running `specode check`.',
+      why: 'Every specode check compares your changes against git history; outside a work tree there is no history to compare yet.',
+      fix: 'Run `git init`, then `specode check` before the first commit — committed lines leave the diff, so initial code is only inspected beforehand; commits are only needed for history checks like `--base`.',
     });
   }
 

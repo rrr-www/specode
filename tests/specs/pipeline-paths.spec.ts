@@ -349,6 +349,16 @@ describe('lock --reason is the audit trail for spec changes', () => {
     expect(still.error).toBeDefined();
   });
 
+  it('a whitespace-only --reason is no audit trail: the re-lock is refused', async () => {
+    const top = newRepo('reason-blank');
+    write(top, 'specode.yaml', CONFIG);
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\n');
+    expect((await cmdLock({ cwd: top })).error).toBeUndefined();
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\nit("b", () => {});\n');
+    const failed = await cmdLock({ cwd: top, reason: '   ' });
+    expect(failed.code).toBe('LOCK_REASON_REQUIRED');
+  });
+
   it('the first lock (bootstrap) and a no-op re-lock need no --reason', async () => {
     const top = newRepo('reason-boot');
     write(top, 'specode.yaml', CONFIG);

@@ -98,7 +98,7 @@ export async function cmdLock(
     // A re-lock that changes the pinned contract needs its audit trail. The
     // first lock (no valid previous manifest) is the bootstrap and exempt, as
     // is a no-op run; everything else must say WHY the contract moves.
-    if (prev !== null && !unchanged && (reasonOpt === undefined || reasonOpt === '')) {
+    if (prev !== null && !unchanged && (reasonOpt === undefined || reasonOpt.trim() === '')) {
       return {
         error: 'Re-locking changed spec files requires `--reason`.',
         code: 'LOCK_REASON_REQUIRED',
