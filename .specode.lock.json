@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T23:31:56.752Z",
-  "reason": "allow a slower batch fixture setup on Windows",
+  "lockedAt": "2026-11-29T23:34:57.218Z",
+  "reason": "spec regressions for type-argument separators, defaults and length, and hook timeout for removal retries",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -656,9 +656,9 @@
       "testCount": 12
     },
     "tests/specs/release-quality.spec.ts": {
-      "sha256": "21a0ab72cea0193e61fb781e98f88ca745eae08b44f0dbcaee33475ce806d0c9",
-      "lines": 152,
-      "testCount": 11
+      "sha256": "11b4f8df852e02eedc4a229c380c7dd7af16c073acaa21d5be5a4921ca875069",
+      "lines": 157,
+      "testCount": 12
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
       "sha256": "21347d682ae03c972fdfe21cf2f36c1e1a75904a981386f4e6052a84e9f7ca6e",
@@ -826,9 +826,9 @@
       "testCount": 11
     },
     "tests/specs/test-count-calls.spec.ts": {
-      "sha256": "70c848bf564a70486697c9e8686df5aa3dfdbd6263558d850b5b2fed368aa57c",
-      "lines": 144,
-      "testCount": 15
+      "sha256": "b66cc2f5759fba92c158350e32bc344a01f48059f8a1b5bfe33f00684e4a0c28",
+      "lines": 165,
+      "testCount": 18
     },
     "tests/specs/test-count.spec.ts": {
       "sha256": "15d96f04f0ce4ae0603057753ab12e023350a7ece4638be894cabd97d0a19341",

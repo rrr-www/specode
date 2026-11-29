@@ -40,6 +40,7 @@ interface VitestTestConfig {
   exclude?: unknown;
   globalSetup?: unknown;
   projects?: VitestProject[];
+  hookTimeout?: unknown;
 }
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as PackageFile;
@@ -118,6 +119,10 @@ describe('release quality gates', () => {
     expect(setup).toContain('buildCli');
     expect(setup).toContain('catch');
     expect(setup).toMatch(/writeFileSync\(CLI/);
+  });
+
+  it('cleanup hooks get enough time for serial Windows removal retries (~10s each)', () => {
+    expect(testConfig?.hookTimeout).toBeGreaterThanOrEqual(30_000);
   });
 
   it('CI exercises the test suite and build on Windows and macOS', () => {

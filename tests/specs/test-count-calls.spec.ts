@@ -128,11 +128,32 @@ describe('countLiveTests: type-argument lists on the callee', () => {
     expect(count("describe.each<[string]>([['a']])('s %s', () => {", "  it('a', () => {});", '});')).toBe(1);
     expect(count(`test.${SKIP}<T>('x', () => {});`, "it('real', () => {});")).toBe(1);
   });
+  it('counts object types with every member separator and generic function types with defaults', () => {
+    expect(count("it.each<{ name: string; expected: number }>(rows)('case', fn);")).toBe(1);
+    expect(count("it.each<{ a: () => void; b: string }>(rows)('x', fn);")).toBe(1);
+    expect(count("it.each<<T = number>(x: T) => void>(rows)('x', fn);")).toBe(1);
+    expect(count("it.each<<T extends object = {}>(x: T) => void>(rows)('x', fn);")).toBe(1);
+  });
+  it('keeps the count when only the object-type member separator changes', () => {
+    const comma = count("it.each<{ name: string, expected: number }>(rows)('case', fn);");
+    const semicolon = count("it.each<{ name: string; expected: number }>(rows)('case', fn);");
+    expect(comma).toBe(1);
+    expect(semicolon).toBe(comma);
+  });
+  it('counts a type-argument list however far it is formatted past the old 600-character span', () => {
+    const members = Array.from({ length: 25 }, (_, i) => `Case<Input${i}, Expected${i}>`);
+    const compact = `it.each<{ ${members.join(' | ')} }>(rows)('x', fn);`;
+    const wide = `it.each<{\n  ${members.join(' |\n  ')}\n}>(rows)('x', fn);`;
+    expect(compact.length).toBeGreaterThan(600);
+    expect(count(compact)).toBe(1);
+    expect(count(wide)).toBe(count(compact));
+  });
   it('does not take a comparison expression for a type-argument list', () => {
     expect(count('const r = values.filter(test => test < min || test > (max + tolerance));', "it('real', () => {});")).toBe(1);
     expect(count('const r = test<min || test>(max + tolerance);', "it('real', () => {});")).toBe(1);
     expect(count('const r = test<min && test>(max);', "it('real', () => {});")).toBe(1);
     expect(count('const r = test<a = b>(c);', "it('real', () => {});")).toBe(1);
+    expect(count('const r = test<a; b>(c);', "it('real', () => {});")).toBe(1);
     expect(count('const r = test<a <= b ? test>(c) : d;', "it('real', () => {});")).toBe(1);
     expect(count('const r = test<only>(x); const s = test<T>(y);', "it('real', () => {});")).toBe(3);
   });
