@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T11:51:30.610Z",
-  "reason": "relock after merging main",
+  "lockedAt": "2026-11-29T11:57:01.831Z",
+  "reason": "pin generic each counting and e2e rerun resilience",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -394,6 +394,11 @@
       "sha256": "874788a65274b3e93deb8ff7793dab71bb97c5597f7837ec717eb6af8bd9cdb5",
       "lines": 106,
       "testCount": 5
+    },
+    "tests/specs/e2e-global-setup.spec.ts": {
+      "sha256": "dd31b04684b53289e20001870d957f2c36b10750d37227ce804ab10f2cb85e5c",
+      "lines": 52,
+      "testCount": 2
     },
     "tests/specs/escape-hatch-evasion.spec.ts": {
       "sha256": "09c5b50d226c161da72f64ef38e606f651cba2400b6c60959ee354e44fe1fd8c",
@@ -816,8 +821,8 @@
       "testCount": 11
     },
     "tests/specs/test-count-calls.spec.ts": {
-      "sha256": "85724cadf4cfd9565af03b12d4848cb16cd7a13c5e58e3ce884aa4222257ab31",
-      "lines": 117,
+      "sha256": "0b5d3ec158c6cbd6894442c409642cb4ffc3cb86fe9572a57f777c8d29a5d1fd",
+      "lines": 118,
       "testCount": 12
     },
     "tests/specs/test-count.spec.ts": {

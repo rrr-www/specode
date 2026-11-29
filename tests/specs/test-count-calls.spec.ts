@@ -84,6 +84,7 @@ describe('countLiveTests: only test cases count', () => {
   });
   it('keeps counting members that run a test, including ones it does not know', () => {
     expect(count("it.each([1, 2])('n %i', (n) => {});", "it.concurrent('a', async () => {});", "test.sequential('b', () => {});")).toBe(3);
+    expect(count("it.each<[number]>([1])('n %i', (n) => {});", "it.each<[string, (n: number) => string, boolean, number?]>(rows)('x', () => {});")).toBe(2);
     expect(count("test.fails('a', () => {});", `it.${ONLY}('b', () => {});`, "test.for([1])('c %i', (n) => {});")).toBe(3);
     expect(count("it.effect('a', () => Effect.void);", "it.prop([fc.integer()])('b', (n) => n === n);")).toBe(2);
   });
