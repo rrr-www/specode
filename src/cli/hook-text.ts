@@ -11,7 +11,7 @@ export const SETTINGS_FILE = '.claude/settings.json';
 
 /** A file init left alone, with the English contract text (`--json`). */
 export interface InitWarning {
-  readonly code: 'CLAUDE_SETTINGS_INVALID' | 'HOOK_COMMAND_LEGACY';
+  readonly code: 'CLAUDE_SETTINGS_INVALID' | 'HOOK_COMMAND_LEGACY' | 'NOT_A_GIT_REPO';
   readonly file: string;
   readonly reason: string;
   readonly message: string;
@@ -86,18 +86,27 @@ const JA: HookText = {
     why: 'specode が対応しているのは Claude Code の Stop フックだけです。ほかの名前では何も実行されません。',
     fix: 'フックのコマンドには `specode hook stop` を指定してください。',
   }),
-  settingsWarning: (w) =>
-    w.code === 'HOOK_COMMAND_LEGACY'
-      ? {
-          message: `${w.file}: codespec 時代の Stop フックは手動で移行してください — ${w.reason}`,
-          why: 'コマンドが旧 `codespec` バイナリを、インストーラーが確認できない経路で呼んでいます。改名後のパッケージには `codespec` コマンドがないため、そのままでは動かない可能性があります。',
-          fix: '一覧のコマンドを `specode hook stop` の呼び出しに置き換えてください。',
-        }
-      : {
-          message: `${w.file} は変更していません: ${w.reason}`,
-          why: 'init は、読み取れないエージェントの設定ファイルを上書きしません（--force を付けても同じです）。そのため Stop フックを追加していません。',
-          fix: `${SETTINGS_FILE} を直すか削除してから、hooks.Stop[].hooks に {"type":"command","command":"${STOP_HOOK_COMMAND}"} を追加してください。`,
-        },
+  settingsWarning: (w) => {
+    if (w.code === 'HOOK_COMMAND_LEGACY') {
+      return {
+        message: `${w.file}: codespec 時代の Stop フックは手動で移行してください — ${w.reason}`,
+        why: 'コマンドが旧 `codespec` バイナリを、インストーラーが確認できない経路で呼んでいます。改名後のパッケージには `codespec` コマンドがないため、そのままでは動かない可能性があります。',
+        fix: '一覧のコマンドを `specode hook stop` の呼び出しに置き換えてください。',
+      };
+    }
+    if (w.code === 'NOT_A_GIT_REPO') {
+      return {
+        message: 'git リポジトリの外で init を実行しました。変更の比較対象になる git の履歴がありません。',
+        why: 'specode の検査は、変更を git の履歴と比べて行います。ファイルをコミットするまで、書き出した設定では何も守れません。',
+        fix: '`specode check` を使う前に `git init` を実行し、最初のコミットを作ってください。',
+      };
+    }
+    return {
+      message: `${w.file} は変更していません: ${w.reason}`,
+      why: 'init は、読み取れないエージェントの設定ファイルを上書きしません（--force を付けても同じです）。そのため Stop フックを追加していません。',
+      fix: `${SETTINGS_FILE} を直すか削除してから、hooks.Stop[].hooks に {"type":"command","command":"${STOP_HOOK_COMMAND}"} を追加してください。`,
+    };
+  },
 };
 
 export function hookText(locale: Locale | undefined): HookText {
