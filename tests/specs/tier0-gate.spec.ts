@@ -374,7 +374,7 @@ describe('workflow hygiene', () => {
     for (const c of checkouts) expect(c.with?.['persist-credentials']).toBe(false);
     const verifyCheckouts = (wf.jobs['verify']?.steps ?? []).filter((s) => s.uses?.startsWith('actions/checkout@') === true);
     expect(verifyCheckouts).toHaveLength(1);
-    expect(verifyCheckouts[0]?.with?.['fetch-depth']).toBe(0);
+    expect(verifyCheckouts[0]?.with).toEqual({ 'fetch-depth': 0, 'persist-credentials': false });
     expect(dogfoodText).not.toContain('review-thread resolution');
   });
 

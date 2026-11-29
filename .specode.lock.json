@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-28T21:47:11.126Z",
-  "reason": "quality gates, coverage, and Japanese deep-path output",
+  "lockedAt": "2026-11-29T01:50:37.762Z",
+  "reason": "pin review regression specs",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -516,9 +516,9 @@
       "testCount": 15
     },
     "tests/specs/i18n-ja.spec.ts": {
-      "sha256": "af43fda8eeee04e3b82535d94b24a64fb5ed937a05b76209511288397c4ca87f",
-      "lines": 231,
-      "testCount": 16
+      "sha256": "df564e8e6813959d205acc04960731b88d607e713c02764ae232c7ca7ddb53fd",
+      "lines": 267,
+      "testCount": 17
     },
     "tests/specs/init-hooks.spec.ts": {
       "sha256": "b50b592e07b5a02ab969ddbe0de5645d3cb6cba0447b2c32eae64ae107725db8",
@@ -646,9 +646,9 @@
       "testCount": 12
     },
     "tests/specs/release-quality.spec.ts": {
-      "sha256": "13993b44f1a2f1686f343a7b66e147db64528b39d0b7c7b64fd0d529c5e4ebf9",
-      "lines": 85,
-      "testCount": 8
+      "sha256": "0abb7662b1c33a72939d3817985e43bd100da2cfed0832182e528f669268d91d",
+      "lines": 104,
+      "testCount": 10
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
       "sha256": "21347d682ae03c972fdfe21cf2f36c1e1a75904a981386f4e6052a84e9f7ca6e",
@@ -821,7 +821,7 @@
       "testCount": 6
     },
     "tests/specs/tier0-gate.spec.ts": {
-      "sha256": "d68ac737f544bead97b2c12110d37c7aff8a77a9042f9f04429a9bfcd09b6398",
+      "sha256": "e0fc7557bba4c7a74637ea7c6cce1f83870a0f4f2b74500d3b7d7da880f4b1e3",
       "lines": 385,
       "testCount": 22
     },

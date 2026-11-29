@@ -29,6 +29,7 @@ const ci = parseYaml(readFileSync('.github/workflows/ci.yml', 'utf8')) as Workfl
 const publish = parseYaml(readFileSync('.github/workflows/publish.yml', 'utf8')) as Workflow;
 const allRuns = Object.values(ci.jobs).flatMap((j) => (j.steps ?? []).map((s) => s.run ?? ''));
 const coverage = (vitestConfig as { test?: { coverage?: CoverageConfig } }).test?.coverage;
+const benchScript = readFileSync('scripts/bench.mjs', 'utf8');
 
 describe('release quality gates', () => {
   it('CI enforces the performance budget and the adversarial detection benchmark', () => {
@@ -48,9 +49,27 @@ describe('release quality gates', () => {
     expect(runs).not.toContain('npm install -g npm@latest');
   });
 
-  it('the postbuild step is portable Node rather than a POSIX chmod command', () => {
+  it('the build and postbuild steps are portable Node rather than shell-quoted or POSIX-only commands', () => {
+    expect(pkg.scripts['build']).toBe('node scripts/build.mjs');
+    expect(pkg.scripts['build']).not.toContain('--banner');
+    const build = readFileSync('scripts/build.mjs', 'utf8');
+    expect(build).toContain("import { build } from 'esbuild'");
+    expect(build).toContain('banner: {');
     expect(pkg.scripts['postbuild']).toBe('node scripts/postbuild.mjs');
     expect(pkg.scripts['postbuild']).not.toContain('chmod');
+  });
+
+  it('the performance benchmark writes its synthetic spec before init so the lock covers it', () => {
+    const specAt = benchScript.indexOf('bench.spec.ts');
+    const initAt = benchScript.indexOf("run(['init', '--greenfield'])");
+    const lockAt = benchScript.indexOf("run(['lock'])");
+    expect(specAt).toBeGreaterThanOrEqual(0);
+    expect(initAt).toBeGreaterThan(specAt);
+    expect(lockAt).toBeGreaterThan(initAt);
+  });
+
+  it('the dist bundle used by parallel end-to-end test files is built once before any of them start', () => {
+    expect((vitestConfig as { test?: { globalSetup?: unknown } }).test?.globalSetup).toBe('./tests/e2e/global-setup.ts');
   });
 
   it('CI exercises the test suite and build on Windows and macOS', () => {
@@ -70,7 +89,7 @@ describe('release quality gates', () => {
 
   it('the dependency directory is ignored and not tracked in the repository', () => {
     expect(readFileSync('.gitignore', 'utf8')).toMatch(/^node_modules$/m);
-    expect(execFileSync('git', ['ls-files', 'node_modules'], { encoding: 'utf8' }).trim()).toBe('');
+    expect(execFileSync('git', ['ls-files', 'node_modules'], { shell: false, encoding: 'utf8' }).trim()).toBe('');
   });
 
   it('package metadata and the changelog name the canonical repository and package history consistently', () => {
