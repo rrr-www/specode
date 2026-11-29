@@ -80,6 +80,22 @@ describe('coded failures (AGENTS.md §4) and the JSON error document', () => {
     expect(out).toBe('✖ X  a/b.yaml:3\n  Detected: m[2J\n  Why: w\n  Fix: f\n  - p: q\n    Fix: r\n');
   });
 
+  it("does not repeat an issue's Fix line when it is the top-level fix", () => {
+    // config failures derive the top-level fix from the first issue; rendering
+    // it again under the issue is noise, and noise erodes the Why/Fix contract.
+    const out = formatFailure(
+      { code: 'X', message: 'm', why: 'w', fix: 'same fix', file: 'a.yaml', issues: [{ path: 'p', message: 'q', fix: 'same fix' }] },
+      false,
+    );
+    expect(out).toBe('✖ X  a.yaml\n  Detected: m\n  Why: w\n  Fix: same fix\n  - p: q\n');
+    // a DIFFERENT issue fix is information and stays
+    const kept = formatFailure(
+      { code: 'X', message: 'm', why: 'w', fix: 'top', file: 'a.yaml', issues: [{ path: 'p', message: 'q', fix: 'different' }] },
+      false,
+    );
+    expect(kept).toContain('    Fix: different\n');
+  });
+
   it('every rendered failure is a valid JSON error document on stdout', () => {
     const r = renderFailure('check', toFailure('check', { error: 'e', issues: [{ path: 'p', message: 'm', fix: 'f' }] }), { json: true, color: false });
     expect(r.code).toBe(2);

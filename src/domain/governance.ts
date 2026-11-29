@@ -48,7 +48,7 @@ export function isGovernancePath(p: PosixPath, extraPaths: readonly string[] = [
 const GOV_WHY =
   'specode.yaml, its preset files, .specode.lock.json, .gitattributes, and CI workflows are the harness contract — a PR that edits, renames or deletes them can silently weaken or forge every other check.';
 const GOV_FIX =
-  'Get human review for the governance change, then label the PR `spec-change-approved`.';
+  'Re-run with `--allow-spec-change` to acknowledge an intended governance change (CI derives the flag from the `spec-change-approved` label after human review).';
 
 /**
  * Flag diffs that touch governance files. Deterministic: sorted by path.

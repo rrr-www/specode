@@ -95,7 +95,7 @@ describe('loop workflow hygiene', () => {
     expect(push?.run).toContain(`grep -Fx -f <(jq -r '.files | keys[]' .specode.lock.json)`);
     // A spec file the lock does not pin yet (new under specPaths) is refused through a re-lock diff.
     const run = push?.run ?? '';
-    expect(run).toContain('relock=$(specode lock --json)');
+    expect(run).toMatch(/relock=\$\(specode lock --json --reason '[^']+'\)/);
     expect(run).toContain(`jq -e '(.added + .changed + .removed) | length > 0'`);
     expect(run.indexOf('specode lock --json')).toBeLessThan(run.indexOf('git -c user.name'));
     // A state-only change is pushed when it holds an attempt or a halt record, or when it resets a

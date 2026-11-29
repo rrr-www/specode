@@ -320,9 +320,10 @@ describe('lock is idempotent', () => {
     expect(again.result?.unchanged).toBe(true);
     expect(again.result?.reason).toBe('initial specs');
     expect(readFileSync(join(top, '.specode.lock.json'), 'utf8')).toBe(before);
-    // A real change rewrites it.
+    // A real change rewrites it — but only with a --reason (the audit trail).
     write(top, 'tests/b.spec.ts', 'it("b", () => {});\n');
-    const changed = await cmdLock({ cwd: top });
+    expect((await cmdLock({ cwd: top })).error).toBeDefined();
+    const changed = await cmdLock({ cwd: top, reason: 'add spec b' });
     expect(changed.result?.unchanged).toBe(false);
     expect(changed.result?.added).toEqual(['tests/b.spec.ts']);
     // A new --reason on unchanged files is an explicit rewrite.
@@ -330,6 +331,53 @@ describe('lock is idempotent', () => {
     expect(relabel.result?.unchanged).toBe(false);
     expect(relabel.result?.reason).toBe('why');
   });
+
+describe('lock --reason is the audit trail for spec changes', () => {
+  it('a content-changing re-lock without --reason fails with a coded, actionable error', async () => {
+    const top = newRepo('reason');
+    write(top, 'specode.yaml', CONFIG);
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\n');
+    expect((await cmdLock({ cwd: top })).error).toBeUndefined();
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\nit("b", () => {});\n');
+    const failed = await cmdLock({ cwd: top });
+    expect(failed.result).toBeUndefined();
+    expect(failed.error).toBeDefined();
+    expect(failed.code).toBe('LOCK_REASON_REQUIRED');
+    expect(failed.error).toContain('--reason');
+    // The lock file is left untouched: no silent re-lock happened.
+    const still = await cmdLock({ cwd: top });
+    expect(still.error).toBeDefined();
+  });
+
+  it('a whitespace-only --reason is no audit trail: the re-lock is refused', async () => {
+    const top = newRepo('reason-blank');
+    write(top, 'specode.yaml', CONFIG);
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\n');
+    expect((await cmdLock({ cwd: top })).error).toBeUndefined();
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\nit("b", () => {});\n');
+    const failed = await cmdLock({ cwd: top, reason: '   ' });
+    expect(failed.code).toBe('LOCK_REASON_REQUIRED');
+  });
+
+  it('the first lock (bootstrap) and a no-op re-lock need no --reason', async () => {
+    const top = newRepo('reason-boot');
+    write(top, 'specode.yaml', CONFIG);
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\n');
+    expect((await cmdLock({ cwd: top })).error).toBeUndefined();
+    expect((await cmdLock({ cwd: top })).error).toBeUndefined();
+  });
+
+  it('a content-changing re-lock with --reason records it', async () => {
+    const top = newRepo('reason-ok');
+    write(top, 'specode.yaml', CONFIG);
+    write(top, 'tests/a.spec.ts', 'it("a", () => {});\n');
+    await cmdLock({ cwd: top, reason: 'initial' });
+    write(top, 'tests/c.spec.ts', 'it("c", () => {});\n');
+    const ok = await cmdLock({ cwd: top, reason: 'cover parser edge cases' });
+    expect(ok.error).toBeUndefined();
+    expect(ok.result?.reason).toBe('cover parser edge cases');
+  });
+});
 
   it('commenting out a test after locking trips test_count_decreased', async () => {
     const top = newRepo('count');

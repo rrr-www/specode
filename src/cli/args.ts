@@ -199,7 +199,10 @@ function parse(args: readonly string[], options: Record<string, OptionSpec>, com
     return parsed;
   } catch (e) {
     if (e instanceof UsageError) throw e;
-    throw new UsageError(e instanceof Error ? e.message : String(e), command);
+    // node's unknown-option hint ends `as in '-- "--x"` and never closes the
+    // single quote it opened — repair the punctuation before showing it.
+    const msg = (e instanceof Error ? e.message : String(e)).replace(/(as in '-- "[^"]+")$/, "$1'");
+    throw new UsageError(msg, command);
   }
 }
 
