@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T11:52:30.344Z",
-  "reason": "merge public main into hygiene branch",
+  "lockedAt": "2026-11-29T11:53:33.232Z",
+  "reason": "type merged lexer regression cases",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -816,7 +816,7 @@
       "testCount": 22
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
-      "sha256": "df87a282886d370471f9bd1ba5e4b944c1ef0d787667b660c9d0a65ebbc49b0d",
+      "sha256": "06d4a5346feb0bb5c3b650d536378e61134e3f6a3f9b377e89e056259bbd9fc7",
       "lines": 367,
       "testCount": 32
     },
