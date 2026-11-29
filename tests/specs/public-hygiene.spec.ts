@@ -114,6 +114,20 @@ describe('public hygiene tree scan', () => {
     expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_PATH' && v.file === 'PRIVATE/NOTE.MD')).toBe(true);
   });
 
+  it('matches private and dependency directories at any depth', () => {
+    const repo = makeRepo();
+    mkdirSync(join(repo, 'docs', 'private'), { recursive: true });
+    mkdirSync(join(repo, 'packages', 'node_modules'), { recursive: true });
+    writeFileSync(join(repo, 'docs', 'private', 'note.md'), 'internal notes\n');
+    writeFileSync(join(repo, 'packages', 'node_modules', 'vendored.js'), 'vendored\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    const found = violations(result.stdout);
+    expect(result.status).toBe(1);
+    expect(found.some((v) => v.code === 'PUBLIC_HYGIENE_PATH' && v.file === 'docs/private/note.md')).toBe(true);
+    expect(found.some((v) => v.code === 'PUBLIC_HYGIENE_PATH' && v.file === 'packages/node_modules/vendored.js')).toBe(true);
+  });
+
   it('detects unquoted secret assignments', () => {
     const repo = makeRepo();
     writeFileSync(join(repo, 'aws.txt'), `AWS_SECRET_ACCESS_KEY=${'A'.repeat(40)}\n`);

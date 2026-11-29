@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T01:29:08.060Z",
-  "reason": "pin hardened public hygiene scan specs",
+  "lockedAt": "2026-11-29T01:30:59.647Z",
+  "reason": "pin nested private path hygiene spec",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -626,9 +626,9 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "cea184a06fab4ba1cc46ea1333aa1c14740386854eafc9dfc9959c0137e275c5",
-      "lines": 169,
-      "testCount": 11
+      "sha256": "a29d4acd492a74af35b019f3b7806c08faeca973bd374ee5f4bb114c4535cbba",
+      "lines": 183,
+      "testCount": 12
     },
     "tests/specs/public-release-export.spec.ts": {
       "sha256": "73f32c5803e4dd33e9bc379e9f46381441a8a39498d4fc80469314b20c679c78",

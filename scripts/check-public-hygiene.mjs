@@ -14,12 +14,12 @@ const DEFAULT_EMAIL_DOMAINS = [
 ];
 
 const PATH_RULES = [
-  { re: /^\.claude(?:\/|$)/, label: '.claude agent worktrees', devAllowed: true },
-  { re: /^private(?:\/|$)/, label: 'private development notes', devAllowed: true },
-  { re: /^node_modules(?:\/|$)/, label: 'node_modules' },
+  { re: /(?:^|\/)\.claude(?:\/|$)/, label: '.claude agent worktrees', devAllowed: true },
+  { re: /(?:^|\/)private(?:\/|$)/, label: 'private development notes', devAllowed: true },
+  { re: /(?:^|\/)node_modules(?:\/|$)/, label: 'node_modules' },
   { re: /^docs\/(?:plan|check)\.md$/, label: 'internal planning documents', devAllowed: true },
   { re: /^\.devin\/config\.local\.json$/, label: 'local Devin configuration', devAllowed: true },
-  { re: /^\.yomiyasu(?:\/|$)/, label: 'local writing-assistant state', devAllowed: true },
+  { re: /(?:^|\/)\.yomiyasu(?:\/|$)/, label: 'local writing-assistant state', devAllowed: true },
   { re: /(?:^|\/)\.env(?:rc|[.\-_]|$)/, label: 'environment files' },
   { re: /(?:^|\/)id_rsa$/, label: 'SSH private keys' },
   { re: /\.(?:pem|key|p12|pfx)$/i, label: 'certificate or key files' },
