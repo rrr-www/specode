@@ -132,8 +132,13 @@ function main() {
   const cwd = resolve(args.values.cwd);
   const output = resolve(args.values.output);
   if (existsSync(output)) fail('PUBLIC_EXPORT_OUTPUT_EXISTS', `output path already exists: ${output}`, args.values.json);
-  mkdirSync(dirname(output), { recursive: true });
-  const staging = mkdtempSync(join(dirname(output), '.specode-public-export-'));
+  let staging;
+  try {
+    mkdirSync(dirname(output), { recursive: true });
+    staging = mkdtempSync(join(dirname(output), '.specode-public-export-'));
+  } catch (error) {
+    fail('PUBLIC_EXPORT_FAILED', error instanceof Error ? error.message : String(error), args.values.json);
+  }
 
   try {
     exportFiles(cwd, args.values.source, staging);
