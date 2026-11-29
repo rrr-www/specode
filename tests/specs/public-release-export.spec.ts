@@ -150,6 +150,63 @@ describe('public release export', () => {
     expect(existsSync(join(output, 'PRIVATE'))).toBe(false);
   });
 
+
+  it('preserves binary files byte-for-byte in the public snapshot', () => {
+    const source = makeSource(false);
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00, 0xfe]);
+    writeFileSync(join(source, 'logo.png'), bytes);
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: add binary asset']);
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output);
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(output, 'logo.png'))).toEqual(bytes);
+  });
+
+  it('parents a local export on the remote default branch when target ref is omitted', () => {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'trunk']);
+    const seed = makeSource(false);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:trunk']);
+    const parent = git(remote, ['rev-parse', 'refs/heads/trunk']).trim();
+    const source = makeSource(false);
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output, ['--remote', remote]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ parent });
+  });
+
+  it('parents a new release branch on a detached remote HEAD', () => {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'main']);
+    const seed = makeSource(false);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+    const parent = git(remote, ['rev-parse', 'refs/heads/main']).trim();
+    git(remote, ['symbolic-ref', 'HEAD', `refs/tags/detached`]);
+    writeFileSync(join(remote, 'refs', 'tags', 'detached'), `${parent}
+`);
+    const source = makeSource(false);
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output, ['--remote', remote, '--push', '--target-ref', 'release-candidate']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ parent });
+  });
+
+  it('requires a target ref option in push mode', () => {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'main']);
+    const source = makeSource(false);
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output, ['--remote', remote, '--push']);
+    expect(result.status).toBe(1);
+    expect(result.stderr + result.stdout).toContain('--target-ref');
+  });
+
   it('parents a new release branch on the public base ref', () => {
     const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
     cleanups.push(remote);
@@ -310,14 +367,60 @@ describe('pre-push hygiene hook', () => {
     git(seed, ['remote', 'add', 'tmp', remote]);
     git(seed, ['push', '-q', 'tmp', 'HEAD:main']);
 
-    const source = makeSource(false);
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-source-'));
+    cleanups.push(source);
+    git(source, ['init', '-q', '-b', 'main']);
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
     writeFileSync(join(source, 'leak.txt'), `token=ghp_${'k'.repeat(40)}\n`);
     git(source, ['add', '-A']);
-    git(source, ['commit', '-qm', 'chore: leak']);
+    git(source, ['commit', '-qm', 'chore: unrelated leak']);
     git(source, ['remote', 'add', 'release', remote]);
     const head = git(source, ['rev-parse', 'HEAD']).trim();
     const input = `refs/heads/unrelated ${head} refs/heads/unrelated ${'0'.repeat(40)}\n`;
     const result = runHook(source, input);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+  });
+
+
+  it('refuses to install into a shared absolute hooks path', () => {
+    const source = makeSource(false);
+    const shared = mkdtempSync(join(tmpdir(), 'specode-shared-hooks-'));
+    cleanups.push(shared);
+    git(source, ['config', 'core.hooksPath', shared]);
+    let status = 0;
+    let output = '';
+    try {
+      output = execFileSync(process.execPath, [HOOK_INSTALLER, '--cwd', source, '--json'], { shell: false, encoding: 'utf8' });
+    } catch (error) {
+      const e = error as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer };
+      status = e.status ?? 1;
+      output = String(e.stdout ?? '') + String(e.stderr ?? '');
+    }
+    expect(status).toBe(1);
+    expect(output).toContain('shared');
+    expect(existsSync(join(shared, 'pre-push'))).toBe(false);
+  });
+
+
+  it('bases the scan on the configured push URL rather than the fetch URL', () => {
+    const fetchRemote = makeBareRemote();
+    const pushRemote = makeBareRemote();
+    const seed = makeSource(false);
+    git(seed, ['remote', 'add', 'tmp', pushRemote]);
+    git(seed, ['push', '-q', 'tmp', 'HEAD:main']);
+    const pushTip = git(pushRemote, ['rev-parse', 'refs/heads/main']).trim();
+
+    const source = makeSource(false);
+    git(source, ['remote', 'add', 'release', fetchRemote]);
+    git(source, ['remote', 'set-url', '--push', 'release', pushRemote]);
+    writeFileSync(join(source, 'leak.txt'), `token=ghp_${'l'.repeat(40)}\n`);
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: leak']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/main ${head} refs/heads/main ${pushTip}\n`;
+    const result = runHook(source, input, 'release');
     expect(result.status).toBe(1);
     expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
   });

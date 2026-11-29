@@ -139,6 +139,19 @@ describe('public hygiene tree scan', () => {
 
 
 
+
+  it('does not treat the next diff header as added file content', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'one.txt'), 'first\n');
+    mkdirSync(join(repo, 'fixtures', 'home', 'alice'), { recursive: true });
+    writeFileSync(join(repo, 'fixtures', 'home', 'alice', 'config.json'), '{\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add several files'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(0);
+  });
+
   it('checks every secret-shaped match on a line instead of stopping at a placeholder', () => {
     const repo = makeRepo();
     writeFileSync(join(repo, 'two.txt'), `password=EXAMPLEEXAMPLEEXAMPLE password=${'z'.repeat(32)}\n`);
