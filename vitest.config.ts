@@ -4,6 +4,9 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.spec.ts', 'tests/*.test.ts', 'tests/!(e2e)/**/*.test.ts'],
     testTimeout: 30_000,
+    // Cleanup hooks retry rmSync on Windows EBUSY/EPERM (~10s per directory,
+    // serial); the 10s hook default could cut a multi-directory afterEach off.
+    hookTimeout: 60_000,
     projects: [
       {
         extends: true,
