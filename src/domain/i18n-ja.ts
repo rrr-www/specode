@@ -58,6 +58,42 @@ const EXACT: readonly (readonly [string, string])[] = [
     'Check out the PR head (or its merge ref) and re-run `specode ci` so the checked commit is the commit under review.',
     'PR の最新コミット（またはそのマージ用の ref）をチェックアウトし、`specode ci` を実行し直してください。',
   ],
+  // Entropy GC (gc.ts)
+  [
+    'A glob that matches nothing is dead config — it misleads readers into thinking coverage exists.',
+    '一致するファイルがない glob は、機能していない設定です。カバー範囲があるように見せてしまいます。',
+  ],
+  ['Without a manifest, silent spec edits cannot be detected.', 'ロックファイルがないと、仕様への黙った変更を検出できません。'],
+  [
+    'The spec scope changed but the lock still tracks the old file — stale entries obscure real violations.',
+    '仕様の対象範囲は変わったのに、ロックが古いファイルを追跡したままです。古い項目があると、本当の違反が見えにくくなります。',
+  ],
+  [
+    'Harness state accumulated drift: stale artifacts hide whether the current tree was ever verified.',
+    'ハーネスの状態にずれが残っています。古い結果があると、現在のツリーを検証したかどうかが分からなくなります。',
+  ],
+  [
+    'Leftover loop state means a remediation never converged — the circuit breaker memory blocks future retries.',
+    '自動修復が収束せず、ループ状態が残っています。この記録があると、暴走停止の判断で後の再試行が止まります。',
+  ],
+  [
+    'specode reads its state only through regular files below the specode root; a symlink or special file there could stand in for another file, so nothing behind it was verified.',
+    'specode は、specode ルート配下の通常ファイルだけを状態として読みます。シンボリックリンクや特殊ファイルは別のファイルに見せかけられるため、その内容は検証していません。',
+  ],
+  [
+    'Orphaned records bloat the evidence file and suggest gates that no longer exist.',
+    '不要な記録は証跡ファイルを膨らませ、もう存在しない検査があるように見せます。',
+  ],
+  ['Spec files exist but no spec-lock manifest was found', '仕様ファイルがありますが、仕様のロックファイルが見つかりません'],
+  ['Run `specode lock` to generate .specode.lock.json.', '`specode lock` を実行して .specode.lock.json を生成してください。'],
+  [
+    'Run `specode lock --reason "spec scope changed"` to regenerate the manifest.',
+    '`specode lock --reason "spec scope changed"` を実行して、ロックファイルを作り直してください。',
+  ],
+  [
+    'Resolve the underlying violations, or delete .specode/remediate.json to reset the loop.',
+    '元の違反を解消するか、.specode/remediate.json を削除してループをリセットしてください。',
+  ],
   // Evidence (evidence.ts)
   [
     'A green check must prove the runtime gate actually ran — absent evidence can hide a skipped suite.',
@@ -73,6 +109,38 @@ const EXACT: readonly (readonly [string, string])[] = [
 ];
 
 const TEMPLATES: readonly Template[] = [
+  tpl(/^(.+) glob "(.+)" matches no file in the repo$/s, (m) => `${g(m, 1)} の glob "${g(m, 2)}" はリポジトリ内のどのファイルにも一致しません`),
+  tpl(
+    /^Remove "(.+)" from (.+) in specode\.yaml, or fix the path it was meant to cover\.$/s,
+    (m) => `specode.yaml の ${g(m, 2)} から "${g(m, 1)}" を削除するか、対象にしたかったパスを直してください。`,
+  ),
+  tpl(/^Locked entry "(.+)" no longer matches specPaths$/s, (m) => `ロック項目 "${g(m, 1)}" は現在の specPaths に一致しません`),
+  tpl(
+    /^Mutation report certifies (\S+) but HEAD is (\S+)$/s,
+    (m) => `ミューテーションの記録はコミット ${g(m, 1)} のものですが、現在の HEAD は ${g(m, 2)} です`,
+  ),
+  tpl(
+    /^Audit report certifies (\S+) but HEAD is (\S+)$/s,
+    (m) => `監査の記録はコミット ${g(m, 1)} のものですが、現在の HEAD は ${g(m, 2)} です`,
+  ),
+  tpl(
+    /^Learn report certifies (\S+) but HEAD is (\S+)$/s,
+    (m) => `再発防止の記録はコミット ${g(m, 1)} のものですが、現在の HEAD は ${g(m, 2)} です`,
+  ),
+  tpl(/^Re-run `specode mutate` or delete \.specode\/mutation\.json\.$/s, () => '`specode mutate` を実行し直すか、.specode/mutation.json を削除してください。'),
+  tpl(/^Re-run `specode audit` or delete \.specode\/audit\.json\.$/s, () => '`specode audit` を実行し直すか、.specode/audit.json を削除してください。'),
+  tpl(/^Re-run `specode learn` or delete \.specode\/learn\.json\.$/s, () => '`specode learn` を実行し直すか、.specode/learn.json を削除してください。'),
+  tpl(/^(\d+) remediation attempt\(s\) left unfinished$/s, (m) => `自動修復の未完了の試行が ${g(m, 1)} 件残っています`),
+  tpl(/^(.+) was not read \((.+)\)$/s, (m) => `${g(m, 1)} は読み取りませんでした（${g(m, 2)}）`),
+  tpl(
+    /^Delete (.+) \(and make sure \.specode is a real directory, not a link\)\.$/s,
+    (m) => `${g(m, 1)} を削除してください（.specode がリンクではなく通常のディレクトリであることも確認してください）。`,
+  ),
+  tpl(/^Evidence record "(.+)" is not in evidence\.required$/s, (m) => `実行証跡 "${g(m, 1)}" は evidence.required にありません`),
+  tpl(
+    /^Remove the "(.+)" record from \.specode\/evidence\.json, or add it to evidence\.required\.$/s,
+    (m) => `.specode/evidence.json から "${g(m, 1)}" の記録を削除するか、evidence.required に追加してください。`,
+  ),
   tpl(/^Escape hatch `(.+?)` added in (.+)$/s, (m) => `抜け道 \`${g(m, 1)}\` が ${g(m, 2)} に追加されました`),
   tpl(/^Line too complex to verify for escape hatches in (.+)$/s, (m) => `${g(m, 1)} に、抜け道の有無を検査しきれない複雑な行があります`),
   tpl(/^Restore (.+) to its locked content\.$/s, (m) => `${g(m, 1)} をロックした時点の内容に戻してください。`),
