@@ -176,6 +176,28 @@ describe('git hook installer', () => {
 
 
 describe('pre-push hygiene hook', () => {
+  function runHook(cwd: string, input: string, remoteName = 'release'): { status: number; output: string } {
+    try {
+      const stdout = execFileSync(process.execPath, [PRE_PUSH, remoteName, 'https://example.invalid/specode.git'], {
+        cwd,
+        shell: false,
+        encoding: 'utf8',
+        input,
+      });
+      return { status: 0, output: stdout };
+    } catch (error) {
+      const e = error as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer };
+      return { status: e.status ?? 1, output: String(e.stdout ?? '') + String(e.stderr ?? '') };
+    }
+  }
+
+  function makeBareRemote(): string {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-hook-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'main']);
+    return remote;
+  }
+
   it('scans the full history of a new release branch instead of trusting stale remote-tracking refs', () => {
     const source = makeSource(false);
     writeFileSync(join(source, 'leak.txt'), `token=ghp_${'h'.repeat(40)}\n`);
@@ -184,21 +206,67 @@ describe('pre-push hygiene hook', () => {
     const head = git(source, ['rev-parse', 'HEAD']).trim();
     git(source, ['update-ref', 'refs/remotes/release/main', head]);
     const input = `refs/heads/new-branch ${head} refs/heads/new-branch ${'0'.repeat(40)}\n`;
-    let status = 0;
-    let output = '';
-    try {
-      output = execFileSync(process.execPath, [PRE_PUSH, 'release', 'https://github.com/rrr-www/specode.git'], {
-        cwd: source,
-        shell: false,
-        encoding: 'utf8',
-        input,
-      });
-    } catch (error) {
-      const e = error as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer };
-      status = e.status ?? 1;
-      output = String(e.stdout ?? '') + String(e.stderr ?? '');
-    }
-    expect(status).toBe(1);
-    expect(output).toContain('PUBLIC_HYGIENE_SECRET');
+    const result = runHook(source, input);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+  });
+
+  it('does not trust a stale remote-tracking tip when the remote ref has moved', () => {
+    const remote = makeBareRemote();
+    const source = makeSource(false);
+    git(source, ['remote', 'add', 'release', remote]);
+    git(source, ['push', '-q', 'release', 'HEAD:main']);
+    writeFileSync(join(source, 'leak.txt'), `token=ghp_${'i'.repeat(40)}\n`);
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: leak']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    git(source, ['update-ref', 'refs/remotes/release/main', head]);
+    const input = `refs/heads/main ${head} refs/heads/main ${head}\n`;
+    const result = runHook(source, input);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+  });
+
+  it('scans only the post-fork history of a new branch when it shares an ancestor with the remote', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    writeFileSync(join(seed, 'old.txt'), `token=ghp_${'j'.repeat(40)}\n`);
+    git(seed, ['add', '-A']);
+    git(seed, ['commit', '-qm', 'chore: already published']);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    git(source, ['remote', 'rename', 'origin', 'release']);
+    git(source, ['checkout', '-qb', 'feature']);
+    writeFileSync(join(source, 'clean.txt'), 'clean\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: clean work']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input);
+    expect(result.status).toBe(0);
+  });
+
+  it('scans the full history of a new branch that shares no ancestor with the remote', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    git(seed, ['remote', 'add', 'tmp', remote]);
+    git(seed, ['push', '-q', 'tmp', 'HEAD:main']);
+
+    const source = makeSource(false);
+    writeFileSync(join(source, 'leak.txt'), `token=ghp_${'k'.repeat(40)}\n`);
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: leak']);
+    git(source, ['remote', 'add', 'release', remote]);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/unrelated ${head} refs/heads/unrelated ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
   });
 });

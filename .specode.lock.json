@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T11:53:33.232Z",
-  "reason": "type merged lexer regression cases",
+  "lockedAt": "2026-11-29T12:03:49.747Z",
+  "reason": "spec: cover pre-push hook range selection against stale remote-tracking refs",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -631,9 +631,9 @@
       "testCount": 20
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "47520edeea957cefdf0b6b62a30854f84a032745c324751bfb5b4c1f160368a4",
-      "lines": 204,
-      "testCount": 9
+      "sha256": "8d571b0d729b2cf9479b4016245254c7f711a96e40709512d9bb216547d7bee0",
+      "lines": 272,
+      "testCount": 12
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",

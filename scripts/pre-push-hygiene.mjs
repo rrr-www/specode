@@ -34,6 +34,39 @@ function scan(args) {
   }
 }
 
+// Resolve what the remote actually advertises. Local tracking refs can be
+// stale after the push target is switched, so they are never trusted as a
+// scan base. Returns null when the remote cannot be queried.
+function listRemote(name) {
+  let out;
+  try {
+    out = execFileSync('git', ['ls-remote', '--symref', name], {
+      shell: false,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  } catch {
+    return null;
+  }
+  const refs = new Map();
+  let headSha = null;
+  let headTarget = null;
+  for (const line of out.split('\n')) {
+    const symref = line.match(/^ref: (\S+)\tHEAD$/);
+    if (symref) {
+      headTarget = symref[1];
+      continue;
+    }
+    const entry = line.match(/^([0-9a-f]{40})\t(\S+)$/);
+    if (!entry) continue;
+    if (entry[2] === 'HEAD') headSha = entry[1];
+    else refs.set(entry[2], entry[1]);
+  }
+  const defaultTip = (headTarget ? refs.get(headTarget) : null) ?? headSha;
+  return { refs, defaultTip };
+}
+
 function main() {
   const [remoteName = '', remoteUrl = ''] = process.argv.slice(2);
   if (!existsSync(SCANNER)) {
@@ -42,15 +75,23 @@ function main() {
   }
   const dev = !isPublicRemote(remoteName, remoteUrl);
   const mode = dev ? ['--dev'] : [];
+  const remote = listRemote(remoteName);
   let status = 0;
   for (const line of readFileSync(0, 'utf8').split('\n')) {
-    const [localRef, localSha, remoteRef, remoteSha] = line.trim().split(/\s+/);
+    const [localRef, localSha, remoteRef] = line.trim().split(/\s+/);
     if (!localRef || !localSha || localSha === ZERO) continue;
     const isTag = localRef.startsWith('refs/tags/') || remoteRef?.startsWith('refs/tags/');
-    const args = isTag
-      ? ['--tag', localSha, ...mode]
-      : ['--range', `${remoteSha || ZERO}..${localSha}`, ...mode];
-    if (scan(args) !== 0) status = 1;
+    if (isTag) {
+      if (scan(['--tag', localSha, ...mode]) !== 0) status = 1;
+      continue;
+    }
+    // Only refs the remote itself advertises may narrow the scan. For a ref
+    // the remote does not have yet, anchor on its real default-branch tip so
+    // the scan covers the post-fork history (or everything when unrelated).
+    const tip = remote && remoteRef ? remote.refs.get(remoteRef) : undefined;
+    const base = tip ?? ZERO;
+    const fallback = remote?.defaultTip && remote.defaultTip !== base ? ['--fallback-base', remote.defaultTip] : [];
+    if (scan(['--range', `${base}..${localSha}`, ...fallback, ...mode]) !== 0) status = 1;
   }
   process.exit(status);
 }
