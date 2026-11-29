@@ -137,6 +137,38 @@ describe('public hygiene tree scan', () => {
     expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET' && v.file === 'aws.txt')).toBe(true);
   });
 
+
+
+  it('checks every secret-shaped match on a line instead of stopping at a placeholder', () => {
+    const repo = makeRepo();
+    writeFileSync(join(repo, 'two.txt'), `password=EXAMPLEEXAMPLEEXAMPLE password=${'z'.repeat(32)}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
+  it('detects UTF-16 encoded secrets in tracked files', () => {
+    const repo = makeRepo();
+    const text = `token=ghp_${'f'.repeat(40)}\n`;
+    writeFileSync(join(repo, 'utf16.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
+  it('rejects another machine home path in strict mode but permits it in dev mode', () => {
+    const repo = makeRepo();
+    writeFileSync(join(repo, 'path.txt'), 'worktree=' + '/' + 'home' + '/alice/project\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const strict = scan(['--tree'], repo);
+    const dev = scan(['--tree', '--dev'], repo);
+    expect(strict.status).toBe(1);
+    expect(violations(strict.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_LOCAL_PATH')).toBe(true);
+    expect(dev.status).toBe(0);
+  });
+
   it('dev mode permits internal-only paths but still rejects credentials', () => {
     const repo = makeRepo();
     mkdirSync(join(repo, 'private'));
@@ -180,4 +212,59 @@ describe('public hygiene range scan', () => {
     const codes = violations(result.stdout).map((v) => v.code);
     expect(codes).toContain('PUBLIC_HYGIENE_COMMIT_EMAIL');
   });
+
+  it('detects a binary forbidden-path file added in the pushed range', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    mkdirSync(join(repo, 'keys'));
+    writeFileSync(join(repo, 'keys', 'cert.p12'), Buffer.from([0x30, 0x82, 0, 1]));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add binary key'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_PATH' && v.file === 'keys/cert.p12')).toBe(true);
+  });
+
+  it('detects secrets added while resolving a merge commit', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    execFileSync('git', ['checkout', '-qb', 'feature'], { cwd: repo, shell: false });
+    writeFileSync(join(repo, 'ok.txt'), 'feature\n');
+    execFileSync('git', ['commit', '-qam', 'chore: feature'], { cwd: repo, shell: false });
+    execFileSync('git', ['checkout', '-q', 'main'], { cwd: repo, shell: false });
+    writeFileSync(join(repo, 'ok.txt'), 'main\n');
+    execFileSync('git', ['commit', '-qam', 'chore: main'], { cwd: repo, shell: false });
+    try {
+      execFileSync('git', ['merge', '--no-ff', 'feature'], { cwd: repo, shell: false, stdio: 'pipe' });
+    } catch {
+    }
+    writeFileSync(join(repo, 'ok.txt'), `resolved token=ghp_${'g'.repeat(40)}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: merge feature'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
+  it('falls back to a supplied base when the push before SHA is unavailable', () => {
+    const repo = makeRepo();
+    writeFileSync(join(repo, 'change.txt'), 'change\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: change'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${'1'.repeat(40)}..HEAD`, '--fallback-base', 'main'], repo);
+    expect(result.status).toBe(0);
+  });
+
+  it('detects a non-allowlisted annotated tagger email', () => {
+    const repo = makeRepo();
+    execFileSync('git', ['tag', '-a', 'v1', '-m', 'release v1'], {
+      cwd: repo,
+      shell: false,
+      env: { ...process.env, GIT_COMMITTER_EMAIL: 'person@' + 'example.invalid' },
+    });
+    const result = scan(['--tag', 'v1'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_COMMIT_EMAIL')).toBe(true);
+  });
+
 });

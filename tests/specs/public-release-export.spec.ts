@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 const SCRIPT = join(import.meta.dirname, '..', '..', 'scripts', 'export-public-release.mjs');
 const HOOK_INSTALLER = join(import.meta.dirname, '..', '..', 'scripts', 'install-git-hooks.mjs');
+const PRE_PUSH = join(import.meta.dirname, '..', '..', 'scripts', 'pre-push-hygiene.mjs');
 const cleanups: string[] = [];
 
 afterEach(() => {
@@ -81,6 +82,59 @@ describe('public release export', () => {
     expect(result.stderr + result.stdout).toContain('PUBLIC_HYGIENE_SECRET');
     expect(existsSync(join(output, '.git'))).toBe(false);
   });
+
+  it('keeps tracked source files in the public commit even when gitignore matches them', () => {
+    const source = makeSource(false);
+    writeFileSync(join(source, '.gitignore'), '*.log\n');
+    mkdirSync(join(source, 'fixtures'));
+    writeFileSync(join(source, 'fixtures', 'sample.log'), 'public fixture\n');
+    git(source, ['add', '-f', '.gitignore', 'fixtures/sample.log']);
+    git(source, ['commit', '-qm', 'chore: add ignored fixture']);
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output);
+    expect(result.status).toBe(0);
+    expect(git(output, ['ls-tree', '-r', '--name-only', 'HEAD'])).toContain('fixtures/sample.log');
+  });
+
+  it('rejects repository paths that are traversal separators on Windows', () => {
+    const source = makeSource(false);
+    writeFileSync(join(source, 'blob.txt'), 'evil\n');
+    const blob = git(source, ['hash-object', '-w', 'blob.txt']).trim();
+    git(source, ['update-index', '--add', '--cacheinfo', `100644,${blob},dir\\..\\outside.txt`]);
+    git(source, ['commit', '-qm', 'chore: add windows traversal path']);
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output);
+    expect(result.status).toBe(1);
+    expect(result.stderr + result.stdout).toContain('unsafe git path');
+  });
+
+  it('resolves a relative release remote from the source repository', () => {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'main']);
+    const seed = makeSource(false);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+    const parent = git(remote, ['rev-parse', 'refs/heads/main']).trim();
+    const source = makeSource();
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output, ['--remote', relative(source, remote)]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ parent });
+  });
+
+  it('can push the snapshot to a release pull-request branch', () => {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'main']);
+    const source = makeSource();
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output, ['--remote', remote, '--push', '--target-ref', 'release-candidate']);
+    expect(result.status).toBe(0);
+    const parsed = JSON.parse(result.stdout) as { commit: string };
+    expect(git(remote, ['rev-parse', 'refs/heads/release-candidate']).trim()).toBe(parsed.commit);
+  });
+
 });
 
 
@@ -117,5 +171,34 @@ describe('git hook installer', () => {
     const hook = join(source, '.git', 'hooks', 'pre-push');
     expect(existsSync(hook)).toBe(true);
     expect(() => execFileSync('test', ['-x', hook], { shell: false })).not.toThrow();
+  });
+});
+
+
+describe('pre-push hygiene hook', () => {
+  it('scans the full history of a new release branch instead of trusting stale remote-tracking refs', () => {
+    const source = makeSource(false);
+    writeFileSync(join(source, 'leak.txt'), `token=ghp_${'h'.repeat(40)}\n`);
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: leak']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    git(source, ['update-ref', 'refs/remotes/release/main', head]);
+    const input = `refs/heads/new-branch ${head} refs/heads/new-branch ${'0'.repeat(40)}\n`;
+    let status = 0;
+    let output = '';
+    try {
+      output = execFileSync(process.execPath, [PRE_PUSH, 'release', 'https://github.com/rrr-www/specode.git'], {
+        cwd: source,
+        shell: false,
+        encoding: 'utf8',
+        input,
+      });
+    } catch (error) {
+      const e = error as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer };
+      status = e.status ?? 1;
+      output = String(e.stdout ?? '') + String(e.stderr ?? '');
+    }
+    expect(status).toBe(1);
+    expect(output).toContain('PUBLIC_HYGIENE_SECRET');
   });
 });

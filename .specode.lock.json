@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T01:32:22.476Z",
-  "reason": "pin reserved-domain email hygiene spec",
+  "lockedAt": "2026-11-29T10:57:47.668Z",
+  "reason": "spec public hygiene audit hardening",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -626,14 +626,14 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "6067cdf1f0d6f1b28468aa2a348333b314a3a5e9b45cb619cb88b723747be5aa",
-      "lines": 183,
-      "testCount": 12
+      "sha256": "e977d783ad86d6f4484703e59ee7c107746e46be8e8cfc5b3287081330381bd0",
+      "lines": 270,
+      "testCount": 19
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "73f32c5803e4dd33e9bc379e9f46381441a8a39498d4fc80469314b20c679c78",
-      "lines": 121,
-      "testCount": 4
+      "sha256": "47520edeea957cefdf0b6b62a30854f84a032745c324751bfb5b4c1f160368a4",
+      "lines": 204,
+      "testCount": 9
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",
