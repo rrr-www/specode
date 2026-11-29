@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T02:27:05.273Z",
+  "lockedAt": "2026-11-29T10:38:35.495Z",
   "reason": "",
   "files": {
     "AGENTS.md": {
@@ -461,8 +461,8 @@
       "testCount": 6
     },
     "tests/specs/evidence.spec.ts": {
-      "sha256": "05028f167a9772a8552f0b4cf9f1cd935f68e140b5017f69aefbe62207023f6c",
-      "lines": 477,
+      "sha256": "6354b28b5fa7a817e1ca82b5b24720d88b3d74b13941aa1b2990412f9792b0d0",
+      "lines": 486,
       "testCount": 36
     },
     "tests/specs/factory.spec.ts": {
