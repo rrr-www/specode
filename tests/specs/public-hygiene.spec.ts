@@ -143,13 +143,27 @@ describe('public hygiene tree scan', () => {
   it('does not treat the next diff header as added file content', () => {
     const repo = makeRepo();
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
-    writeFileSync(join(repo, 'one.txt'), 'first\n');
+    writeFileSync(join(repo, 'aaa.txt'), 'first\n');
     mkdirSync(join(repo, 'fixtures', 'home', 'alice'), { recursive: true });
     writeFileSync(join(repo, 'fixtures', 'home', 'alice', 'config.json'), '{\n');
     execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
     execFileSync('git', ['commit', '-qm', 'chore: add several files'], { cwd: repo, shell: false });
     const result = scan(['--range', `${base}..HEAD`], repo);
     expect(result.status).toBe(0);
+  });
+
+
+  it('scans the original blob when Git emits UTF-16 content in a patch', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, '.gitattributes'), 'utf16.txt text\n');
+    const text = `token=ghp_${'m'.repeat(40)}\n`;
+    writeFileSync(join(repo, 'utf16.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add utf16 text'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET' && v.file === 'utf16.txt')).toBe(true);
   });
 
   it('checks every secret-shaped match on a line instead of stopping at a placeholder', () => {

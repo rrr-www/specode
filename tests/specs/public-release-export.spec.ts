@@ -178,6 +178,22 @@ describe('public release export', () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ parent });
   });
 
+
+  it('falls back to an existing main when the remote HEAD is unresolved', () => {
+    const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
+    cleanups.push(remote);
+    git(remote, ['init', '-q', '--bare', '-b', 'master']);
+    const seed = makeSource(false);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+    const parent = git(remote, ['rev-parse', 'refs/heads/main']).trim();
+    const source = makeSource(false);
+    const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
+    const result = exportRelease(source, output, ['--remote', remote]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ parent });
+  });
+
   it('parents a new release branch on a detached remote HEAD', () => {
     const remote = mkdtempSync(join(tmpdir(), 'specode-export-remote-'));
     cleanups.push(remote);
@@ -420,6 +436,29 @@ describe('pre-push hygiene hook', () => {
     git(source, ['commit', '-qm', 'chore: leak']);
     const head = git(source, ['rev-parse', 'HEAD']).trim();
     const input = `refs/heads/main ${head} refs/heads/main ${pushTip}\n`;
+    const result = runHook(source, input, 'release');
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+  });
+
+
+  it('checks every configured push URL before narrowing the scan', () => {
+    const firstRemote = makeBareRemote();
+    const secondRemote = makeBareRemote();
+    const secondSeed = makeSource(false);
+    git(secondSeed, ['remote', 'add', 'tmp', secondRemote]);
+    git(secondSeed, ['push', '-q', 'tmp', 'HEAD:main']);
+
+    const source = makeSource(false);
+    writeFileSync(join(source, 'leak.txt'), `token=ghp_${'n'.repeat(40)}\n`);
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: leak']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    git(source, ['remote', 'add', 'release', firstRemote]);
+    git(source, ['push', '-q', 'release', 'HEAD:main']);
+    git(source, ['remote', 'set-url', '--push', '--add', 'release', firstRemote]);
+    git(source, ['remote', 'set-url', '--push', '--add', 'release', secondRemote]);
+    const input = `refs/heads/main ${head} refs/heads/main ${head}\n`;
     const result = runHook(source, input, 'release');
     expect(result.status).toBe(1);
     expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
