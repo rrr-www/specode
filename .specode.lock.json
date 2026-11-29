@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T02:03:38.382Z",
-  "reason": "pin portable e2e build setup",
+  "lockedAt": "2026-11-29T02:26:45.638Z",
+  "reason": "cover missing gc lock finding",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -521,8 +521,8 @@
       "testCount": 15
     },
     "tests/specs/i18n-ja.spec.ts": {
-      "sha256": "df564e8e6813959d205acc04960731b88d607e713c02764ae232c7ca7ddb53fd",
-      "lines": 267,
+      "sha256": "7ed24fc46eeea0563145e9592bd380a8080045d15549415f7837ce3e0dbe86b9",
+      "lines": 274,
       "testCount": 17
     },
     "tests/specs/init-hooks.spec.ts": {

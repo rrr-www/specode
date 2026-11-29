@@ -155,7 +155,6 @@ describe('boundaries, SHA discipline and evidence', () => {
   });
 });
 
-
 describe('gc findings', () => {
   it('every finding kind is fully Japanese, including dead-glob Why and Fix', () => {
     const parsed = parseConfig('version: 1\nspecPaths: ["tests/**", "schemas/**"]\nriskTiers:\n  tier2: ["legacy/**"]\nevidence:\n  required: ["smoke"]\n');
@@ -183,8 +182,16 @@ describe('gc findings', () => {
       headSha: 'a'.repeat(40),
       unsafeState: [{ path: '.specode/evidence.json', reason: 'symlink' }],
     });
-    expect(new Set(findings.map((f) => f.kind))).toEqual(new Set(['dead_glob', 'stale_lock_entry', 'stale_state', 'orphan_evidence']));
-    for (const v of findings) expectJapanese(v);
+    const missingLock = collectEntropy({
+      config: parsed.value,
+      files: [toPosixPath('tests/a.spec.ts')],
+      manifest: null,
+      state: { mutation: null, audit: null, evidence: null, remediation: null, learn: null },
+      headSha: 'a'.repeat(40),
+    });
+    const all = [...findings, ...missingLock];
+    expect(new Set(all.map((f) => f.kind))).toEqual(new Set(['dead_glob', 'missing_lock', 'stale_lock_entry', 'stale_state', 'orphan_evidence']));
+    for (const v of all) expectJapanese(v);
     const dead = findings.find((f) => f.kind === 'dead_glob' && f.subject === 'schemas/**');
     expect(localizeViolation(dead as Violation, 'ja').message).toContain('schemas/**');
   });
