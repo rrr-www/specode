@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T22:58:53.205Z",
-  "reason": "spec: pin hygiene scanner hardening for utf16 order, tag dev mode, delete-only commits, and release PR parenting",
+  "lockedAt": "2026-11-29T23:17:16.776Z",
+  "reason": "Cover the second public-hygiene audit findings",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -626,14 +626,14 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "9e99e66ed9303d240015102a481fea1f298e6a071170036ed495c17077ad3c77",
-      "lines": 344,
-      "testCount": 24
+      "sha256": "db555665b3265026dcbbc7ea21aec010011e3904a17eb81a5f26ad29440206ef",
+      "lines": 401,
+      "testCount": 29
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "f9aa8fd28f3d919bab83ee7526416f144a6ed1f4ce8adb8a6d8c517aa3c4e3e0",
-      "lines": 290,
-      "testCount": 13
+      "sha256": "70a357e7c1e8ac78d36f355551dc3612ce42c9dc9fb60cff961ea89d5c47ad8b",
+      "lines": 341,
+      "testCount": 17
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",

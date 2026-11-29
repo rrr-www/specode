@@ -47,11 +47,18 @@ jobs:
         run: node scripts/check-public-hygiene.mjs --range "origin/${BASE_REF:-main}...${HEAD_SHA:-HEAD}" ${HYGIENE_MODE}
 
       - name: Public hygiene pushed commits
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
         env:
           BEFORE: ${{ github.event.before }}
           HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
         run: node scripts/check-public-hygiene.mjs --range "${BEFORE:-0000000000000000000000000000000000000000}..HEAD" --fallback-base origin/main ${HYGIENE_MODE}
+
+      - name: Public hygiene pushed tag
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
+        run: node scripts/check-public-hygiene.mjs --tag "${TAG_NAME}" ${HYGIENE_MODE}
 
       - name: Typecheck
         run: npm run typecheck
