@@ -29,6 +29,8 @@ export const USAGE_JA = `specode — Code as Spec ハーネス（テストや型
   gc        使われていない glob、古いロック項目、状態ファイルのずれを見つける
   stats     specode の効果をまとめる: 仕様ロックの履歴（ロック更新、テスト数の減少）と状態ファイルの件数（読むだけ。オフライン）
   hook      エージェント用のフック: \`hook stop\` で Claude Code の Stop フックとして検査する（終了コード 2 なら作業を続けさせる）
+  help      コマンド1つ分の使い方を表示する（\`specode help <コマンド>\`）
+  completion  シェルの補完スクリプトを出力する（bash / zsh / fish）
 
 共通オプション（コマンドの前後どちらにも書けます）:
   --json          機械向けの JSON で出力する（エラーも {"ok":false,"code":…} の形。日本語にはなりません）
@@ -52,6 +54,8 @@ export const USAGE_JA = `specode — Code as Spec ハーネス（テストや型
   gc        （オプションなし）
   stats     [--since <git の日付>] [--max <数>]   （読み込むロックのコミット数。既定は 200）
   hook      stop [--base <git-ref>]   （フックの JSON を標準入力から読みます。設定のエラーでは止めません）
+  help      [コマンド]
+  completion  <bash|zsh|fish>
 
 表示する言語:
   SPECODE_LANG=ja|en が最優先です。なければ specode.yaml の language: ja|en、
@@ -67,8 +71,5 @@ export const USAGE_JA = `specode — Code as Spec ハーネス（テストや型
   自動マージの予約を解除します。結果は autoMergeDisarm に出ます）
 環境変数（mutate, evidence）: SPECODE_PASS_ENV=<名前,名前…> で、テストのコマンドに渡すシークレットを指定します。
   指定しなければ GITHUB_TOKEN, GH_TOKEN, ACTIONS_RUNTIME_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN,
-  SPECODE_LLM_API_KEY は渡しません。名前を _ で区切った部分が TOKEN, SECRET, KEY, PASSWORD などと
-  一致する変数や、TOKEN, SECRET, PASSWORD などで終わる名前の変数（NPM_TOKEN, AWS_SECRET_ACCESS_KEY など）も
-  渡しません。環境変数で git に設定を注入する名前（GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS,
-  GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n>）も、設定の名前や値にトークンが入ることがあるため渡しません。
+  SPECODE_LLM_API_KEY は渡しません。
 `;

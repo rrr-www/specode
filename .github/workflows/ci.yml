@@ -75,8 +75,9 @@ jobs:
       - name: Public hygiene pushed commits
         if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
         env:
+          BEFORE: ${{ github.event.before }}
           HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
-        run: node "${HYGIENE_SCANNER}" --range "origin/main...HEAD" ${HYGIENE_MODE}
+        run: node "${HYGIENE_SCANNER}" --range "${BEFORE:-0000000000000000000000000000000000000000}..HEAD" --fallback-base origin/main ${HYGIENE_MODE}
 
       - name: Public hygiene pushed tag
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')

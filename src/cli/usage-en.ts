@@ -19,6 +19,8 @@ Commands:
   gc        Entropy sweep: dead globs, stale lock entries, state drift
   stats     What specode delivered: spec lock history (relocks, test totals that went down) + state file counts (read-only, offline)
   hook      Agent-loop hook: \`hook stop\` runs check as a Claude Code Stop hook (exit 2 = keep working)
+  help      Show the usage of one command (\`specode help <command>\`)
+  completion  Print a shell completion script (bash / zsh / fish)
 
 Global options (before or after the command):
   --json          machine-readable output (errors too: {"ok":false,"code":…})
@@ -42,6 +44,8 @@ Command options (a value flag may be given once):
   gc        (no options)
   stats     [--since <git date>] [--max <n>]   (lock commits to read, default 200)
   hook      stop [--base <git-ref>]   (reads the hook JSON on stdin; never blocks on setup errors)
+  help      [command]
+  completion  <bash|zsh|fish>
 
 Environment (ci): GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_STEP_SUMMARY,
   SPECODE_BOT_LOGIN (card comment author, default github-actions[bot]),
@@ -55,10 +59,5 @@ Language: SPECODE_LANG=en|ja, else "language: en|ja" in specode.yaml, else the O
   (LC_ALL / LC_MESSAGES / LANG); English otherwise. --json output is never translated.
 Environment (mutate, evidence): SPECODE_PASS_ENV=<NAME,NAME…> lets the test command inherit
   the named secrets. By default it does not inherit GITHUB_TOKEN, GH_TOKEN,
-  ACTIONS_RUNTIME_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN, SPECODE_LLM_API_KEY or any variable
-  named like a secret (a TOKEN / SECRET / KEY / PASSWORD / … whole word between underscores,
-  or a name ending in TOKEN / SECRET / PASSWORD / …: NPM_TOKEN, AWS_SECRET_ACCESS_KEY;
-  TOKENIZER_MODE still passes through). The env-injected git config family
-  (GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n>)
-  is withheld too — its names and values can carry credentials.
+  ACTIONS_RUNTIME_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN or SPECODE_LLM_API_KEY.
 `;

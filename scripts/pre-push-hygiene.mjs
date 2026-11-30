@@ -71,19 +71,6 @@ async function listRemote(target) {
   return { refs, defaultTip };
 }
 
-async function mergeBase(a, b) {
-  try {
-    const result = await execFileAsync('git', ['merge-base', a, b], {
-      shell: false,
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    return result.stdout.trim() || null;
-  } catch {
-    return null;
-  }
-}
-
 async function remoteTargets(name, url) {
   try {
     const result = await execFileAsync('git', ['remote', 'get-url', '--push', '--all', name], {
@@ -121,19 +108,11 @@ async function main() {
       continue;
     }
     for (const remote of remotes) {
-      // Only refs the remote itself advertises may narrow the scan. The
-      // baseline is the merge-base with the advertised default tip: commits
-      // already on the remote's default branch are public content, so a merge
-      // of `main` into a pushed branch must not re-scan them — the range is
-      // then exactly what this push publishes beyond the default tip. For a
-      // ref the remote does not have yet this is the same post-fork anchor
-      // the fallback used; with no default tip (or no common ancestor) the
-      // ref tip and then the full-history scan still apply.
+      // Only refs the remote itself advertises may narrow the scan. For a ref
+      // the remote does not have yet, anchor on its real default-branch tip so
+      // the scan covers the post-fork history (or everything when unrelated).
       const tip = remote && remoteRef ? remote.refs.get(remoteRef) : undefined;
-      const baseline = remote?.defaultTip
-        ? (await mergeBase(remote.defaultTip, localSha)) ?? tip
-        : tip;
-      const base = baseline ?? ZERO;
+      const base = tip ?? ZERO;
       const fallback = remote?.defaultTip && remote.defaultTip !== base ? ['--fallback-base', remote.defaultTip] : [];
       if (await scan(['--range', `${base}..${localSha}`, ...fallback, ...mode]) !== 0) status = 1;
     }

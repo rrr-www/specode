@@ -12,7 +12,7 @@ import type { CliArgs } from './cli/args.js';
 import { colorsEnabled } from './cli/formatter.js';
 import { renderFailure, runView } from './cli/dispatch.js';
 import type { CommandRunner, Rendered, RenderCtx } from './cli/dispatch.js';
-import { cardView, checkView, ciView, initView, lockView } from './cli/views-core.js';
+import { cardView, checkView, ciView, completionView, initView, lockView } from './cli/views-core.js';
 import {
   auditView,
   evidenceView,
@@ -36,6 +36,8 @@ import { cmdLearn } from './cli/commands/learn.js';
 import { cmdGc } from './cli/commands/gc.js';
 import { cmdStats } from './cli/commands/stats.js';
 import { statsView } from './cli/views-stats.js';
+import { cmdCompletion } from './cli/commands/completion.js';
+import { commandUsageText } from './cli/usage-commands-ja.js';
 import { readProcessStdin, runHook } from './cli/commands/hook.js';
 import { VERSION } from './version.js';
 
@@ -55,6 +57,11 @@ const COMMANDS: Record<string, CommandRunner> = {
   gc: (c, x) => runView('gc', () => cmdGc(c.options), gcView, x),
   stats: (c, x) => runView('stats', () => cmdStats(c.options), statsView, x),
   hook: (c, x) => runHook(c.positionals, c.options, x, { readStdin: () => readProcessStdin(), env: process.env }),
+  help: (c, x) => {
+    const text = commandUsageText(c.positionals[0] ?? '', x.locale ?? 'en');
+    return Promise.resolve({ code: 0, stdout: text.endsWith('\n') ? text : `${text}\n`, stderr: '' });
+  },
+  completion: (c, x) => runView('completion', () => cmdCompletion(c.options, c.positionals), completionView, x),
 };
 
 async function usageError(argv: readonly string[], e: UsageError): Promise<Rendered> {
@@ -80,7 +87,11 @@ async function main(argv: readonly string[]): Promise<Rendered> {
   const run = cli.command !== null && Object.hasOwn(COMMANDS, cli.command) ? COMMANDS[cli.command] : undefined;
   // An explicit --help is answered with the usage text even under --json;
   // a missing command without it never gets here (parseCli → COMMAND_MISSING).
-  if (run === undefined || cli.options['help'] === true) return { code: 0, stdout: usageText(locale), stderr: '' };
+  if (cli.options['help'] === true) {
+    const text = cli.command === null ? usageText(locale) : commandUsageText(cli.command, locale);
+    return { code: 0, stdout: text.endsWith('\n') ? text : `${text}\n`, stderr: '' };
+  }
+  if (run === undefined) return { code: 0, stdout: usageText(locale), stderr: '' };
   const json = cli.options['json'] === true;
   const ctx: RenderCtx = { json, color: colorsEnabled(process.env, process.stdout.isTTY === true, json), locale };
   try {

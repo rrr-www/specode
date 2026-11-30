@@ -615,22 +615,9 @@ no test gets `[🧪 no test]`, and *Requires Human Review* shows
 
 `SPECODE_PASS_ENV` — the test command run by `mutate` and `evidence` does not inherit
 specode's own secrets (`GITHUB_TOKEN`, `GH_TOKEN`, `ACTIONS_RUNTIME_TOKEN`,
-`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `SPECODE_LLM_API_KEY`) nor any variable named like a
-secret: a `_`-separated part `TOKEN`, `SECRET`, `KEY`, `APIKEY`, `PASSWORD`, `PASSWD`,
-`PASSPHRASE`, `CREDENTIAL(S)`, `AUTH` or `PAT` (`NPM_TOKEN`, `AWS_SECRET_ACCESS_KEY`,
-`DB_PASSWORD`, `NPM_CONFIG__AUTH`, …), or a name ending in `TOKEN`, `SECRET`,
-`PASSWORD`, `PASSWD`, `APIKEY`, `ACCESSKEY` or `PRIVATEKEY`. The env-injected
-git config family — `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`,
-`GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>` — is withheld too: a config name
-can embed a credentialed URL and a value can carry the `http.*.extraheader`
-token. Every other variable is passed on. Name the ones a suite needs,
-comma-separated: `SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN`. To re-allow
-env-injected git config, list the count and every pair it numbers —
-a positive `GIT_CONFIG_COUNT` without the
-`GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` pairs it numbers makes git look
-for keys it never gets and die with `missing config key` (exit 128), so pass
-`SPECODE_PASS_ENV=GIT_CONFIG_COUNT,GIT_CONFIG_KEY_0,GIT_CONFIG_VALUE_0`
-(or `GIT_CONFIG_PARAMETERS` alone).
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `SPECODE_LLM_API_KEY`); every other variable is
+passed on. Name the ones a suite needs, comma-separated:
+`SPECODE_PASS_ENV=GITHUB_TOKEN,GH_TOKEN`.
 The test command runs in its own process group; when specode is interrupted
 (SIGINT/SIGTERM/SIGHUP) or exits, every group it is still running is killed.
 

@@ -23,6 +23,7 @@ import type { MutationReportFile } from '../domain/mutation.js';
 import { evaluateEvidenceGate } from '../domain/evidence.js';
 import type { EvidenceFile } from '../domain/evidence.js';
 import { extractAddedTestNames } from '../domain/decision-card.js';
+import { uncoveredSpecPaths } from '../domain/gc.js';
 import { analyzeSpecWeakening } from '../domain/spec-weakening.js';
 import { toPosixPath } from '../domain/types.js';
 import type { PosixPath, Violation } from '../domain/types.js';
@@ -96,6 +97,8 @@ export interface PipelineResult {
   readonly unsafeStateFiles: readonly UnsafeStateFile[];
   readonly specFiles: readonly PosixPath[];
   readonly changedSpecFiles: readonly PosixPath[];
+  /** Spec-looking paths added or renamed in the diff that specPaths does not cover (advisory, never a violation). */
+  readonly uncoveredSpecFiles: readonly PosixPath[];
   readonly addedTestNames: readonly string[];
   /** Advisory spec-weakening signals; null when no spec file changed (optional for hand-built results). */
   readonly specWeakening?: ReturnType<typeof analyzeSpecWeakening>;
@@ -181,6 +184,12 @@ export async function runPipeline(opts: PipelineOptions): Promise<PipelineResult
   // tier2 weight of its own (edited content at a tier2 path).
   const specChanges = specChangeSets(diff.files, isSpec, (p) => fileTier(p, config.riskTiers));
   const changedSpecFiles = specChanges.changedSpecFiles;
+  // Only added or renamed paths can introduce a new spec-coverage hole: a
+  // modified uncovered file was already uncovered before this diff.
+  const uncoveredSpecFiles = uncoveredSpecPaths(
+    config,
+    diff.files.filter((f) => f.status === 'added' || f.status === 'renamed').map((f) => f.path),
+  );
   // Changed spec files are read whole (skipped when deleted) from the diff's
   // post-image side: the weakening scan and the added-name extraction lex the
   // file, so a comment or string that began before the changed lines is still
@@ -290,6 +299,7 @@ export async function runPipeline(opts: PipelineOptions): Promise<PipelineResult
     unsafeStateFiles,
     specFiles,
     changedSpecFiles,
+    uncoveredSpecFiles,
     addedTestNames,
     specWeakening: analyzeSpecWeakening(diff.files, isSpec, specTexts),
     existingSpecFiles,
