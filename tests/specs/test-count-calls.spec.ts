@@ -82,6 +82,23 @@ describe('countLiveTests: only test cases count', () => {
     expect(count('class Probe { test(value: string): boolean { return true; } #it(a) { return a; } }')).toBe(0);
     expect(count('class Probe { run() { return this.#test(1); } }')).toBe(0);
   });
+  it('does not count a method signature that shares the name', () => {
+    expect(count('interface Runner { test<T extends { name: string; timeout: number }>(options: T): void; }', "it('real', () => {});")).toBe(1);
+    expect(count('interface Runner { test(options: { name: string }): void; it(): void; }', "it('real', () => {});")).toBe(1);
+    expect(count('interface Runner { test(o?: T): void; }', "it('real', () => {});")).toBe(1);
+    expect(count('type Runner = { test(options: { name: string }): void; it(): void };', "it('real', () => {});")).toBe(1);
+    expect(count('abstract class Probe { abstract test(value: string): boolean; }', "it('real', () => {});")).toBe(1);
+  });
+  it('counts a call but not a method signature that carries the same type arguments', () => {
+    expect(count(
+      'interface Runner { test<T extends { name: string; timeout: number }>(options: T): void; }',
+      "test<{ name: string; timeout: number }>('x', () => {});",
+      "it('real', () => {});",
+    )).toBe(2);
+  });
+  it('still counts a call whose argument is a ternary', () => {
+    expect(count("test(cond ? 'a' : 'b', () => {});", "it.pick(cond ? x : y)('c', () => {});")).toBe(2);
+  });
   it('keeps counting members that run a test, including ones it does not know', () => {
     expect(count("it.each([1, 2])('n %i', (n) => {});", "it.concurrent('a', async () => {});", "test.sequential('b', () => {});")).toBe(3);
     expect(count("it.each<[number]>([1])('n %i', (n) => {});", "it.each<[string, (n: number) => string, boolean, number?]>(rows)('x', () => {});")).toBe(2);
@@ -161,5 +178,17 @@ describe('countLiveTests: type-argument lists on the callee', () => {
     const before = count("it('real', () => {});", 'const r = values.filter(test => test < min || test > (max + tolerance));');
     const after = count("it('real', () => {});", 'const r = values.filter(test => test < min || test > upperBound);');
     expect(before).toBe(after);
+  });
+  it('scans repeated comparisons with no closing angle in linear time', () => {
+    const src = [
+      'const test = valueOf(i)',
+      ...Array.from({ length: 8000 }, () => 'expect(test<limit).toBe(true)'),
+      "it('real', () => {})",
+    ].join('\n');
+    expect(src.length).toBeGreaterThan(200_000);
+    const start = performance.now();
+    const n = count(src);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(n).toBe(1);
   });
 });

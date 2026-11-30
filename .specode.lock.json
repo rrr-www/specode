@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T23:34:57.218Z",
-  "reason": "spec regressions for type-argument separators, defaults and length, and hook timeout for removal retries",
+  "lockedAt": "2026-11-30T00:21:49.123Z",
+  "reason": "spec: method signatures are not calls; repeated unmatched comparisons scan in linear time",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -826,9 +826,9 @@
       "testCount": 11
     },
     "tests/specs/test-count-calls.spec.ts": {
-      "sha256": "b66cc2f5759fba92c158350e32bc344a01f48059f8a1b5bfe33f00684e4a0c28",
-      "lines": 165,
-      "testCount": 18
+      "sha256": "ea1e12cf32e734e36fe7273ccab5c42bee360d6792eecdd48d2d68dc38edc148",
+      "lines": 194,
+      "testCount": 22
     },
     "tests/specs/test-count.spec.ts": {
       "sha256": "15d96f04f0ce4ae0603057753ab12e023350a7ece4638be894cabd97d0a19341",
