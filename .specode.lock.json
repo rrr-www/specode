@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T06:49:39.068Z",
-  "reason": "public-release-export spec: build the Windows-traversal tree via raw plumbing so the setup works where git refuses \\ in --cacheinfo paths",
+  "lockedAt": "2026-11-30T07:04:06.069Z",
+  "reason": "public-release-export spec: also require the rejection to cite the traversal path, not just 'unsafe git path'",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -656,8 +656,8 @@
       "testCount": 36
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "f300949bba7c4ccd8cae74e63c328638bef7e50ea402475837604c24e750de1f",
-      "lines": 570,
+      "sha256": "94674d1242af0b3055ca6cc377f1bfafed0aeadfab5073951a904aeac4a67ac6",
+      "lines": 572,
       "testCount": 27
     },
     "tests/specs/publish-workflow.spec.ts": {

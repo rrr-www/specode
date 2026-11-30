@@ -117,6 +117,8 @@ describe('public release export', () => {
     const result = exportRelease(source, output);
     expect(result.status).toBe(1);
     expect(result.stderr + result.stdout).toContain('unsafe git path');
+    // --json output escapes the backslash — the cited path must be the evil one
+    expect(result.stderr + result.stdout).toContain('dir\\\\..\\\\outside.txt');
   });
 
   it('resolves a relative release remote from the source repository', () => {
