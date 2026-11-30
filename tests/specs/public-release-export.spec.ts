@@ -334,35 +334,61 @@ describe('pre-push hygiene hook', () => {
     expect(git(publicRemote, ['for-each-ref', '--format=%(objectname)', 'refs/heads/main']).trim()).not.toBe(head);
   });
 
+  // A static ssh stand-in: nothing is baked into the script, so no temp path
+  // ever becomes shell syntax. SSH_SHIM_REPO selects the repo to serve;
+  // SSH_SHIM_LOG (when set) records each ssh argument on its own line.
+  function writeSshShim(source: string, body = 'exec git-upload-pack "$SSH_SHIM_REPO"\n'): string {
+    const shim = join(source, 'ssh-shim.sh');
+    writeFileSync(shim, `#!/bin/sh\n${body}`);
+    chmodSync(shim, 0o755);
+    return shim;
+  }
+
   it('treats a numeric host:path destination as SSH, not a local path', () => {
     const source = makeSource(false);
     writeFileSync(join(source, 'leak.txt'), `token=ghp_${'n'.repeat(40)}\n`);
     git(source, ['add', '-A']);
     git(source, ['commit', '-qm', 'chore: leak']);
     const head = git(source, ['rev-parse', 'HEAD']).trim();
-    const decoy = join(source, '127.0.0.1:', 'srv', 'repo.git');
-    mkdirSync(decoy, { recursive: true });
-    git(decoy, ['init', '-q', '--bare', '-b', 'main']);
-    git(source, ['push', '-q', decoy, 'HEAD:main']);
+    const log = join(source, 'ssh-args.log');
+    writeSshShim(source, 'for a in "$@"; do printf \'%s\\n\' "$a"; done >> "$SSH_SHIM_LOG"\nexit 1\n');
+    git(source, ['config', 'core.sshCommand', join(source, 'ssh-shim.sh')]);
     const input = `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n`;
-    const result = runHook(source, input, 'release', '127.0.0.1:/srv/repo.git');
+    const result = runHook(source, input, 'release', '127.0.0.1:/srv/repo.git', { SSH_SHIM_LOG: log });
     expect(result.status).toBe(1);
     expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+    expect(readFileSync(log, 'utf8').split('\n')).toContain('127.0.0.1');
   });
 
-  it('treats a drive-letter path as a local path, not an SSH host', () => {
+  it('classifies a single-letter host:path target the way git does on each platform', () => {
     const source = makeSource(false);
     writeFileSync(join(source, 'leak.txt'), `token=ghp_${'o'.repeat(40)}\n`);
     git(source, ['add', '-A']);
     git(source, ['commit', '-qm', 'chore: leak']);
     const head = git(source, ['rev-parse', 'HEAD']).trim();
-    const decoy = join(source, 'C:', 'srv', 'repo.git');
+    const decoy = join(source, 'a:', 'srv', 'repo.git');
     mkdirSync(decoy, { recursive: true });
     git(decoy, ['init', '-q', '--bare', '-b', 'main']);
     git(source, ['push', '-q', decoy, 'HEAD:main']);
+    const log = join(source, 'ssh-args.log');
+    writeSshShim(source, 'for a in "$@"; do printf \'%s\\n\' "$a"; done >> "$SSH_SHIM_LOG"\nexit 1\n');
+    git(source, ['config', 'core.sshCommand', join(source, 'ssh-shim.sh')]);
     const input = `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n`;
-    const result = runHook(source, input, 'release', 'C:/srv/repo.git');
-    expect(result.status).toBe(0);
+    const result = runHook(source, input, 'release', 'a:/srv/repo.git', { SSH_SHIM_LOG: log });
+    if (process.platform === 'win32') {
+      // On Windows git reads `a:/srv/repo.git` as drive A: — a local path,
+      // so ssh is never invoked and the missing drive still leaves the
+      // whole history to be scanned.
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+      expect(existsSync(log)).toBe(false);
+    } else {
+      // Everywhere else git dials host `a` over SSH; the failing shim proves
+      // the attempt, the query finds nothing, and the full history is scanned.
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+      expect(readFileSync(log, 'utf8').split('\n')).toContain('a');
+    }
   });
 
   it('reuses connection config so an authenticated remote still narrows the scan', () => {
@@ -379,16 +405,68 @@ describe('pre-push hygiene hook', () => {
     execFileSync('git', ['clone', '-q', remote, source], { shell: false });
     git(source, ['config', 'user.email', 't@t.dev']);
     git(source, ['config', 'user.name', 't']);
-    const shim = join(source, 'ssh-shim.sh');
-    writeFileSync(shim, `#!/bin/sh\nexec git-upload-pack '${remote}'\n`);
-    chmodSync(shim, 0o755);
-    git(source, ['config', 'core.sshCommand', shim]);
+    writeSshShim(source);
+    // Relative command path: the hook's remote query must resolve it against
+    // the worktree just like the real push does.
+    git(source, ['config', 'core.sshCommand', './ssh-shim.sh']);
     writeFileSync(join(source, 'clean.txt'), 'clean\n');
     git(source, ['add', '-A']);
     git(source, ['commit', '-qm', 'chore: clean work']);
     const head = git(source, ['rev-parse', 'HEAD']).trim();
     const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
-    const result = runHook(source, input, 'release', 'ssh://unreachable.invalid/repo.git');
+    const result = runHook(source, input, 'release', 'ssh://unreachable.invalid/repo.git', { SSH_SHIM_REPO: remote });
+    expect(result.status).toBe(0);
+  });
+
+  it('keeps multi-line config values intact so remote queries still parse', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    writeFileSync(join(seed, 'old.txt'), 'lead=' + 'person@' + 'example.invalid\n');
+    git(seed, ['add', '-A']);
+    git(seed, ['commit', '-qm', 'chore: published history']);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    git(source, ['config', 'credential.helper', 'f() {\n  echo unused\n}\nf']);
+    writeFileSync(join(source, 'clean.txt'), 'clean\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: clean work']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input, 'release', remote);
+    expect(result.status).toBe(0);
+  });
+
+  it('drops include.path directives but keeps the expanded values they contributed', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    writeFileSync(join(seed, 'old.txt'), 'lead=' + 'person@' + 'example.invalid\n');
+    git(seed, ['add', '-A']);
+    git(seed, ['commit', '-qm', 'chore: published history']);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    writeSshShim(source);
+    // Relative include resolves next to .git/config; its expanded values
+    // (the ssh shim) must still reach the remote query.
+    writeFileSync(join(source, '.git', 'config.local'), `[core]\n\tsshcommand = ${join(source, 'ssh-shim.sh')}\n`);
+    git(source, ['config', 'include.path', 'config.local']);
+    writeFileSync(join(source, 'clean.txt'), 'clean\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: clean work']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input, 'release', 'ssh://unreachable.invalid/repo.git', { SSH_SHIM_REPO: remote });
     expect(result.status).toBe(0);
   });
 
