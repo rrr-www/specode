@@ -122,9 +122,14 @@ jobs:
  * The gate is the single `automerge` step output of `specode ci`: true only
  * for a PR whose diff is tier0, has zero violations (observe mode included),
  * passes, and whose specode.yaml sets `factory.tier0AutoMerge: true`.
- * Every run that does not satisfy the gate disarms a previously enabled
- * auto-merge, so a docs-only PR cannot merge unattended after riskier pushes.
- * Requires repo setting "Allow auto-merge".
+ * A push (\`synchronize\`) disarms a previously enabled auto-merge as the
+ * very first step, before anything is installed or checked; the enable step
+ * re-arms it only when the gate holds for the new head. Every other run that
+ * does not satisfy the gate disarms it too, so a docs-only PR cannot merge
+ * unattended after riskier pushes. Requires repo setting "Allow auto-merge"
+ * and the \`specode\` check marked required in branch protection: between a
+ * push and the first step of its run, only a required check stops GitHub
+ * from merging the new head.
  */
 export const TIER0_AUTOMERGE_YML = `name: specode-tier0-automerge
 
@@ -132,6 +137,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
+# Prerequisite: mark the \`specode\` check (job of the specode workflow, or the
+# \`specode/verify\` status with ci.commitStatus) required in branch protection.
+# A push does not cancel an auto-merge armed for an earlier head, and the
+# disarm step below can only run once this workflow has started.
+#
 # One run per PR: a newer push cancels the run of an older head, so a slow
 # run can never arm auto-merge after a newer run has disarmed it.
 concurrency:
@@ -146,6 +156,21 @@ jobs:
   tier0-automerge:
     runs-on: ubuntu-latest
     steps:
+      # A push keeps an auto-merge armed for the previous head: disarm it
+      # before installing or checking anything, so the new commit cannot be
+      # merged while it is still unverified. The enable step below re-arms it
+      # only when the gate holds for this head.
+      - name: disarm auto-merge before verifying a new push
+        if: github.event.action == 'synchronize'
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: \${{ github.repository }}
+          PR_NUMBER: \${{ github.event.pull_request.number }}
+        run: |
+          enabled=\$(gh pr view "\${PR_NUMBER}" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [ "\${enabled}" = "true" ]; then
+            gh pr merge "\${PR_NUMBER}" --disable-auto
+          fi
       # gh authenticates through GH_TOKEN, so git keeps no credentials.
       - uses: actions/checkout@v4
         with:
