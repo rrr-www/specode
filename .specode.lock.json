@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T11:28:08.674Z",
-  "reason": "harden uncovered-spec warnings; gc spec_uncovered stays advisory",
+  "lockedAt": "2026-11-30T11:28:23.785Z",
+  "reason": "completion: short flags, =-split values, pre-command options; help text assertions",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -296,9 +296,9 @@
       "testCount": 15
     },
     "tests/specs/cli-help-completion.spec.ts": {
-      "sha256": "b22986bc54580d93ba29656606e79a2769c18e2543621dfbb827df4cf609e408",
-      "lines": 205,
-      "testCount": 19
+      "sha256": "f09eb57bce3762ade8ae1bfa4071122fe7049ad1363643757b499d11b856253a",
+      "lines": 250,
+      "testCount": 23
     },
     "tests/specs/cli-ja.spec.ts": {
       "sha256": "f904edd4eb3867aa00e4c2cfad326b690234c6727169e9c66ba84fa98fd81c5d",

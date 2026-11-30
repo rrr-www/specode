@@ -30,9 +30,9 @@ export interface CliArgs {
   readonly positionals: readonly string[];
 }
 
-type OptionSpec = { type: 'string' | 'boolean'; short?: string; default?: string | boolean };
+export type OptionSpec = { type: 'string' | 'boolean'; short?: string; default?: string | boolean };
 
-const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
+export const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
   json: { type: 'boolean', default: false },
   config: { type: 'string' },
   cwd: { type: 'string' },
