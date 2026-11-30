@@ -1,6 +1,6 @@
 /**
  * Forge resolution for commands that may run outside a configured repo
- * (`resolve-threads`, `learn --open-issues`): `SPECODE_FORGE` wins, the
+ * (`resolve-threads`): `SPECODE_FORGE` wins, the
  * config's `forge` applies when present, and a missing config defaults to
  * `github`. Commands that only work against GitHub fail fast under
  * `forge: none` with FORGE_UNSUPPORTED.
