@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { execFile, execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
@@ -216,13 +216,14 @@ describe('git hook installer', () => {
 
 
 describe('pre-push hygiene hook', () => {
-  function runHook(cwd: string, input: string, remoteName = 'release', remoteUrl = 'https://example.invalid/specode.git'): { status: number; output: string } {
+  function runHook(cwd: string, input: string, remoteName = 'release', remoteUrl = 'https://example.invalid/specode.git', env: Record<string, string> = {}): { status: number; output: string } {
     try {
       const stdout = execFileSync(process.execPath, [PRE_PUSH, remoteName, remoteUrl], {
         cwd,
         shell: false,
         encoding: 'utf8',
         input,
+        env: { ...process.env, ...env },
       });
       return { status: 0, output: stdout };
     } catch (error) {
@@ -298,7 +299,7 @@ describe('pre-push hygiene hook', () => {
     expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
   });
 
-  it('judges each push invocation by its own destination URL', () => {
+  it('publishes a clean update only to destinations that pass their own scan', async () => {
     const privateRemote = makeBareRemote();
     const publicRemote = mkdtempSync(join(tmpdir(), 'specode-public-remote-'));
     cleanups.push(publicRemote);
@@ -310,21 +311,85 @@ describe('pre-push hygiene hook', () => {
     git(source, ['add', '-A']);
     git(source, ['commit', '-qm', 'chore: contact']);
     const head = git(source, ['rev-parse', 'HEAD']).trim();
-    const input = `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n`;
+    git(source, ['remote', 'set-url', '--push', '--add', 'upstream', privateRemote]);
+    git(source, ['remote', 'set-url', '--push', '--add', 'upstream', publicRemote]);
+    mkdirSync(join(source, 'scripts'), { recursive: true });
+    copyFileSync(PRE_PUSH, join(source, 'scripts', 'pre-push-hygiene.mjs'));
+    copyFileSync(HYGIENE_SCANNER, join(source, 'scripts', 'check-public-hygiene.mjs'));
+    execFileSync(process.execPath, [HOOK_INSTALLER, '--cwd', source, '--json'], { shell: false, encoding: 'utf8' });
     const env = { ...process.env, PUBLIC_HYGIENE_PUBLIC_REMOTES: 'specode-public-remote' };
-    const run = (url: string) => {
-      try {
-        execFileSync(process.execPath, [PRE_PUSH, 'upstream', url], { cwd: source, shell: false, encoding: 'utf8', input, env });
-        return { status: 0, output: '' };
-      } catch (error) {
-        const e = error as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer };
-        return { status: e.status ?? 1, output: String(e.stdout ?? '') + String(e.stderr ?? '') };
-      }
-    };
-    expect(run(privateRemote).status).toBe(0);
-    const result = run(publicRemote);
+    let status = 0;
+    let output = '';
+    try {
+      const result = await execFileAsync('git', ['push', 'upstream', 'HEAD:main'], { cwd: source, shell: false, encoding: 'utf8', env });
+      output = result.stdout;
+    } catch (error) {
+      const e = error as { code?: number; stdout?: string | Buffer; stderr?: string | Buffer };
+      status = typeof e.code === 'number' ? e.code : 1;
+      output = String(e.stdout ?? '') + String(e.stderr ?? '');
+    }
+    expect(status).toBe(1);
+    expect(output).toContain('PUBLIC_HYGIENE_EMAIL');
+    expect(git(privateRemote, ['rev-parse', 'refs/heads/main']).trim()).toBe(head);
+    expect(git(publicRemote, ['for-each-ref', '--format=%(objectname)', 'refs/heads/main']).trim()).not.toBe(head);
+  });
+
+  it('treats a numeric host:path destination as SSH, not a local path', () => {
+    const source = makeSource(false);
+    writeFileSync(join(source, 'leak.txt'), `token=ghp_${'n'.repeat(40)}\n`);
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: leak']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const decoy = join(source, '127.0.0.1:', 'srv', 'repo.git');
+    mkdirSync(decoy, { recursive: true });
+    git(decoy, ['init', '-q', '--bare', '-b', 'main']);
+    git(source, ['push', '-q', decoy, 'HEAD:main']);
+    const input = `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input, 'release', '127.0.0.1:/srv/repo.git');
     expect(result.status).toBe(1);
-    expect(result.output).toContain('PUBLIC_HYGIENE_EMAIL');
+    expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+  });
+
+  it('treats a drive-letter path as a local path, not an SSH host', () => {
+    const source = makeSource(false);
+    writeFileSync(join(source, 'leak.txt'), `token=ghp_${'o'.repeat(40)}\n`);
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: leak']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const decoy = join(source, 'C:', 'srv', 'repo.git');
+    mkdirSync(decoy, { recursive: true });
+    git(decoy, ['init', '-q', '--bare', '-b', 'main']);
+    git(source, ['push', '-q', decoy, 'HEAD:main']);
+    const input = `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input, 'release', 'C:/srv/repo.git');
+    expect(result.status).toBe(0);
+  });
+
+  it('reuses connection config so an authenticated remote still narrows the scan', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    writeFileSync(join(seed, 'old.txt'), 'lead=' + 'person@' + 'example.invalid\n');
+    git(seed, ['add', '-A']);
+    git(seed, ['commit', '-qm', 'chore: published history']);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    const shim = join(source, 'ssh-shim.sh');
+    writeFileSync(shim, `#!/bin/sh\nexec git-upload-pack '${remote}'\n`);
+    chmodSync(shim, 0o755);
+    git(source, ['config', 'core.sshCommand', shim]);
+    writeFileSync(join(source, 'clean.txt'), 'clean\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: clean work']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input, 'release', 'ssh://unreachable.invalid/repo.git');
+    expect(result.status).toBe(0);
   });
 
   it('scans only the post-fork history of a new branch when it shares an ancestor with the remote', () => {
