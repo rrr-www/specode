@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T02:20:12.901Z",
-  "reason": "merge: release/main public-hygiene #6",
+  "lockedAt": "2026-11-30T02:27:04.609Z",
+  "reason": "spec: conditional type with parenthesized branch and function-type branch",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -836,8 +836,8 @@
       "testCount": 11
     },
     "tests/specs/test-count-calls.spec.ts": {
-      "sha256": "97680f2dc096244556b97804a1161a3941f6f7f4bea242439d766b1ace7971f7",
-      "lines": 274,
+      "sha256": "89f959da5d7a46746b9811672ae8462ad0655d1ceee22fbb99dd1fef16a7f1ea",
+      "lines": 288,
       "testCount": 30
     },
     "tests/specs/test-count.spec.ts": {

@@ -130,6 +130,20 @@ describe('countLiveTests: only test cases count', () => {
       '}',
       "it('real', () => {});",
     )).toBe(1);
+    expect(count(
+      'interface Helper<T> {',
+      '  result: T extends string ? (string) : () => number',
+      '  test(): string',
+      '}',
+      "it('real', () => {});",
+    )).toBe(1);
+    expect(count(
+      'interface Helper<T> {',
+      '  result: T extends string ? (string) : () => number',
+      '  test(): string',
+      '}',
+      "it('real', () => {});",
+    )).toBe(1);
   });
   it('keeps counting members that run a test, including ones it does not know', () => {
     expect(count("it.each([1, 2])('n %i', (n) => {});", "it.concurrent('a', async () => {});", "test.sequential('b', () => {});")).toBe(3);
