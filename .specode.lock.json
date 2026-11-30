@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T00:48:13.936Z",
-  "reason": "spec: callback return types are not signatures; nested ternaries keep their tests; mixed comparisons scan linearly",
+  "lockedAt": "2026-11-30T00:55:32.970Z",
+  "reason": "fix: shared angle facts; arrow return types and ternary colons are not signatures",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",

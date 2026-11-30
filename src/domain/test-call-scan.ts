@@ -9,7 +9,8 @@
  */
 
 import { at } from './types.js';
-import { angleClose, callOpen, paramAnnotation, returnType } from './test-call-head.js';
+import { angleScan, callOpen, paramAnnotation, returnType } from './test-call-head.js';
+import type { AngleScan } from './test-call-head.js';
 import { arrowFollows, optionObjectStart, readObject, skipWs } from './test-option-object.js';
 import type { OptionHit } from './test-option-object.js';
 
@@ -70,7 +71,7 @@ const accepted = (f: Frame, h: OptionHit): boolean => !GENERIC.has(f.call?.name 
 
 function collectHeads(code: string): Map<number, { call: TestCall; curried: boolean }> {
   const heads = new Map<number, { call: TestCall; curried: boolean }>();
-  let close: Int32Array | null = null;
+  let scan: AngleScan | null = null;
   for (const m of code.matchAll(HEAD_RE)) {
     if (DECL_BEFORE.test(code.slice(Math.max(0, m.index - 16), m.index))) continue;
     const mods = at(m, 2)
@@ -78,8 +79,8 @@ function collectHeads(code: string): Map<number, { call: TestCall; curried: bool
       .map((s) => s.trim())
       .filter((s) => s !== '');
     const after = m.index + m[0].length;
-    if (code.charAt(after) === '<' && close === null) close = angleClose(code);
-    const head = callOpen(code, after, close);
+    if (code.charAt(after) === '<' && scan === null) scan = angleScan(code);
+    const head = callOpen(code, after, scan);
     if (head === undefined) continue;
     const call: TestCall = { name: at(m, 1), mods, head: m.index, open: head.open, end: code.length, decl: false, hits: [] };
     heads.set(head.open, { call, curried: !head.tagged && CURRIED.has(mods[mods.length - 1] ?? '') });
