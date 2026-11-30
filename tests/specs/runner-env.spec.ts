@@ -1,12 +1,15 @@
 /**
  * Test commands run PR-controlled code, so they must not inherit the secrets
  * specode itself uses, nor any other variable named like a secret
- * (NPM_TOKEN, AWS_SECRET_ACCESS_KEY, …). `childEnv` decides what a child
- * sees: secret variables are withheld unless named in SPECODE_PASS_ENV;
- * everything else passes through untouched.
+ * (NPM_TOKEN, AWS_SECRET_ACCESS_KEY, …), nor the env-injected git config
+ * family (`GIT_CONFIG_COUNT` / `GIT_CONFIG_PARAMETERS` / `GIT_CONFIG_KEY_<n>`
+ * / `GIT_CONFIG_VALUE_<n>`) whose names and values can carry credentials.
+ * `childEnv` decides what a child sees: secret variables are withheld unless
+ * named in SPECODE_PASS_ENV; everything else passes through untouched.
  */
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,25 +42,27 @@ const PATTERN_SECRETS = [
   'GITHUBTOKEN',
   'MYAPIKEY',
 ];
-const PLAIN = ['PATH', 'HOME', 'PWD', 'OLDPWD', 'CI', 'NODE_ENV', 'NODE_OPTIONS', 'GITHUB_REPOSITORY', 'MONKEY', 'KEYBOARD', 'TOKENIZER_MODE', 'SPECODE_PASS_ENV', 'CODESPEC_PASS_ENV', 'SPECODE_LLM_MODEL'];
+const PLAIN = ['PATH', 'HOME', 'PWD', 'OLDPWD', 'CI', 'NODE_ENV', 'NODE_OPTIONS', 'GITHUB_REPOSITORY', 'MONKEY', 'KEYBOARD', 'TOKENIZER_MODE', 'SPECODE_PASS_ENV', 'CODESPEC_PASS_ENV', 'SPECODE_LLM_MODEL', 'GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_VALUE_X', 'GIT_CONFIG_COUNT_1'];
 
 /**
  * The documented rule, restated inside the spec so a misclassification in
  * production code fails here instead of being mirrored: a `_`-separated part
- * in SECRET_PARTS or a trailing SECRET_SUFFIXES marks a name as secret —
- * except `GIT_CONFIG_KEY_<n>`, which holds a config NAME (e.g.
- * `core.quotepath`) that git needs together with GIT_CONFIG_COUNT and
- * GIT_CONFIG_VALUE_<n> just to start.
+ * in SECRET_PARTS or a trailing SECRET_SUFFIXES marks a name as secret — and
+ * so does the whole env-injected git config family: a KEY_<n> NAME can embed
+ * a credentialed URL (`url.<token>@host.insteadOf`), a VALUE_<n> can carry
+ * e.g. the base64 `http.*.extraheader` token, and COUNT / PARAMETERS belong
+ * to the same channel. Only the exact names git reads are secret;
+ * GIT_CONFIG_NOSYSTEM / GIT_CONFIG_GLOBAL paths stay plain.
  */
 const SECRET_PARTS: ReadonlySet<string> = new Set([
   'TOKEN', 'TOKENS', 'SECRET', 'SECRETS', 'KEY', 'KEYS', 'APIKEY', 'PASSWORD', 'PASSWORDS',
   'PASSWD', 'PASSPHRASE', 'CREDENTIAL', 'CREDENTIALS', 'AUTH', 'PAT',
 ]);
 const SECRET_SUFFIXES: readonly string[] = ['TOKEN', 'SECRET', 'PASSWORD', 'PASSWD', 'APIKEY', 'ACCESSKEY', 'PRIVATEKEY'];
-const GIT_CONFIG_KEY = /^GIT_CONFIG_KEY_\d+$/;
+const GIT_CONFIG_ENV = /^GIT_CONFIG_(?:COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/;
 const specSecretName = (name: string): boolean => {
   const upper = name.toUpperCase();
-  if (GIT_CONFIG_KEY.test(upper)) return false;
+  if (GIT_CONFIG_ENV.test(upper)) return true;
   return SECRETS.includes(upper) || upper.split('_').some((part) => SECRET_PARTS.has(part)) || SECRET_SUFFIXES.some((suffix) => upper.endsWith(suffix));
 };
 
@@ -104,13 +109,16 @@ describe('isSecretEnvName', () => {
     for (const name of PLAIN) expect(isSecretEnvName(name), name).toBe(false);
   });
 
-  it('passes GIT_CONFIG_KEY_<n> through: it holds a config name, not a secret, and git needs it with COUNT and VALUE_<n> to start', () => {
-    for (const name of ['GIT_CONFIG_KEY_0', 'GIT_CONFIG_KEY_12', 'git_config_key_3']) {
-      expect(isSecretEnvName(name), name).toBe(false);
+  it('withholds the env-injected git config family — a KEY_<n> name or VALUE_<n> can carry a token — in any case', () => {
+    for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_KEY_12', 'GIT_CONFIG_VALUE_0', 'GIT_CONFIG_VALUE_7', 'git_config_count', 'git_config_key_3', 'git_config_value_3', 'git_config_parameters']) {
+      expect(isSecretEnvName(name), name).toBe(true);
     }
-    // …but names that only resemble it stay secret
+    // look-alikes outside the exact family stay as the general rule says
     for (const name of ['GIT_CONFIG_KEY', 'GIT_CONFIG_KEYS_0', 'GIT_CONFIG_KEY_X', 'GIT_CONFIG_KEY_0_EXTRA', 'MY_GIT_CONFIG_KEY_0']) {
       expect(isSecretEnvName(name), name).toBe(true);
+    }
+    for (const name of ['GIT_CONFIG', 'GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_VALUE_X', 'GIT_CONFIG_COUNT_1']) {
+      expect(isSecretEnvName(name), name).toBe(false);
     }
   });
 
@@ -196,13 +204,25 @@ describe('childEnv', () => {
     expect(childEnv({ github_token: 'x', SPECODE_PASS_ENV: 'GITHUB_TOKEN' })).toMatchObject({ github_token: 'x' });
   });
 
-  it('lets the GIT_CONFIG_COUNT / GIT_CONFIG_KEY_<n> / GIT_CONFIG_VALUE_<n> triple through so git can start in the child', () => {
+  it('withholds the whole GIT_CONFIG_* env-config family as one unit, even when a config name carries a credential', () => {
     const env = {
       GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_PARAMETERS: "'core.quotepath' 'false'",
       GIT_CONFIG_KEY_0: 'core.quotepath',
       GIT_CONFIG_VALUE_0: 'false',
-      GIT_CONFIG_KEY_1: 'include.path',
-      GIT_CONFIG_VALUE_1: '/tmp/extra-gitconfig',
+      GIT_CONFIG_KEY_1: 'url.https://<token>@example.com/.insteadOf',
+      GIT_CONFIG_VALUE_1: 'AUTHORIZATION: basic ZXhhbXBsZQ==',
+      GIT_CONFIG_NOSYSTEM: 'true',
+    };
+    expect(childEnv(env)).toEqual({ GIT_CONFIG_NOSYSTEM: 'true' });
+  });
+
+  it('SPECODE_PASS_ENV opts a named GIT_CONFIG_* variable back in, and only that one', () => {
+    const env = {
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'specode.runnerenvtest',
+      GIT_CONFIG_VALUE_0: 'yes',
+      SPECODE_PASS_ENV: 'GIT_CONFIG_COUNT, GIT_CONFIG_KEY_0, GIT_CONFIG_VALUE_0',
     };
     expect(childEnv(env)).toEqual(env);
   });
@@ -261,6 +281,7 @@ describe('runCommand applies childEnv to the real child process', () => {
     'SPECODE_PASS_ENV',
     'SPECODE_RUNNER_ENV_PLAIN',
     'GIT_CONFIG_COUNT',
+    'GIT_CONFIG_PARAMETERS',
     'GIT_CONFIG_KEY_0',
     'GIT_CONFIG_VALUE_0',
   ];
@@ -310,17 +331,35 @@ describe('runCommand applies childEnv to the real child process', () => {
     expect(seen['GITHUB_TOKEN']).toBeNull();
   });
 
-  it('a git child starts when COUNT / KEY_<n> / VALUE_<n> env config is set — the key name is not withheld', async () => {
+  /**
+   * Charter §1: git is launched only via `execFile('git', …, { shell: false })`.
+   * `undefined` env values are dropped so the child gets clean strings only.
+   */
+  const git = (args: string[], env: Readonly<Record<string, string | undefined>>) =>
+    new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+      const clean = Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined));
+      execFile('git', args, { cwd: dir, shell: false, env: clean }, (error, stdout, stderr) => {
+        const code = error === null ? 0 : typeof error.code === 'number' ? error.code : null;
+        resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+      });
+    });
+
+  it('a git child sees none of the env-injected config — and git still starts cleanly without the broken triple', async () => {
     delete process.env['SPECODE_PASS_ENV'];
     process.env['GIT_CONFIG_COUNT'] = '1';
     process.env['GIT_CONFIG_KEY_0'] = 'specode.runnerenvtest';
     process.env['GIT_CONFIG_VALUE_0'] = 'yes';
-    // `git config --get` parses the env config at startup: a missing
-    // GIT_CONFIG_KEY_0 makes git exit with "missing config key" instead.
-    const r = await runCommand(['git', 'config', '--get', 'specode.runnerenvtest'], { cwd: dir, timeoutMs: 10_000 });
-    expect(r).toMatchObject({ termination: 'exit', exitCode: 0 });
-    expect(r.stdout.trim()).toBe('yes');
+    // Control: when the family reaches git, it really does inject the config.
+    const control = await git(['config', '--get', 'specode.runnerenvtest'], process.env);
+    expect(control.code).toBe(0);
+    expect(control.stdout.trim()).toBe('yes');
+    // Filtered: the whole family is withheld as one unit — git exits 1
+    // ("not set"), never 128 ("missing config key" from an orphaned COUNT).
+    const filtered = await git(['config', '--get', 'specode.runnerenvtest'], childEnv(process.env));
+    expect(filtered).toMatchObject({ code: 1, stderr: '' });
     const seen = await seenByChild();
-    expect(seen['GIT_CONFIG_KEY_0']).toBe('specode.runnerenvtest');
+    for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) {
+      expect(seen[name], name).toBeNull();
+    }
   });
 });
