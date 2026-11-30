@@ -106,6 +106,9 @@ describe('countLiveTests: only test cases count', () => {
   it('counts tests in every branch of a nested conditional', () => {
     expect(count("isCI ? isWindows ? test('windows', () => {}) : test('linux', () => {}) : test('local', () => {});")).toBe(3);
   });
+  it('counts tests returned by annotated arrows on either side of a conditional', () => {
+    expect(count("const register = isCI ? (): void => test('CI', () => {}) : () => test('local', () => {}); register();")).toBe(2);
+  });
   it('does not count a signature that follows an unterminated conditional type', () => {
     expect(count(
       'interface Helper<T> {',
