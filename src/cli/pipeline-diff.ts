@@ -5,6 +5,7 @@
  * is that file diffed a second time, as forced text (domain/diff-text.ts).
  */
 
+import { join } from 'node:path';
 import { neutralizeBinaryContent, parseUnifiedDiff } from '../domain/diff-parser.js';
 import type { ChangedFile, ParsedDiff } from '../domain/diff-parser.js';
 import { scopeDiffToRoot } from '../domain/diff-scope.js';
@@ -16,7 +17,7 @@ import { getWorktreeDiffFromBase } from '../adapters/git-merge-base.js';
 import { checkBoundaries, matchesBoundaryFrom } from '../domain/boundary.js';
 import type { BoundaryViolation, SourceFile } from '../domain/boundary.js';
 import type { SpecodeConfig } from '../domain/config.js';
-import { countLines } from '../adapters/fs.js';
+import { countLines, lstatOrNull, readFilePrefix } from '../adapters/fs.js';
 import { readRepoFile } from './pipeline-io.js';
 import type { RepoListing } from './pipeline-io.js';
 
@@ -51,17 +52,49 @@ async function untrackedChange(root: string, p: PosixPath): Promise<ChangedFile 
 }
 
 /**
+ * Untracked file as an `added` shell with no lines read, for paths whose
+ * content no check consumes (`untrackedContent` below). Still a real file
+ * entry — it changed, so file counts and risk see it — but its bytes never
+ * reach the scanners. Directories, gitlinks and symlinks keep the guarded
+ * read's old outcome (usually null): only a regular file is skipped here.
+ * The guarded read used to mark NUL-bearing files binary via
+ * neutralizeBinaryContent; a small prefix sniff keeps that flag honest
+ * without opening the whole file.
+ */
+async function untrackedEntry(
+  root: string,
+  p: PosixPath,
+  wantContent: (p: PosixPath) => boolean,
+): Promise<ChangedFile | null> {
+  if (wantContent(p)) return untrackedChange(root, p);
+  const st = await lstatOrNull(join(root, p as string));
+  if (st === null || st.isSymbolicLink()) return untrackedChange(root, p);
+  if (!st.isFile()) return null;
+  const prefix = await readFilePrefix(join(root, p as string), 4096);
+  return {
+    path: p,
+    status: 'added',
+    addedLines: [],
+    removedLineCount: 0,
+    isBinary: prefix?.includes(0) === true,
+    hunkCount: 0,
+  };
+}
+
+/**
  * `untrackedP` is the shared listing (null when git listing failed); it is
  * only scanned for local checks — `git diff HEAD` silently omits untracked
  * files, which would hide brand-new escape hatches. With `worktree` and a
  * base ref the diff runs from the merge base to the working tree (committed
  * + uncommitted) and untracked files are scanned as in a local check.
+ * `untrackedContent` (default: read everything) says which untracked paths
+ * any check reads the content of; the rest are listed without being opened.
  */
 export async function collectDiff(
   root: string,
   baseRef: string | undefined,
   untrackedP: Promise<readonly PosixPath[] | null>,
-  opts: { readonly worktree?: boolean } = {},
+  opts: { readonly worktree?: boolean; readonly untrackedContent?: (p: PosixPath) => boolean } = {},
 ): Promise<CollectedDiff> {
   const stateP = getRepoState(root);
   const local = baseRef === undefined || opts.worktree === true;
@@ -86,7 +119,9 @@ export async function collectDiff(
   if (local && untracked !== null) {
     const seen = new Set(files.map((f) => f.path as string));
     const extra = await Promise.all(
-      untracked.filter((p) => !seen.has(p as string)).map((p) => untrackedChange(root, p)),
+      untracked
+        .filter((p) => !seen.has(p as string))
+        .map((p) => untrackedEntry(root, p, opts.untrackedContent ?? (() => true))),
     );
     for (const f of extra) if (f !== null) files.push(f);
   }

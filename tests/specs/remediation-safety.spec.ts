@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { cmdRemediate } from '../../src/cli/commands/remediate.js';
@@ -14,6 +14,7 @@ import {
   parseRemediationState,
 } from '../../src/domain/remediation.js';
 import { toPosixPath } from '../../src/domain/types.js';
+import { rmDirRetry } from './rm-retry.js';
 import type { FixRequest, LlmFixResult } from '../../src/adapters/llm-remediation.js';
 import type { FallbackReason } from '../../src/adapters/llm-transport.js';
 import { readRepoFileNoFollow, writeRepoFileNoFollow } from '../../src/adapters/repo-file.js';
@@ -21,8 +22,8 @@ import { readRepoFileNoFollow, writeRepoFileNoFollow } from '../../src/adapters/
 /** Safety specs for remediate: governance scope, repo confinement, root paths, LLM fallback. */
 
 const cleanups: string[] = [];
-afterEach(() => {
-  for (const d of cleanups.splice(0)) rmSync(d, { recursive: true, force: true });
+afterEach(async () => {
+  for (const d of cleanups.splice(0)) await rmDirRetry(d);
 });
 
 const P = (p: string) => toPosixPath(p);

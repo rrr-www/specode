@@ -3,6 +3,7 @@
  */
 
 import { promises as fs } from 'node:fs';
+import type { Stats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { toPosixPath } from '../domain/types.js';
@@ -46,6 +47,24 @@ function errCode(e: unknown): string {
 }
 
 /**
+ * One `realpath` resolution of a specode root per process — every guarded
+ * read needs the resolved root for the escape check, and a lock run reads
+ * hundreds of files under the same root.
+ */
+const realRootCache = new Map<string, Promise<string>>();
+
+function realpathRoot(root: string): Promise<string> {
+  const hit = realRootCache.get(root);
+  if (hit !== undefined) return hit;
+  const p = fs.realpath(root).catch((e: unknown) => {
+    realRootCache.delete(root);
+    throw e;
+  });
+  realRootCache.set(root, p);
+  return p;
+}
+
+/**
  * Outside means the first relative segment IS `..` (or the path is on another
  * drive). A name that merely starts with dots — `..evil.ts`, `..dir/a.ts` —
  * is inside.
@@ -76,7 +95,7 @@ export async function readRegularFile(path: string, root: string, normalize = tr
   if (!st.isSymbolicLink() && !st.isFile()) return { kind: 'not_regular' };
   let real: string;
   try {
-    const [resolved, realRoot] = await Promise.all([fs.realpath(path), fs.realpath(root)]);
+    const [resolved, realRoot] = await Promise.all([fs.realpath(path), realpathRoot(root)]);
     if (!isWithin(realRoot, resolved)) return { kind: 'not_regular' };
     if (st.isSymbolicLink() && !(await fs.stat(resolved)).isFile()) return { kind: 'not_regular' };
     real = resolved;
@@ -92,6 +111,31 @@ export async function readRegularFile(path: string, root: string, normalize = tr
   }
 }
 
+/** lstat without throwing: null for any failure (missing, unreadable, races). */
+export async function lstatOrNull(path: string): Promise<Stats | null> {
+  try {
+    return await fs.lstat(path);
+  } catch {
+    return null;
+  }
+}
+
+/** Up to `limit` leading bytes of `path`; null when it cannot be opened. */
+export async function readFilePrefix(path: string, limit: number): Promise<Buffer | null> {
+  try {
+    const fh = await fs.open(path, 'r');
+    try {
+      const buf = Buffer.alloc(limit);
+      const { bytesRead } = await fh.read(buf, 0, limit, 0);
+      return buf.subarray(0, bytesRead);
+    } finally {
+      await fh.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 const MAX_SYMLINK_HOPS = 40;
 
 /**
@@ -104,7 +148,7 @@ const MAX_SYMLINK_HOPS = 40;
 export async function symlinkHops(path: string, root: string): Promise<PosixPath[]> {
   let realRoot: string;
   try {
-    realRoot = await fs.realpath(root);
+    realRoot = await realpathRoot(root);
   } catch {
     return [];
   }

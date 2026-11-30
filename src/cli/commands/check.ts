@@ -59,6 +59,11 @@ export async function cmdCheck(
         `warning: ${pipeline.specFiles.length} spec file(s) match specPaths but ${LOCK_FILE} is missing — run \`specode lock\` to pin them.\n`,
       );
     }
+    for (const p of pipeline.uncoveredSpecFiles) {
+      process.stderr.write(
+        `warning: ${p} looks like a spec file but is not covered by specPaths — cover it in specode.yaml or move it under a covered path.\n`,
+      );
+    }
     printUnsafeState(pipeline.unsafeStateFiles);
     return { result: { pipeline, exitCode: exitCodeFor(pipeline) } };
   } catch (e) {
