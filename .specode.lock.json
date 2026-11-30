@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T05:06:59.847Z",
-  "reason": "merge: re-lock specs after merging main",
+  "lockedAt": "2026-11-30T05:42:26.851Z",
+  "reason": "spec: template dirs only exempt the file forms GitHub reads — helper scripts stay impl",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -791,9 +791,9 @@
       "testCount": 52
     },
     "tests/specs/spec-separation.spec.ts": {
-      "sha256": "96226581a1fab5204dad851157ad13a5de79e7b7b8f2eea8866e442e8a72f2d5",
-      "lines": 517,
-      "testCount": 32
+      "sha256": "4c8c8425fe244f95fdff92082ad7ebe89e8fdb5c01f00e3d1cd5c365f69989cb",
+      "lines": 545,
+      "testCount": 33
     },
     "tests/specs/spec-test-link-card.spec.ts": {
       "sha256": "6fc49b370cf4994f6e6e49412ca126ea598f42faf06d5673db7786a1329771b6",

@@ -88,6 +88,7 @@ describe('checkSpecSeparation (pure)', () => {
       '.github/pull_request_template/security.md',
       '.github/ISSUE_TEMPLATE/bug.md',
       '.github/ISSUE_TEMPLATE/config.yml',
+      '.github/ISSUE_TEMPLATE/form.yaml',
       '.github/DISCUSSION_TEMPLATE/general.yml',
       '.github/FUNDING.yml',
       '.github/CONTRIBUTING.md',
@@ -111,7 +112,19 @@ describe('checkSpecSeparation (pure)', () => {
 
   it('GitHub paths that are NOT known metadata still count as implementation', () => {
     const tiers = { tier2: ['**'], tier1: [], tier0: [] };
-    for (const file of ['.github/dependabot.yml', '.github/labeler.yml', '.github/scripts/deploy.sh']) {
+    const notMeta = [
+      '.github/dependabot.yml',
+      '.github/labeler.yml',
+      '.github/scripts/deploy.sh',
+      // A template directory only hides the file forms GitHub reads there —
+      // helper scripts, nested paths and wrong-extension files stay impl.
+      '.github/ISSUE_TEMPLATE/validate.mjs',
+      '.github/ISSUE_TEMPLATE/helper.sh',
+      '.github/pull_request_template/merge.py',
+      '.github/DISCUSSION_TEMPLATE/notes.md',
+      '.github/ISSUE_TEMPLATE/nested/deep.md',
+    ];
+    for (const file of notMeta) {
       const v = checkSpecSeparation({
         policy: 'tier2',
         changedSpecFiles: [p('tests/specs/a.spec.ts')],
@@ -121,6 +134,21 @@ describe('checkSpecSeparation (pure)', () => {
       expect(v.map((x) => x.code), file).toEqual(['SPEC_IMPL_COUPLED']);
       expect(v[0]?.message).toContain(file);
     }
+  });
+
+  it('in one template directory: the template is metadata, its helper script still couples', () => {
+    const v = checkSpecSeparation({
+      policy: 'tier2',
+      changedSpecFiles: [p('tests/specs/validate.spec.ts')],
+      risk: evaluateRiskTier(
+        ['.github/ISSUE_TEMPLATE/form.yml', '.github/ISSUE_TEMPLATE/validate.mjs', 'tests/specs/validate.spec.ts'],
+        { tier2: ['**'], tier1: [], tier0: [] },
+      ),
+      allowSpecChange: false,
+    });
+    expect(v.map((x) => x.code)).toEqual(['SPEC_IMPL_COUPLED']);
+    expect(v[0]?.message).toContain('.github/ISSUE_TEMPLATE/validate.mjs');
+    expect(v[0]?.message).not.toContain('form.yml');
   });
 
   it('a metadata path does not mask a real impl change in the same diff', () => {
