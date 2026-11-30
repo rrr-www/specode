@@ -158,7 +158,10 @@ const EV_AT = '2026-02-02T00:00:00Z';
 const ARMED_BEFORE = '2026-02-01T00:00:00Z';
 const ARMED_AFTER = '2026-02-02T01:00:00Z';
 
-function makeRepo(autoMerge: boolean, opts: { fork?: boolean; dropUpdatedAt?: boolean } = {}): Repo {
+function makeRepo(
+  autoMerge: boolean,
+  opts: { fork?: boolean; headRepo?: string; dropUpdatedAt?: boolean } = {},
+): Repo {
   const dir = mkdtempSync(join(tmpdir(), 'specode-automerge-'));
   dirs.push(dir);
   const git = (args: string[]) => execFileSync('git', args, { cwd: dir, shell: false, encoding: 'utf8' }).trim();
@@ -178,7 +181,7 @@ function makeRepo(autoMerge: boolean, opts: { fork?: boolean; dropUpdatedAt?: bo
   const pr: Record<string, unknown> = {
     number: 4,
     base: { sha: base },
-    head: { sha: head, repo: { fork: opts.fork === true } },
+    head: { sha: head, repo: { fork: opts.fork === true, full_name: opts.headRepo ?? 'o/r' } },
     updated_at: EV_AT,
   };
   if (opts.dropUpdatedAt === true) delete pr['updated_at'];
@@ -189,13 +192,18 @@ function makeRepo(autoMerge: boolean, opts: { fork?: boolean; dropUpdatedAt?: bo
 let on: Repo;
 let off: Repo;
 let fork: Repo;
+let forkInner: Repo;
 let noStamp: Repo;
 let headSha = '';
 
 beforeAll(() => {
   on = makeRepo(true);
   off = makeRepo(false);
-  fork = makeRepo(true, { fork: true });
+  // A pull request FROM another repository: head.repo.full_name differs.
+  fork = makeRepo(true, { fork: true, headRepo: 'ext/f' });
+  // A pull request INSIDE a repository that is itself a fork: head.repo.fork
+  // is true but full_name still names this repository — the token is writable.
+  forkInner = makeRepo(true, { fork: true, headRepo: 'o/r' });
   noStamp = makeRepo(true, { dropUpdatedAt: true });
   headSha = JSON.parse(readFileSync(on.eventPath, 'utf8')).pull_request.head.sha as string;
 });
@@ -249,12 +257,25 @@ async function runCi(
   }
 }
 
+/** The head SHA of a repo's own event payload (each makeRepo commits anew). */
+function headOf(r: Repo): string {
+  const ev = JSON.parse(readFileSync(r.eventPath, 'utf8')) as { pull_request: { head: { sha: string } } };
+  return ev.pull_request.head.sha;
+}
+
 describe('specode ci disarms a stale auto-merge reservation (SPECODE_AUTOMERGE_DISARM=on)', () => {
   it('armed before the event for this head → the disable mutation is sent with the node id', async () => {
     const { calls, fetchFn } = stateFetch(ARMED_BEFORE, headSha);
     const r = await runCi(on, fetchFn);
     expect(calls).toEqual(['state', 'disable']);
     expect(r).toEqual({ autoMergeDisarm: 'disarmed', warnings: [] });
+  });
+
+  it('the disarm outcome is also a step output — the required check confirms it', async () => {
+    const { fetchFn } = stateFetch(ARMED_BEFORE, headSha);
+    await runCi(on, fetchFn);
+    const lines = readFileSync(on.output, 'utf8').split('\n').filter((l) => l !== '');
+    expect(lines).toContain('automerge_disarm=disarmed');
   });
 
   it('not armed → only the read runs', async () => {
@@ -278,11 +299,18 @@ describe('specode ci disarms a stale auto-merge reservation (SPECODE_AUTOMERGE_D
     expect(calls).toEqual(['state']);
   });
 
-  it('a fork pull request gets no API call at all — the token is read-only there', async () => {
+  it('a pull request from another repository gets no API call at all — outcome fork', async () => {
     const { calls, fetchFn } = stateFetch(ARMED_BEFORE, headSha);
     const r = await runCi(fork, fetchFn);
     expect(calls).toEqual([]);
-    expect(r).toEqual({ autoMergeDisarm: 'skipped', warnings: [] });
+    expect(r).toEqual({ autoMergeDisarm: 'fork', warnings: [] });
+  });
+
+  it('a pull request inside a fork repository (fork:true, same full_name) still disarms', async () => {
+    const { calls, fetchFn } = stateFetch(ARMED_BEFORE, headOf(forkInner));
+    const r = await runCi(forkInner, fetchFn);
+    expect(calls).toEqual(['state', 'disable']);
+    expect(r.autoMergeDisarm).toBe('disarmed');
   });
 
   it('flag off → the field is absent and no call is made', async () => {
@@ -292,10 +320,13 @@ describe('specode ci disarms a stale auto-merge reservation (SPECODE_AUTOMERGE_D
     expect(calls).toEqual([]);
   });
 
-  it('factory.tier0AutoMerge off → skipped without an API call', async () => {
-    const { calls, fetchFn } = stateFetch(ARMED_BEFORE, headSha);
-    expect((await runCi(off, fetchFn)).autoMergeDisarm).toBe('skipped');
-    expect(calls).toEqual([]);
+  it('factory.tier0AutoMerge: false does not spare a stale reservation — the disarm flag alone decides', async () => {
+    // The config only gates NEW reservations; switching the feature off must
+    // not strand an old one that could still merge the PR.
+    const { calls, fetchFn } = stateFetch(ARMED_BEFORE, headOf(off));
+    const r = await runCi(off, fetchFn);
+    expect(calls).toEqual(['state', 'disable']);
+    expect(r.autoMergeDisarm).toBe('disarmed');
   });
 
   it('no pull_request.updated_at → skipped with a coded warning (the staleness check needs it)', async () => {

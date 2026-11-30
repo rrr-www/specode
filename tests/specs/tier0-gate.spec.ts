@@ -375,6 +375,20 @@ describe('Tier-0 auto-merge workflow disarms inside `specode ci`, never in shell
     expect(gate?.env?.['SPECODE_AUTOMERGE_DISARM']).toBe('on');
     expect(gate?.env?.['GITHUB_TOKEN']).toBe('${{ secrets.GITHUB_TOKEN }}');
   });
+
+  it('a same-repository PR fails the required check unless the disarm is confirmed', () => {
+    // The required check is the only thing that can hold the merge, so the
+    // disarm result must be a step output the job itself verifies: confirmed
+    // outcomes pass; 'skipped'/'fork'/'failed'/'forbidden' — and an empty
+    // output left by a crashed gate (`|| true`) — fail the check.
+    const gate = steps.find((s) => s.id === 'gate');
+    const confirm = steps.find((s) => s.env?.['DISARM'] !== undefined);
+    expect(confirm?.if).toBe('github.event.pull_request.head.repo.full_name == github.repository');
+    expect(confirm?.env).toEqual({ DISARM: '${{ steps.gate.outputs.automerge_disarm }}' });
+    expect(confirm?.run).toContain('disarmed|unarmed|head_moved|fresh) exit 0');
+    expect(confirm?.run).toContain('exit 1');
+    expect(steps.indexOf(confirm ?? {})).toBeGreaterThan(steps.indexOf(gate ?? {}));
+  });
 });
 
 describe('workflow hygiene', () => {
