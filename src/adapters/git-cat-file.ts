@@ -119,24 +119,41 @@ export async function readFilesAtHead(
   const chunkBytes = opts.chunkBytes ?? BATCH_CHUNK;
   const texts: (string | null)[] = rels.map(() => null);
   const revs = rels.map((rel) => (rel.includes('\n') ? null : `HEAD:./${rel}`));
-  const sizes = parseBatchCheck(
-    (await runGitWithInput(cwd, ['cat-file', '--batch-check'], revs.map((r) => `${r ?? '-'}\n`).join(''))).toString('utf8'),
-    rels.length,
-  );
+  // A spawn-level failure used to degrade per file (showFileAtHead → null),
+  // not reject the whole run; indices in `perFile` get that treatment.
+  const perFile = new Set<number>();
+  let sizes: (number | null)[];
+  try {
+    sizes = parseBatchCheck(
+      (await runGitWithInput(cwd, ['cat-file', '--batch-check'], revs.map((r) => `${r ?? '-'}\n`).join(''))).toString('utf8'),
+      rels.length,
+    );
+  } catch (e) {
+    if (!(e instanceof GitError)) throw e;
+    sizes = rels.map(() => null);
+    revs.forEach((r, i) => {
+      if (r !== null) perFile.add(i);
+    });
+  }
   const batched = sizes.map((s, i) => (s !== null && s <= chunkBytes ? i : -1)).filter((i) => i >= 0);
   for (const chunk of packBlobChunks(batched.map((i) => sizes[i] ?? 0), chunkBytes)) {
     const idx = chunk.map((c) => batched[c] ?? -1).filter((i) => i >= 0);
-    const out = await runGitWithInput(cwd, ['cat-file', '--batch'], idx.map((i) => `${revs[i] ?? ''}\n`).join(''));
-    parseCatFileBatch(out, idx.length).forEach((e, j) => {
-      const i = idx[j];
-      if (i !== undefined && e !== null && e.blob) texts[i] = normalizeEol(e.text);
-    });
+    try {
+      const out = await runGitWithInput(cwd, ['cat-file', '--batch'], idx.map((i) => `${revs[i] ?? ''}\n`).join(''));
+      parseCatFileBatch(out, idx.length).forEach((e, j) => {
+        const i = idx[j];
+        if (i !== undefined && e !== null && e.blob) texts[i] = normalizeEol(e.text);
+      });
+    } catch (e) {
+      if (!(e instanceof GitError)) throw e;
+      for (const i of idx) perFile.add(i);
+    }
   }
   await Promise.all(
     rels.map(async (rel, i) => {
-      // In-batch misses are final; only names the protocol cannot carry and
-      // oversized blobs skipped above get a dedicated read.
-      if (revs[i] !== null && (sizes[i] === null || (sizes[i] ?? 0) <= chunkBytes)) return;
+      // In-batch misses are final; names the protocol cannot carry,
+      // oversized blobs and failed-chunk entries get a dedicated read.
+      if (!perFile.has(i) && revs[i] !== null && (sizes[i] === null || (sizes[i] ?? 0) <= chunkBytes)) return;
       texts[i] = await showFileAtHead(cwd, rel);
     }),
   );

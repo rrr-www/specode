@@ -71,6 +71,18 @@ function spawnsMatching(re: RegExp): string[] {
   return readFileSync(logFile, 'utf8').split('\n').filter((l) => re.test(l));
 }
 
+/** Put a `git` shim on PATH that fails every batched cat-file but passes `cat-file blob`. */
+function shimFailingBatch(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'specode-head-fail-'));
+  tmpRoots.push(dir);
+  writeFileSync(
+    join(dir, 'git'),
+    `#!/bin/sh\nif [ "$1" = "cat-file" ] && [ "$2" != "blob" ]; then exit 128; fi\nexec ${whichGit()} "$@"\n`,
+  );
+  chmodSync(join(dir, 'git'), 0o755);
+  process.env['PATH'] = `${dir}${delimiter}${SAVED_PATH ?? ''}`;
+}
+
 afterAll(() => {
   process.env['PATH'] = SAVED_PATH ?? '';
   for (const d of tmpRoots) void rmDirRetry(d);
@@ -130,6 +142,21 @@ describe('readFilesAtHead', () => {
     expect(texts.get('x.ts')).toBe('export const x = 1;\n');
     // `HEAD:./../other/y.ts` escapes the cwd anchor — resolved like showFileAtHead.
     expect(texts.get('../other/y.ts')).toBe(await showFileAtHead(join(top, 'pkg'), '../other/y.ts'));
+  });
+
+  it('a failed batch spawn degrades the chunk to per-file reads, not a run failure', async () => {
+    if (!POSIX) return; // needs a /bin/sh git shim
+    // Old per-file reads converted a GitError into null per file; a dead
+    // --batch spawn must degrade to that granularity instead of rejecting.
+    shimFailingBatch();
+    try {
+      const texts = await readFilesAtHead(repo, ['src/a.ts', 'src/dir/inner.ts', 'nope.ts']);
+      expect(texts.get('src/a.ts')).toBe('export const a = 1;\nexport const b = 2;\n');
+      expect(texts.get('src/dir/inner.ts')).toBe('export const inner = 1;\n');
+      expect(texts.get('nope.ts')).toBeNull();
+    } finally {
+      process.env['PATH'] = SAVED_PATH ?? '';
+    }
   });
 
   it('N files cost a fixed number of cat-file spawns, not N', async () => {
