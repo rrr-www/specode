@@ -305,28 +305,44 @@ interface Step {
 }
 interface Workflow {
   permissions: Record<string, string>;
-  jobs: Record<string, { steps: Step[] }>;
+  jobs: Record<string, { name?: string; steps: Step[] }>;
 }
 const load = (y: string): Workflow => parseYaml(y) as Workflow;
 const stepsOf = (wf: Workflow): Step[] => Object.values(wf.jobs).flatMap((j) => j.steps);
 
 describe('Tier-0 auto-merge workflow gates on the ci output only', () => {
-  const steps = stepsOf(load(TIER0_AUTOMERGE_YML));
+  const wf = load(TIER0_AUTOMERGE_YML);
+  const steps = stepsOf(wf);
   const gate = steps.find((s) => s.id === 'gate');
   const enable = steps.find((s) => s.run?.includes('--auto') === true);
-  const disable = steps.find((s) => s.name === 'disable auto-merge when the gate no longer holds');
 
-  it('the gate step runs `specode ci` without commenting and without a token', () => {
+  it('the gate step runs `specode ci` without commenting, with the disarm flag and a token', () => {
     expect(gate?.run).toMatch(/specode ci --no-llm --base "\$\{BASE_SHA\}"/);
-    expect(gate?.env).toEqual({ BASE_SHA: '${{ github.event.pull_request.base.sha }}', SPECODE_CI_COMMENT: 'off' });
+    expect(gate?.env).toEqual({
+      BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+      SPECODE_CI_COMMENT: 'off',
+      SPECODE_AUTOMERGE_DISARM: 'on',
+      GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
+    });
     expect(gate?.run).not.toContain('${{');
     expect(gate?.run).not.toContain('GITHUB_OUTPUT');
   });
 
-  it('enable and disable are exact complements over the single `automerge` output', () => {
-    expect(enable?.if).toBe("steps.gate.outputs.automerge == 'true'");
-    expect(disable?.if).toBe("always() && steps.gate.outputs.automerge != 'true'");
-    expect(steps.indexOf(disable ?? {})).toBeGreaterThan(steps.indexOf(gate ?? {}));
+  it('the job reports the check name the required-check docs instruct', () => {
+    // Branch protection requires a check NAME; without `name:` GitHub reports
+    // the job id `tier0-automerge`, and a required `specode-tier0-automerge`
+    // would wait forever.
+    expect(wf.jobs['tier0-automerge']?.name).toBe('specode-tier0-automerge');
+    expect(TIER0_AUTOMERGE_YML).toContain('`specode-tier0-automerge`');
+    expect(TIER0_AUTOMERGE_YML).toMatch(/required in branch protection/);
+  });
+
+  it('the enable step arms only for same-repository heads when the gate holds', () => {
+    // A fork pull request gets a read-only GITHUB_TOKEN: arming there fails
+    // and would turn this required check red, blocking a manual merge too.
+    expect(enable?.if).toBe(
+      "steps.gate.outputs.automerge == 'true' && github.event.pull_request.head.repo.full_name == github.repository",
+    );
   });
 
   it('the enable step takes the PR through env, not inline expressions', () => {
@@ -337,63 +353,27 @@ describe('Tier-0 auto-merge workflow gates on the ci output only', () => {
       HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
     });
     expect(enable?.run).toBe('gh pr merge "${PR_NUMBER}" --auto --squash --match-head-commit "${HEAD_SHA}"');
+    expect(steps.indexOf(enable ?? {})).toBeGreaterThan(steps.indexOf(gate ?? {}));
   });
 });
 
-describe('Tier-0 auto-merge workflow disarms a new push before verifying it', () => {
+describe('Tier-0 auto-merge workflow disarms inside `specode ci`, never in shell', () => {
   const steps = stepsOf(load(TIER0_AUTOMERGE_YML));
-  const first = steps[0];
-  const disarms = steps.filter((s) => s.run?.includes('--disable-auto') === true);
-  const at = (p: (s: Step) => boolean): number => steps.findIndex(p);
 
-  it('the very first step disarms auto-merge on synchronize', () => {
-    expect(first?.name).toBe('disarm auto-merge before verifying a new push');
-    expect(first?.if).toBe("github.event.action == 'synchronize'");
-    expect(first?.run).toMatch(/if \[ "\$\{stale\}" = "true" \]; then\s+gh pr merge "\$\{PR_NUMBER\}" --disable-auto/);
-    expect(first?.run).toContain('--json headRefOid,autoMergeRequest');
-    expect(first?.run).not.toContain('${{');
-    expect(first?.env).toEqual({
-      GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
-      GH_REPO: '${{ github.repository }}',
-      PR_NUMBER: '${{ github.event.pull_request.number }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
-      EVENT_AT: '${{ github.event.pull_request.updated_at }}',
-    });
-  });
-
-  it('every disarm fires only on a stale reservation: head still matches and the arm predates the event', () => {
-    // Re-running an old run keeps the old head SHA and the old event time:
-    // it must not clear a reservation armed for a newer head, or armed by a
-    // newer run for the same head, because that run cannot restore it.
-    for (const s of disarms) {
-      expect(s.env?.['HEAD_SHA']).toBe('${{ github.event.pull_request.head.sha }}');
-      expect(s.env?.['EVENT_AT']).toBe('${{ github.event.pull_request.updated_at }}');
-      expect(s.run).toContain('--json headRefOid,autoMergeRequest');
-      expect(s.run).toContain('.headRefOid == $head');
-      expect(s.run).toContain('.autoMergeRequest.enabledAt < $at');
-      expect(s.run).not.toContain('${{');
+  it('no step shells out to gh for the disarm — the API answer must be Zod-validated code', () => {
+    // The retired jq/`gh pr view --arg` guard died on `unknown flag: --arg`
+    // before it could ever disarm; the staleness check now lives in `specode ci`.
+    for (const s of steps) {
+      expect(s.run ?? '').not.toContain('--disable-auto');
+      expect(s.run ?? '').not.toContain('--arg');
+      expect(s.run ?? '').not.toContain('autoMergeRequest');
     }
   });
 
-  it('nothing is checked out, installed or checked before the disarm step', () => {
-    for (const i of [
-      at((s) => s.uses?.startsWith('actions/checkout@') === true),
-      at((s) => s.uses?.startsWith('actions/setup-node@') === true),
-      at((s) => s.run?.includes('npm i') === true),
-      at((s) => s.id === 'gate'),
-      at((s) => s.run?.includes('--auto --squash') === true),
-    ]) expect(i).toBeGreaterThan(0);
-  });
-
-  it('re-arming still waits for the gate, and the late disarm stays for other events', () => {
-    expect(at((s) => s.run?.includes('--auto --squash') === true)).toBeGreaterThan(at((s) => s.id === 'gate'));
-    expect(disarms).toHaveLength(2);
-    expect(disarms[1]?.if).toBe("always() && steps.gate.outputs.automerge != 'true'");
-  });
-
-  it('tells the user to require this job too — a green specode check alone never waits for the disarm', () => {
-    expect(TIER0_AUTOMERGE_YML).toContain('`specode-tier0-automerge`');
-    expect(TIER0_AUTOMERGE_YML).toMatch(/required in branch protection/);
+  it('the gate step opts the run into the disarm and hands it the API token', () => {
+    const gate = steps.find((s) => s.id === 'gate');
+    expect(gate?.env?.['SPECODE_AUTOMERGE_DISARM']).toBe('on');
+    expect(gate?.env?.['GITHUB_TOKEN']).toBe('${{ secrets.GITHUB_TOKEN }}');
   });
 });
 
