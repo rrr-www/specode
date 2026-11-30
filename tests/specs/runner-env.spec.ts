@@ -349,16 +349,22 @@ describe('runCommand applies childEnv to the real child process', () => {
     process.env['GIT_CONFIG_COUNT'] = '1';
     process.env['GIT_CONFIG_KEY_0'] = 'specode.runnerenvtest';
     process.env['GIT_CONFIG_VALUE_0'] = 'yes';
+    process.env['GIT_CONFIG_PARAMETERS'] = "'specode.runnerenvparam=via-params'";
     // Control: when the family reaches git, it really does inject the config.
     const control = await git(['config', '--get', 'specode.runnerenvtest'], process.env);
     expect(control.code).toBe(0);
     expect(control.stdout.trim()).toBe('yes');
+    const controlParams = await git(['config', '--get', 'specode.runnerenvparam'], process.env);
+    expect(controlParams).toMatchObject({ code: 0, stderr: '' });
+    expect(controlParams.stdout.trim()).toBe('via-params');
     // Filtered: the whole family is withheld as one unit — git exits 1
     // ("not set"), never 128 ("missing config key" from an orphaned COUNT).
     const filtered = await git(['config', '--get', 'specode.runnerenvtest'], childEnv(process.env));
     expect(filtered).toMatchObject({ code: 1, stderr: '' });
+    const filteredParams = await git(['config', '--get', 'specode.runnerenvparam'], childEnv(process.env));
+    expect(filteredParams).toMatchObject({ code: 1, stderr: '' });
     const seen = await seenByChild();
-    for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) {
+    for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) {
       expect(seen[name], name).toBeNull();
     }
   });

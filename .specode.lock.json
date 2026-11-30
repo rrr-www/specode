@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T06:07:43.661Z",
-  "reason": "withhold the GIT_CONFIG_* env-injection family from child commands (a config name can embed a credentialed URL, a value can carry the extraheader token); the spec now launches git via execFile per the charter",
+  "lockedAt": "2026-11-30T06:36:07.842Z",
+  "reason": "runner-env spec: prove GIT_CONFIG_PARAMETERS also reaches a real git child (control) and is withheld from the filtered one",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -751,8 +751,8 @@
       "testCount": 0
     },
     "tests/specs/runner-env.spec.ts": {
-      "sha256": "ce85b44f8435051c8bb2f399d368be8702dc0afcee32a2655bf48b2d3c758c79",
-      "lines": 365,
+      "sha256": "d8eb595bdfddab02ec0caf6009b07b4bca0645b8bc75e4964ddf6908b3d77017",
+      "lines": 371,
       "testCount": 22
     },
     "tests/specs/runner.spec.ts": {
