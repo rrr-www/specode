@@ -237,6 +237,23 @@ Output follows the output language (English / Japanese).
   so GitLab CI, Bitbucket Pipelines, Jenkins, etc. can run
   `specode ci --base "origin/$TARGET_BRANCH"`. GitHub-only commands
   (`resolve-threads`, `learn --open-issues`) refuse with `FORGE_UNSUPPORTED`.
+- **Spec-writing tools** (GitHub Spec Kit, OpenSpec, Kiro): complementary —
+  specode enforces specs rather than writing them. Add the tool's spec
+  directory (e.g. `openspec/specs/**`, `.kiro/specs/**`) to `specPaths` and
+  their decay is detected like any spec change.
+- **Linters / SAST** (ESLint, Semgrep): separate concerns — specode only
+  inspects added lines for escape hatches and guards spec files, never
+  rescanning existing code. `specode check` finishes in under 0.2s offline,
+  so it can run inside pre-commit hooks or Danger rules too.
+- **Mutation testing** (Stryker, PITest): `specode mutate` is a lightweight,
+  language-agnostic variant that runs any test command with no extra
+  dependency; reach for the dedicated tools when you need their deeper
+  mutant sets and reports.
+- **LLM providers**: OpenAI-compatible (`/chat/completions`) and Anthropic
+  (`/v1/messages`) endpoints — switch via `SPECODE_LLM_BASE_URL` /
+  `SPECODE_LLM_PROVIDER` (Ollama, LiteLLM, vLLM, …). Every LLM feature falls
+  back to deterministic output when the key is missing, the call times out,
+  or the JSON is malformed.
 
 ## GitHub Action
 

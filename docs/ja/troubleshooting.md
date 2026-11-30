@@ -1,6 +1,6 @@
 # 7. 困ったとき
 
-[目次へ戻る](./README.md) | 前: [6. 設定リファレンス](./configuration.md)
+[目次へ戻る](./README.md) | 前: [6. 設定リファレンス](./configuration.md) | 次: [8. 他のツールとの併用](./integrations.md)
 
 エラーが出たときの直し方と、よくある質問をまとめます。
 

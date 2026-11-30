@@ -25,5 +25,6 @@ specode の日本語ドキュメントの入り口です。目的に合わせて
 | --- | --- |
 | [6. 設定リファレンス](./configuration.md) | `specode.yaml` の全項目と既定値 |
 | [7. 困ったとき](./troubleshooting.md) | エラーコードごとの原因と直し方、よくある質問 |
+| [8. 他のツールとの併用](./integrations.md) | エージェント、リンター、SDD ツール、GitHub 以外の CI との連携 |
 
 英語の [README](../../README.en.md) には、さらに細かい挙動（GitHub API のエラー時の動きやマージキューの詳細など）を載せています。

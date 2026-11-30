@@ -96,6 +96,7 @@ language: ja
 | [5. 重い検証（Deep Path）](./docs/ja/deep-path.md) | テストの強さの確認、別の AI による点検、自動修復 |
 | [6. 設定リファレンス](./docs/ja/configuration.md) | `specode.yaml` の全項目 |
 | [7. 困ったとき](./docs/ja/troubleshooting.md) | エラーの直し方と、よくある質問 |
+| [8. 他のツールとの併用](./docs/ja/integrations.md) | エージェント、リンター、SDD ツール、GitHub 以外の CI との連携 |
 
 ## よく使うコマンド
 
