@@ -126,9 +126,9 @@ function remoteDefaultTip(staging) {
   return sha ? { refname: null, sha } : null;
 }
 
-function fetchSha(staging, refname, label) {
+function fetchSha(staging, refspec, label) {
   try {
-    git(staging, ['fetch', '--depth=1', 'release', `refs/heads/${refname}`]);
+    git(staging, ['fetch', '--depth=1', 'release', refspec]);
   } catch (error) {
     throw new Error(`failed to fetch release ${label}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -144,12 +144,12 @@ function fetchParent(staging, remote, cwd, targetRef) {
       // A brand-new target ref still needs a shared ancestor with the remote's
       // base branch, otherwise a release pull request cannot be opened.
       const base = remoteDefaultTip(staging);
-      return base ? fetchSha(staging, base.refname ?? 'HEAD', base.refname ?? 'HEAD') : null;
+      return base ? fetchSha(staging, base.refname ? `refs/heads/${base.refname}` : 'HEAD', base.refname ?? 'HEAD') : null;
     }
   } catch (error) {
     throw new Error(`failed to query release remote: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return fetchSha(staging, targetRef, targetRef);
+  return fetchSha(staging, `refs/heads/${targetRef}`, targetRef);
 }
 
 function main() {
