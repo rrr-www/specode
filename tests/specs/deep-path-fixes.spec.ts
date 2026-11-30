@@ -187,7 +187,7 @@ describe('Tier-0 auto-merge workflow', () => {
   const wf = parseYaml(TIER0_AUTOMERGE_YML) as { jobs: Record<string, { steps: Step[] }> };
   const steps = Object.values(wf.jobs)[0]?.steps ?? [];
   const enable = steps.find((s) => s.run?.includes('--auto') === true);
-  const disable = steps.find((s) => s.run?.includes('--disable-auto') === true);
+  const disable = steps.find((s) => s.name === 'disable auto-merge when the gate no longer holds');
 
   it('disables auto-merge whenever the gate does not hold — even when the gate step itself failed', () => {
     expect(enable?.if).toBe("steps.gate.outputs.automerge == 'true'");

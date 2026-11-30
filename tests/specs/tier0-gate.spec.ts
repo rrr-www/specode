@@ -314,7 +314,7 @@ describe('Tier-0 auto-merge workflow gates on the ci output only', () => {
   const steps = stepsOf(load(TIER0_AUTOMERGE_YML));
   const gate = steps.find((s) => s.id === 'gate');
   const enable = steps.find((s) => s.run?.includes('--auto') === true);
-  const disable = steps.find((s) => s.run?.includes('--disable-auto') === true);
+  const disable = steps.find((s) => s.name === 'disable auto-merge when the gate no longer holds');
 
   it('the gate step runs `specode ci` without commenting and without a token', () => {
     expect(gate?.run).toMatch(/specode ci --no-llm --base "\$\{BASE_SHA\}"/);
@@ -337,6 +337,42 @@ describe('Tier-0 auto-merge workflow gates on the ci output only', () => {
       HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
     });
     expect(enable?.run).toBe('gh pr merge "${PR_NUMBER}" --auto --squash --match-head-commit "${HEAD_SHA}"');
+  });
+});
+
+describe('Tier-0 auto-merge workflow disarms a new push before verifying it', () => {
+  const steps = stepsOf(load(TIER0_AUTOMERGE_YML));
+  const first = steps[0];
+  const disarms = steps.filter((s) => s.run?.includes('--disable-auto') === true);
+  const at = (p: (s: Step) => boolean): number => steps.findIndex(p);
+
+  it('the very first step disarms auto-merge on synchronize', () => {
+    expect(first?.name).toBe('disarm auto-merge before verifying a new push');
+    expect(first?.if).toBe("github.event.action == 'synchronize'");
+    expect(first?.run).toMatch(/if \[ "\$\{enabled\}" = "true" \]; then\s+gh pr merge "\$\{PR_NUMBER\}" --disable-auto/);
+    expect(first?.run).toContain('--json autoMergeRequest');
+    expect(first?.run).not.toContain('${{');
+    expect(first?.env).toEqual({
+      GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
+      GH_REPO: '${{ github.repository }}',
+      PR_NUMBER: '${{ github.event.pull_request.number }}',
+    });
+  });
+
+  it('nothing is checked out, installed or checked before the disarm step', () => {
+    for (const i of [
+      at((s) => s.uses?.startsWith('actions/checkout@') === true),
+      at((s) => s.uses?.startsWith('actions/setup-node@') === true),
+      at((s) => s.run?.includes('npm i') === true),
+      at((s) => s.id === 'gate'),
+      at((s) => s.run?.includes('--auto --squash') === true),
+    ]) expect(i).toBeGreaterThan(0);
+  });
+
+  it('re-arming still waits for the gate, and the late disarm stays for other events', () => {
+    expect(at((s) => s.run?.includes('--auto --squash') === true)).toBeGreaterThan(at((s) => s.id === 'gate'));
+    expect(disarms).toHaveLength(2);
+    expect(disarms[1]?.if).toBe("always() && steps.gate.outputs.automerge != 'true'");
   });
 });
 
