@@ -109,6 +109,10 @@ describe('countLiveTests: only test cases count', () => {
   it('counts tests returned by annotated arrows on either side of a conditional', () => {
     expect(count("const register = isCI ? (): void => test('CI', () => {}) : () => test('local', () => {}); register();")).toBe(2);
   });
+  it('counts annotated arrows spaced by Unicode whitespace', () => {
+    expect(count("const register = isCI ? ()\u00a0: void => test('CI', () => {}) : () => test('local', () => {}); register();")).toBe(2);
+    expect(count("const register = isCI ? ()\u2028: void => test('CI', () => {}) : () => test('local', () => {}); register();")).toBe(2);
+  });
   it('does not count a signature that follows an unterminated conditional type', () => {
     expect(count(
       'interface Helper<T> {',
@@ -242,7 +246,7 @@ describe('countLiveTests: type-argument lists on the callee', () => {
     }
     expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(3 * single + 30);
     expect(double).toBeLessThan(4000);
-    expect(count(make(4000))).toBe(1);
+    expect(count(make(8000))).toBe(1);
   });
   it('scans comparisons closed by a call-shaped angle across separators in linear time', () => {
     const make = (n: number): string => [
@@ -265,6 +269,6 @@ describe('countLiveTests: type-argument lists on the callee', () => {
     }
     expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(3 * single + 30);
     expect(double).toBeLessThan(4000);
-    expect(count(make(8000))).toBe(1);
+    expect(count(make(16000))).toBe(1);
   });
 });
