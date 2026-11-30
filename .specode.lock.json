@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-29T23:39:25.722Z",
-  "reason": "Specify the fourth public-hygiene audit findings",
+  "lockedAt": "2026-11-30T00:18:37.289Z",
+  "reason": "spec fidelity: real git push for stale-tracking input; strict mode across all push targets",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -631,9 +631,9 @@
       "testCount": 31
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "3dc23eca8a595b07487046812c84c430224ea7f71dd1ebb58fa3d464d9c92d45",
-      "lines": 483,
-      "testCount": 25
+      "sha256": "bc7012815c460e7b856f4047dd6af52120e50c4a6fe7e73e7dcd1f24cb352147",
+      "lines": 527,
+      "testCount": 26
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",

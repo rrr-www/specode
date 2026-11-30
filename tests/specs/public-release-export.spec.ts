@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
 const SCRIPT = join(import.meta.dirname, '..', '..', 'scripts', 'export-public-release.mjs');
 const HOOK_INSTALLER = join(import.meta.dirname, '..', '..', 'scripts', 'install-git-hooks.mjs');
 const PRE_PUSH = join(import.meta.dirname, '..', '..', 'scripts', 'pre-push-hygiene.mjs');
+const HYGIENE_SCANNER = join(import.meta.dirname, '..', '..', 'scripts', 'check-public-hygiene.mjs');
 const cleanups: string[] = [];
 
 afterEach(() => {
@@ -346,10 +347,22 @@ describe('pre-push hygiene hook', () => {
     git(source, ['commit', '-qm', 'chore: leak']);
     const head = git(source, ['rev-parse', 'HEAD']).trim();
     git(source, ['update-ref', 'refs/remotes/release/main', head]);
-    const input = `refs/heads/main ${head} refs/heads/main ${head}\n`;
-    const result = runHook(source, input);
-    expect(result.status).toBe(1);
-    expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+    mkdirSync(join(source, 'scripts'), { recursive: true });
+    copyFileSync(PRE_PUSH, join(source, 'scripts', 'pre-push-hygiene.mjs'));
+    copyFileSync(HYGIENE_SCANNER, join(source, 'scripts', 'check-public-hygiene.mjs'));
+    execFileSync(process.execPath, [HOOK_INSTALLER, '--cwd', source, '--json'], { shell: false, encoding: 'utf8' });
+    let status = 0;
+    let output = '';
+    try {
+      output = execFileSync('git', ['push', 'release', 'HEAD:main'], { cwd: source, shell: false, encoding: 'utf8' });
+    } catch (error) {
+      const e = error as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer };
+      status = e.status ?? 1;
+      output = String(e.stdout ?? '') + String(e.stderr ?? '');
+    }
+    expect(status).toBe(1);
+    expect(output).toContain('PUBLIC_HYGIENE_SECRET');
+    expect(git(remote, ['rev-parse', 'refs/heads/main'])).not.toBe(head);
   });
 
   it('scans only the post-fork history of a new branch when it shares an ancestor with the remote', () => {
@@ -375,6 +388,37 @@ describe('pre-push hygiene hook', () => {
     const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
     const result = runHook(source, input);
     expect(result.status).toBe(0);
+  });
+
+  it('treats the push as public when any configured push target is a public remote', () => {
+    const privateRemote = makeBareRemote();
+    const publicRemote = mkdtempSync(join(tmpdir(), 'specode-public-remote-'));
+    cleanups.push(publicRemote);
+    git(publicRemote, ['init', '-q', '--bare', '-b', 'main']);
+    const source = makeSource(false);
+    git(source, ['remote', 'add', 'upstream', privateRemote]);
+    git(source, ['push', '-q', 'upstream', 'HEAD:main']);
+    writeFileSync(join(source, 'contact.txt'), 'lead=' + 'person@' + 'example.invalid\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: contact']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n`;
+    const env = { ...process.env, PUBLIC_HYGIENE_PUBLIC_REMOTES: 'specode-public-remote' };
+    const run = (url: string) => {
+      try {
+        execFileSync(process.execPath, [PRE_PUSH, 'upstream', url], { cwd: source, shell: false, encoding: 'utf8', input, env });
+        return { status: 0, output: '' };
+      } catch (error) {
+        const e = error as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer };
+        return { status: e.status ?? 1, output: String(e.stdout ?? '') + String(e.stderr ?? '') };
+      }
+    };
+    git(source, ['remote', 'set-url', '--push', '--add', 'upstream', privateRemote]);
+    expect(run(privateRemote).status).toBe(0);
+    git(source, ['remote', 'set-url', '--push', '--add', 'upstream', publicRemote]);
+    const result = run(privateRemote);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('PUBLIC_HYGIENE_EMAIL');
   });
 
   it('scans the full history of a new branch that shares no ancestor with the remote', () => {
