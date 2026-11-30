@@ -120,6 +120,22 @@ export async function lstatOrNull(path: string): Promise<Stats | null> {
   }
 }
 
+/** Up to `limit` leading bytes of `path`; null when it cannot be opened. */
+export async function readFilePrefix(path: string, limit: number): Promise<Buffer | null> {
+  try {
+    const fh = await fs.open(path, 'r');
+    try {
+      const buf = Buffer.alloc(limit);
+      const { bytesRead } = await fh.read(buf, 0, limit, 0);
+      return buf.subarray(0, bytesRead);
+    } finally {
+      await fh.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 const MAX_SYMLINK_HOPS = 40;
 
 /**

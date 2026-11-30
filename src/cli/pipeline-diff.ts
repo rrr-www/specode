@@ -17,7 +17,7 @@ import { getWorktreeDiffFromBase } from '../adapters/git-merge-base.js';
 import { checkBoundaries, matchesBoundaryFrom } from '../domain/boundary.js';
 import type { BoundaryViolation, SourceFile } from '../domain/boundary.js';
 import type { SpecodeConfig } from '../domain/config.js';
-import { countLines, lstatOrNull } from '../adapters/fs.js';
+import { countLines, lstatOrNull, readFilePrefix } from '../adapters/fs.js';
 import { readRepoFile } from './pipeline-io.js';
 import type { RepoListing } from './pipeline-io.js';
 
@@ -57,6 +57,9 @@ async function untrackedChange(root: string, p: PosixPath): Promise<ChangedFile 
  * entry — it changed, so file counts and risk see it — but its bytes never
  * reach the scanners. Directories, gitlinks and symlinks keep the guarded
  * read's old outcome (usually null): only a regular file is skipped here.
+ * The guarded read used to mark NUL-bearing files binary via
+ * neutralizeBinaryContent; a small prefix sniff keeps that flag honest
+ * without opening the whole file.
  */
 async function untrackedEntry(
   root: string,
@@ -67,7 +70,15 @@ async function untrackedEntry(
   const st = await lstatOrNull(join(root, p as string));
   if (st === null || st.isSymbolicLink()) return untrackedChange(root, p);
   if (!st.isFile()) return null;
-  return { path: p, status: 'added', addedLines: [], removedLineCount: 0, isBinary: false, hunkCount: 0 };
+  const prefix = await readFilePrefix(join(root, p as string), 4096);
+  return {
+    path: p,
+    status: 'added',
+    addedLines: [],
+    removedLineCount: 0,
+    isBinary: prefix?.includes(0) === true,
+    hunkCount: 0,
+  };
 }
 
 /**
