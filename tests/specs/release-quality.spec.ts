@@ -96,12 +96,22 @@ describe('release quality gates', () => {
 
   it('the CLI bundle is built only for e2e tests and rebuilt on watch reruns', () => {
     expect(testConfig?.globalSetup).toBeUndefined();
-    expect(testConfig?.include).toContain('tests/!(e2e)/**/*.test.ts');
+    expect(testConfig?.include).toContain('tests/!(e2e|arch)/**/*.test.ts');
     expect(testConfig?.exclude ?? []).not.toContain('tests/e2e/**');
     expect(testConfig?.projects).toEqual([
       {
         extends: true,
         test: expect.objectContaining({ name: 'default' }),
+      },
+      {
+        // Pure-logic arch tests keep the tight timeout; extends:false so
+        // their include narrows instead of unioning with the root include.
+        extends: false,
+        test: expect.objectContaining({
+          name: 'arch',
+          include: ['tests/arch/**/*.test.ts'],
+          testTimeout: 30_000,
+        }),
       },
       {
         extends: false,
