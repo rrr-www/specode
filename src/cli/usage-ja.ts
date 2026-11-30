@@ -63,5 +63,6 @@ export const USAGE_JA = `specode — Code as Spec ハーネス（テストや型
   SPECODE_CI_COMMENT=off（GitHub API を呼ばない。カードのコメントも PR のラベルの読み取りもしません）
 環境変数（mutate, evidence）: SPECODE_PASS_ENV=<名前,名前…> で、テストのコマンドに渡すシークレットを指定します。
   指定しなければ GITHUB_TOKEN, GH_TOKEN, ACTIONS_RUNTIME_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN,
-  SPECODE_LLM_API_KEY は渡しません。
+  SPECODE_LLM_API_KEY と、名前に TOKEN, SECRET, KEY, PASSWORD などを含む変数
+  （NPM_TOKEN, AWS_SECRET_ACCESS_KEY など）は渡しません。
 `;

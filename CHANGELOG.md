@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The test command run by `mutate` and `evidence` no longer inherits secrets
+  of other tools: besides specode's own tokens, every variable named like a
+  secret (a `_`-separated part `TOKEN`, `SECRET`, `KEY`, `PASSWORD`, `AUTH`, …,
+  e.g. `NPM_TOKEN`, `AWS_SECRET_ACCESS_KEY`) is withheld unless
+  `SPECODE_PASS_ENV` names it.
+
 ## [0.1.0] — 2026-11-28
 
 First public release on npm as `specode` (the CLI binary is `specode`).

@@ -581,9 +581,13 @@ no test gets `[🧪 no test]`, and *Requires Human Review* shows
 
 `SPECODE_PASS_ENV` — the test command run by `mutate` and `evidence` does not inherit
 specode's own secrets (`GITHUB_TOKEN`, `GH_TOKEN`, `ACTIONS_RUNTIME_TOKEN`,
-`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `SPECODE_LLM_API_KEY`); every other variable is
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `SPECODE_LLM_API_KEY`) nor any variable named like a
+secret: a `_`-separated part `TOKEN`, `SECRET`, `KEY`, `APIKEY`, `PASSWORD`, `PASSWD`,
+`PASSPHRASE`, `CREDENTIAL(S)`, `AUTH` or `PAT` (`NPM_TOKEN`, `AWS_SECRET_ACCESS_KEY`,
+`DB_PASSWORD`, `NPM_CONFIG__AUTH`, …), or a name ending in `TOKEN`, `SECRET`,
+`PASSWORD`, `PASSWD`, `APIKEY`, `ACCESSKEY` or `PRIVATEKEY`. Every other variable is
 passed on. Name the ones a suite needs, comma-separated:
-`SPECODE_PASS_ENV=GITHUB_TOKEN,GH_TOKEN`.
+`SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN`.
 The test command runs in its own process group; when specode is interrupted
 (SIGINT/SIGTERM/SIGHUP) or exits, every group it is still running is killed.
 

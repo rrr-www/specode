@@ -79,7 +79,8 @@ evidence:
 - テストがカバレッジやレポートのファイルを書き出す場合は、それらを `.gitignore` に入れておいてください。
   そうしないと、次の記録が断られます。
 - 安全のため、テストのコマンドには `GITHUB_TOKEN` や `SPECODE_LLM_API_KEY` などの秘密の値が渡りません。
-  テストで必要なら `SPECODE_PASS_ENV=GITHUB_TOKEN` のように名前を指定します。
+  `NPM_TOKEN` や `AWS_SECRET_ACCESS_KEY` のように、名前に `TOKEN`、`SECRET`、`KEY`、`PASSWORD` などを含む変数も渡しません。
+  テストで必要なら `SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN` のように名前を指定します。
 
 ## mutate：テストの強さを確かめる
 
