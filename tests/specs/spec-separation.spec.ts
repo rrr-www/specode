@@ -85,6 +85,7 @@ describe('checkSpecSeparation (pure)', () => {
     const tiers = { tier2: ['**'], tier1: [], tier0: [] };
     const meta = [
       '.github/PULL_REQUEST_TEMPLATE.md',
+      '.github/PULL_REQUEST_TEMPLATE/bugfix.txt',
       '.github/pull_request_template/security.md',
       '.github/ISSUE_TEMPLATE/bug.md',
       '.github/ISSUE_TEMPLATE/config.yml',
@@ -94,6 +95,7 @@ describe('checkSpecSeparation (pure)', () => {
       '.github/CONTRIBUTING.md',
       '.github/README.md',
       'PULL_REQUEST_TEMPLATE.md',
+      'PULL_REQUEST_TEMPLATE.txt',
       'docs/ISSUE_TEMPLATE.md',
       'docs/CODE_OF_CONDUCT.md',
       'LICENSE',
