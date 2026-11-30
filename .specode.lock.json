@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:11:00.809Z",
-  "reason": "rebase onto post-#11 main",
+  "lockedAt": "2026-11-30T07:18:43.895Z",
+  "reason": "tier0 auto-merge hardening: confirm the stale-reservation disarm before arming (automerge_disarm output + confirm step), fork-vs-same-repo discrimination via head.repo.full_name, disarm independent of tier0AutoMerge config",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
