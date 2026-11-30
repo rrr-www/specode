@@ -40,6 +40,7 @@ flowchart LR
 
 > `observe` でも、`specode.yaml`、`.specode.lock.json`、`.github/workflows/`、`.github/actions/`、`action.yml`、`CODEOWNERS` の変更だけは常に止めます。
 > specode の約束事そのものを、黙って変えられないようにするためです。
+> ただし対象は Git の差分に載った変更だけなので、新しく作ったファイルは `git add` でステージするかコミットするまで、違反としては検出されません。
 
 ## 既存プロジェクトに入れる
 

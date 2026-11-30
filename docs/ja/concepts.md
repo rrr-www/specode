@@ -77,7 +77,7 @@ flowchart LR
 | 違反（violation） | specode が見つけた問題。コード名（例: `ESCAPE_HATCH`）、場所、理由、直し方が付きます |
 | リスク Tier | 変更したファイルの重要度。`tier2`（最重要）、`tier1`、`tier0`（文書など）の3段階です |
 | モード | `observe`（報告だけして止めない）と `enforce`（違反があれば止める）の2種類 |
-| ガバナンスファイル | specode の約束事そのもの。`specode.yaml`、`.specode.lock.json`、`.github/workflows/`、`.github/actions/`、`CODEOWNERS` など。変更には必ず承認が要ります |
+| ガバナンスファイル | specode の約束事そのもの。`specode.yaml`、`.specode.lock.json`、`.github/workflows/`、`.github/actions/`、`action.yml`、`CODEOWNERS` など。変更には必ず承認が要ります |
 | 承認（spec-change-approved） | 仕様の変更を人間が認めたことを示す、PR のラベル |
 | Greenfield / Brownfield | 新しく作るプロジェクト / すでにあるプロジェクト |
 | CI | GitHub Actions のように、push や PR のたびに自動で検査を動かす仕組み |
