@@ -34,13 +34,30 @@ function scan(args) {
   }
 }
 
+// Resolve every URL this push can publish to. A remote can carry several
+// pushurl entries and git only hands the first one to the hook as $2, so
+// each configured push target must be inspected directly.
+function remoteTargets(name, url) {
+  try {
+    const out = execFileSync('git', ['remote', 'get-url', '--push', '--all', name], {
+      shell: false,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }).trim();
+    const targets = out.split('\n').map((line) => line.trim()).filter(Boolean);
+    return [...new Set(targets.length > 0 ? targets : [url || name])];
+  } catch {
+    return [url || name];
+  }
+}
+
 // Resolve what the remote actually advertises. Local tracking refs can be
 // stale after the push target is switched, so they are never trusted as a
 // scan base. Returns null when the remote cannot be queried.
-function listRemote(name) {
+function listRemote(target) {
   let out;
   try {
-    out = execFileSync('git', ['ls-remote', '--symref', name], {
+    out = execFileSync('git', ['ls-remote', '--symref', target], {
       shell: false,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
@@ -73,9 +90,10 @@ function main() {
     console.error('PUBLIC_HYGIENE_SCAN_ERROR scripts/check-public-hygiene.mjs is not available in this worktree');
     process.exit(2);
   }
-  const dev = !isPublicRemote(remoteName, remoteUrl);
+  const targets = remoteTargets(remoteName, remoteUrl);
+  const dev = !isPublicRemote(remoteName, remoteUrl) && !targets.some((t) => isPublicRemote(remoteName, t));
   const mode = dev ? ['--dev'] : [];
-  const remote = listRemote(remoteName);
+  const remotes = targets.map(listRemote);
   let status = 0;
   for (const line of readFileSync(0, 'utf8').split('\n')) {
     const [localRef, localSha, remoteRef] = line.trim().split(/\s+/);
@@ -85,13 +103,15 @@ function main() {
       if (scan(['--tag', localSha, ...mode]) !== 0) status = 1;
       continue;
     }
-    // Only refs the remote itself advertises may narrow the scan. For a ref
-    // the remote does not have yet, anchor on its real default-branch tip so
-    // the scan covers the post-fork history (or everything when unrelated).
-    const tip = remote && remoteRef ? remote.refs.get(remoteRef) : undefined;
-    const base = tip ?? ZERO;
-    const fallback = remote?.defaultTip && remote.defaultTip !== base ? ['--fallback-base', remote.defaultTip] : [];
-    if (scan(['--range', `${base}..${localSha}`, ...fallback, ...mode]) !== 0) status = 1;
+    for (const remote of remotes) {
+      // Only refs the remote itself advertises may narrow the scan. For a ref
+      // the remote does not have yet, anchor on its real default-branch tip so
+      // the scan covers the post-fork history (or everything when unrelated).
+      const tip = remote && remoteRef ? remote.refs.get(remoteRef) : undefined;
+      const base = tip ?? ZERO;
+      const fallback = remote?.defaultTip && remote.defaultTip !== base ? ['--fallback-base', remote.defaultTip] : [];
+      if (scan(['--range', `${base}..${localSha}`, ...fallback, ...mode]) !== 0) status = 1;
+    }
   }
   process.exit(status);
 }
