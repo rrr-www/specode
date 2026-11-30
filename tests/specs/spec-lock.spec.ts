@@ -211,11 +211,18 @@ describe('checkGovernanceChanges', () => {
     ]);
   });
 
-  it('emits nothing for ordinary files and non-workflow .github paths', () => {
+  it('emits nothing for ordinary files and non-CI .github paths', () => {
     const v = checkGovernanceChanges(
-      ['src/a.ts', 'tests/b.spec.ts', '.github/actions/setup/action.yml', 'docs/x.md'].map(toPosixPath),
+      ['src/a.ts', 'tests/b.spec.ts', '.github/PULL_REQUEST_TEMPLATE.md', 'docs/x.md'].map(toPosixPath),
     );
     expect(v).toHaveLength(0);
+  });
+
+  it('flags a change to only a composite action as one governance violation', () => {
+    const v = checkGovernanceChanges([toPosixPath('.github/actions/setup/action.yml')]);
+    expect(v).toHaveLength(1);
+    expect(v[0]!.kind).toBe('governance');
+    expect(v[0]!.file).toBe('.github/actions/setup/action.yml');
   });
 
   it('marks violations acknowledged when allowSpecChange (spec-change-approved label)', () => {
@@ -242,12 +249,14 @@ describe('checkGovernanceChanges', () => {
 
   it('PBT: only governance paths produce violations', () => {
     const GOV = new Set(['specode.yaml', '.specode.lock.json']);
+    const CI = new Set(['action.yml', 'action.yaml', 'codeowners', '.github/codeowners', 'docs/codeowners']);
+    const isCi = (p: string) => CI.has(p) || p.startsWith('.github/workflows/') || p.startsWith('.github/actions/');
     // `.gitattributes` (any directory) is governance too; `../` climbs out of
-    // the specode root, where only ancestor workflows/.gitattributes count.
+    // the specode root, where only ancestor CI code/CODEOWNERS/.gitattributes count.
     const isGov = (p: string) => {
       const rest = p.replace(/^(\.\.\/)+/, '');
-      if (rest !== p) return rest === '.gitattributes' || rest.startsWith('.github/workflows/');
-      return GOV.has(p) || p.startsWith('.github/workflows/') || p === '.gitattributes' || p.endsWith('/.gitattributes');
+      if (rest !== p) return rest === '.gitattributes' || isCi(rest);
+      return GOV.has(p) || isCi(p) || p === '.gitattributes' || p.endsWith('/.gitattributes');
     };
     fc.assert(
       fc.property(
