@@ -146,7 +146,8 @@ export function mergeStopHook(existing: string | null, command: string = STOP_HO
         : [{ ...(isRecord(h) ? h : {}), command }];
     });
     if (kept.length === 0 && entryHooks.length > 0) return [];
-    return kept.every((k, i) => k === entryHooks[i]) ? [entry0] : [{ ...(isRecord(entry0) ? entry0 : {}), hooks: kept }];
+    const unchanged = kept.length === entryHooks.length && kept.every((k, i) => k === entryHooks[i]);
+    return unchanged ? [entry0] : [{ ...(isRecord(entry0) ? entry0 : {}), hooks: kept }];
   });
   if (touched || upgraded) {
     if (isRecord(hooks)) hooks['Stop'] = finalStop;

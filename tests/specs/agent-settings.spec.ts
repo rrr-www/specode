@@ -425,6 +425,35 @@ describe('mergeStopHook', () => {
     expect(mergeStopHook(r.kind === 'merged' ? r.content : '')).toEqual({ kind: 'present' });
   });
 
+  it('drops the shipped pre-guard command when a sibling already runs the guarded one', () => {
+    // Ordering inside the entry must not matter: the duplicate is removed
+    // wherever it sits, and unrelated hooks are kept.
+    for (const hooks of [
+      [
+        { type: 'command', command: STOP_HOOK_COMMAND },
+        { type: 'command', command: LEGACY_STOP_HOOK_COMMAND },
+      ],
+      [
+        { type: 'command', command: LEGACY_STOP_HOOK_COMMAND },
+        { type: 'command', command: STOP_HOOK_COMMAND },
+      ],
+      [
+        { type: 'command', command: 'echo keep' },
+        { type: 'command', command: STOP_HOOK_COMMAND },
+        { type: 'command', command: LEGACY_STOP_HOOK_COMMAND },
+      ],
+    ]) {
+      const doc = { hooks: { Stop: [{ hooks }] } };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, JSON.stringify(hooks.map((h) => h.command))).toBe('merged');
+      const stop = (content(r) as { hooks: { Stop: { hooks: { command: string }[] }[] } }).hooks.Stop;
+      const cmds = stop.flatMap((e) => e.hooks.map((h) => h.command));
+      expect(cmds.filter((c) => c === LEGACY_STOP_HOOK_COMMAND)).toEqual([]);
+      expect(cmds.filter((c) => c === STOP_HOOK_COMMAND)).toHaveLength(1);
+      if (hooks.length === 3) expect(cmds).toContain('echo keep');
+    }
+  });
+
   it('a pre-guard command wrapped in a larger command stays untouched', () => {
     // Only the exact shipped string is verifiably replaceable — a compound
     // is the user's own work: the call still counts as installed (present).
