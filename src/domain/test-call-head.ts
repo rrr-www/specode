@@ -10,38 +10,29 @@ import { skipWs } from './test-option-object.js';
 const isWs = (c: string): boolean => c === ' ' || c === '\n' || c === '\t' || c === '\r';
 
 /**
- * One lexical pass over the text answering every type-argument question the
- * scan can ask, so no candidate ever rescans a shared range:
- * - `close[i]` pairs each `<` with the `>` that would close it if both were
- *   angle brackets (a `>` right after `=` is `=>` and counts as neither),
- *   else -1. A `<` with no pair is a comparison — rejected without a rescan.
- * - `depth[k]` is the angle depth after `k`: a `=`/`;` at `p` is top level
- *   for the candidate opening at `i` exactly when `depth[p] === depth[i]`.
- * - `low[k]` is the last position before `k` whose `()[]{}` balance is
- *   strictly lower; the `=`/`;` sits outside every group of the candidate at
- *   `i` exactly when `low[p] < i` (its balance is then a running minimum).
- * - `hard[k]` is the next `||`/`&&`/`??` start — logical operators never
- *   appear inside type arguments at any depth — and `soft[k]` the next
- *   `=`/`;` position (`=` of `=>` excluded).
+ * One lexical pass resolving every `<` to the end just past its
+ * type-argument list, or -1, so no candidate ever rescans a shared range:
+ * - `<`s stack in order and a `>` pops the innermost one (a `>` right after
+ *   `=` is `=>` and counts as neither). The pair closes the `<`'s span.
+ * - A `||`/`&&`/`??` rejects every still-open `<`: logical operators never
+ *   sit inside type arguments at any depth.
+ * - A `=`/`;` (`=` of `=>` excluded) rejects every still-open `<` for which
+ *   it sits at that candidate's own top level — same angle depth `d`, and
+ *   outside every group: `low`, the last position whose `()[]{}` balance is
+ *   strictly lower, before the `<`. So `test<a = b>(c)` and `test<a; b>(c)`
+ *   are comparisons, while `test<{a: () => T; b: U}>(c)` and
+ *   `test<<T = K>(x: T) => void>(c)` count.
+ * Buckets index open `<`s by angle depth so each separator reaches exactly
+ * the candidates it invalidates; every `<` resolves once.
  */
-export interface AngleScan {
-  readonly close: Int32Array;
-  readonly depth: Int32Array;
-  readonly low: Int32Array;
-  readonly hard: Int32Array;
-  readonly soft: Int32Array;
-}
-
-export function angleScan(code: string): AngleScan {
+export function angleScan(code: string): Int32Array {
   const n = code.length;
-  const close = new Int32Array(n).fill(-1);
-  const depth = new Int32Array(n);
-  const low = new Int32Array(n).fill(-1);
-  const hard = new Int32Array(n);
-  const soft = new Int32Array(n);
+  const end = new Int32Array(n).fill(-1);
+  const balance = new Int32Array(n);
   const angles: number[] = [];
   const lower: number[] = [];
-  const balance = new Int32Array(n);
+  const open = new Set<number>();
+  const buckets = new Map<number, number[]>();
   let d = 0;
   let g = 0;
   for (let k = 0; k < n; k += 1) {
@@ -49,62 +40,41 @@ export function angleScan(code: string): AngleScan {
     if (c === '<') {
       angles.push(k);
       d += 1;
+      open.add(k);
+      const bucket = buckets.get(d);
+      if (bucket === undefined) buckets.set(d, [k]);
+      else bucket.push(k);
     } else if (c === '>' && code.charAt(k - 1) !== '=') {
       const i = angles.pop();
-      if (i !== undefined) close[i] = k;
+      if (i !== undefined && open.delete(i)) end[i] = k + 1;
       d -= 1;
     }
-    depth[k] = d;
     if (c === '(' || c === '[' || c === '{') g += 1;
     else if (c === ')' || c === ']' || c === '}') g -= 1;
     balance[k] = g;
     while (lower.length > 0 && (balance[lower[lower.length - 1] ?? k] ?? g) >= g) lower.pop();
-    low[k] = lower.length === 0 ? -1 : lower[lower.length - 1] ?? -1;
+    const lowK = lower.length === 0 ? -1 : (lower[lower.length - 1] ?? -1);
     lower.push(k);
+    if (c === ';' || (c === '=' && code.charAt(k + 1) !== '>')) {
+      const bucket = buckets.get(d);
+      while (bucket !== undefined && bucket.length > 0 && (bucket[bucket.length - 1] ?? -1) > lowK) {
+        open.delete(bucket.pop() ?? -1);
+      }
+    } else if ((c === '|' || c === '&' || c === '?') && code.charAt(k + 1) === c) {
+      open.clear();
+    }
   }
-  let nextHard = n;
-  let nextSoft = n;
-  for (let k = n - 1; k >= 0; k -= 1) {
-    hard[k] = nextHard;
-    soft[k] = nextSoft;
-    const c = code.charAt(k);
-    if ((c === '|' || c === '&' || c === '?') && code.charAt(k + 1) === c) nextHard = k;
-    if ((c === '=' && code.charAt(k + 1) !== '>') || c === ';') nextSoft = k;
-  }
-  return { close, depth, low, hard, soft };
-}
-
-/**
- * End just past a type-argument list opening at `from` (the `<`), or -1 when
- * the span is not a plausible type-argument list, all out of `scan`: the `<`
- * must pair with a `>` (`close`), no `||`/`&&`/`??` may sit inside (`hard`),
- * and a `=`/`;` rejects only at the candidate's own top level — `depth` for
- * the angle nesting, `low` for the group floor. So `test<a = b>(c)` and
- * `test<a; b>(c)` are comparisons, while `test<{a: () => T; b: U}>(c)` and
- * `test<<T = K>(x: T) => void>(c)` count.
- */
-function typeArgsEnd(code: string, from: number, scan: AngleScan): number {
-  const close = scan.close[from] ?? -1;
-  if (close < 0 || (scan.hard[from] ?? code.length) < close) return -1;
-  for (let p = scan.soft[from] ?? code.length; p < close; p = scan.soft[p] ?? code.length) {
-    if (scan.depth[p] === scan.depth[from] && (scan.low[p] ?? -1) < from) return -1;
-  }
-  return close + 1;
+  return end;
 }
 
 /** Opening `(` of a call after optional type arguments or a tagged-table template. */
-export function callOpen(code: string, from: number, scan: AngleScan | null): { open: number; tagged: boolean } | undefined {
+export function callOpen(code: string, from: number, scan: Int32Array | null): { open: number; tagged: boolean } | undefined {
   let tagged = false;
   let atOpen = from;
   if (code.charAt(atOpen) === '<') {
     // Type arguments sit adjacent to the callee: a space before `<` is a comparison.
     if (scan === null) return undefined;
-    const close = scan.close[atOpen] ?? -1;
-    if (close < 0) return undefined;
-    // A comparison can pair with a far `>`: only a call or a tagged table can follow.
-    const after = code.charAt(skipWs(code, close + 1));
-    if (after !== '(' && after !== '`') return undefined;
-    const end = typeArgsEnd(code, atOpen, scan);
+    const end = scan[atOpen] ?? -1;
     if (end < 0) return undefined;
     atOpen = skipWs(code, end);
   } else {
@@ -152,15 +122,19 @@ export function paramAnnotation(code: string, open: number, close: number): bool
 /**
  * True when a `:` follows the `)` at `close`: a return type, so the head is a
  * method signature, not a call. A `:` after `)` is otherwise only valid as
- * the false branch of a ternary, which needs a `?` before `head` (`?.`, `??`
- * and `?:` do not count). The lookback skips balanced `()`/`[]`/`{}` spans —
- * a closed callback body belongs to an earlier argument, not to the current
- * expression — so a `:` after `)` in a nested conditional still reaches its
- * `?`; an unclosed `(`/`[`/`{`, a `;`, or the start of the text ends it.
+ * the false branch of a ternary, which needs a `?` that is not already
+ * claimed (`?.`, `??` and `?:` do not count). The lookback skips balanced
+ * `()`/`[]`/`{}` spans — a closed callback body belongs to an earlier
+ * argument — and tracks the ternary pairing at this level: each `:` is
+ * claimed by the next unclaimed `?` to its left, so a `?` that already owns
+ * a conditional type or an inner ternary's `:` cannot reach the colon after
+ * `)`; an unclaimed `?` can. An unclosed `(`/`[`/`{`, a `;`, or the start of
+ * the text ends it.
  */
 export function returnType(code: string, close: number, head: number): boolean {
   if (code.charAt(skipWs(code, close + 1)) !== ':') return false;
   let depth = 0;
+  let pending = 0;
   for (let k = head - 1; k >= 0; k -= 1) {
     const c = code.charAt(k);
     if (c === ')' || c === ']' || c === '}') depth += 1;
@@ -169,9 +143,13 @@ export function returnType(code: string, close: number, head: number): boolean {
       depth -= 1;
     } else if (depth === 0) {
       if (c === ';') break;
-      if (c === '?') {
+      if (c === ':') pending += 1;
+      else if (c === '?') {
         const next = code.charAt(skipWs(code, k + 1));
-        if (next !== '.' && next !== '?' && next !== ':' && code.charAt(k - 1) !== '?') return false;
+        if (next !== '.' && next !== '?' && next !== ':' && code.charAt(k - 1) !== '?') {
+          if (pending === 0) return false;
+          pending -= 1;
+        }
       }
     }
   }

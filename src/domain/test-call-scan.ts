@@ -10,7 +10,6 @@
 
 import { at } from './types.js';
 import { angleScan, callOpen, paramAnnotation, returnType } from './test-call-head.js';
-import type { AngleScan } from './test-call-head.js';
 import { arrowFollows, optionObjectStart, readObject, skipWs } from './test-option-object.js';
 import type { OptionHit } from './test-option-object.js';
 
@@ -71,7 +70,7 @@ const accepted = (f: Frame, h: OptionHit): boolean => !GENERIC.has(f.call?.name 
 
 function collectHeads(code: string): Map<number, { call: TestCall; curried: boolean }> {
   const heads = new Map<number, { call: TestCall; curried: boolean }>();
-  let scan: AngleScan | null = null;
+  let scan: Int32Array | null = null;
   for (const m of code.matchAll(HEAD_RE)) {
     if (DECL_BEFORE.test(code.slice(Math.max(0, m.index - 16), m.index))) continue;
     const mods = at(m, 2)
