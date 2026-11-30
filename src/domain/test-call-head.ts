@@ -7,7 +7,7 @@
 
 import { skipWs } from './test-option-object.js';
 
-const isWs = (c: string): boolean => c === ' ' || c === '\n' || c === '\t' || c === '\r';
+const isWs = (c: string): boolean => /\s/u.test(c);
 
 /**
  * One lexical pass resolving every `<` to the end just past its
