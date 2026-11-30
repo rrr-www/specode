@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Run public-hygiene scans for refs supplied by git's pre-push hook. */
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -40,10 +40,11 @@ async function scan(args) {
 
 // Environment for remote queries: the repository's effective git config is
 // re-injected minus URL-rewriting rules (url.*.insteadOf / pushInsteadOf) and
-// include directives that could smuggle them back. Credential helpers,
-// http.extraHeader, proxies and everything else pass through so remotes that
-// need authentication still answer.
-const CONFIG_DROP = /^(?:url\..*\.(?:insteadof|pushinsteadof)|include(?:if)?\..*\.path)$/i;
+// include directives, which env-scoped config cannot resolve anyway — the
+// values they expand to are already present in the flattened --list output.
+// Credential helpers, http.extraHeader, proxies and everything else pass
+// through so remotes that need authentication still answer.
+const CONFIG_DROP = /^(?:url\..*\.(?:insteadof|pushinsteadof)|include(?:if\..*)?\.path)$/i;
 
 async function remoteQueryEnv() {
   const env = {};
@@ -53,23 +54,25 @@ async function remoteQueryEnv() {
   }
   env.GIT_CONFIG_NOSYSTEM = '1';
   env.GIT_CONFIG_GLOBAL = devNull;
+  // --null emits one NUL-terminated `key\nvalue` record per entry, so values
+  // containing newlines (e.g. multi-line credential helpers) stay intact.
   let entries = [];
   try {
-    const result = await execFileAsync('git', ['config', '--list'], {
+    const result = await execFileAsync('git', ['config', '--null', '--list'], {
       cwd: process.cwd(),
       shell: false,
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
     });
-    entries = result.stdout.split('\n').filter(Boolean);
+    entries = result.stdout.split('\0').filter(Boolean);
   } catch {
     entries = [];
   }
   const kept = [];
-  for (const line of entries) {
-    const eq = line.indexOf('=');
-    const key = eq === -1 ? line : line.slice(0, eq);
-    if (!CONFIG_DROP.test(key)) kept.push([key, eq === -1 ? 'true' : line.slice(eq + 1)]);
+  for (const record of entries) {
+    const sep = record.indexOf('\n');
+    const key = sep === -1 ? record : record.slice(0, sep);
+    if (!CONFIG_DROP.test(key)) kept.push([key, sep === -1 ? 'true' : record.slice(sep + 1)]);
   }
   env.GIT_CONFIG_COUNT = String(kept.length);
   kept.forEach(([key, value], i) => {
@@ -83,24 +86,32 @@ async function remoteQueryEnv() {
 // stale after the push target is switched, so they are never trusted as a
 // scan base. Returns null when the remote cannot be queried.
 // Git's own rule: a colon before the first slash means an SSH "host:path"
-// destination (scheme URLs and scp syntax alike), while a lone drive letter
-// like C:\ or C:/ stays a local path. Anything else resolves against the
-// worktree before the query moves to a neutral directory.
+// destination (scheme URLs and scp syntax alike). The lone drive-letter
+// exception (C:\ or C:/) is a Windows-only interpretation — on Linux a
+// single-letter name like "a:/srv/repo.git" is an SSH host alias, not a
+// path. Anything else resolves against the worktree.
 function isRemoteSpecifier(target) {
   const colon = target.indexOf(':');
   if (colon === -1) return false;
-  if (colon === 1 && /[\\/]/.test(target.charAt(2))) return false;
+  if (process.platform === 'win32' && colon === 1 && /[a-z]/i.test(target.charAt(0)) && /[\\/]/.test(target.charAt(2))) return false;
   const slash = target.indexOf('/');
   return slash === -1 || colon < slash;
 }
 
 async function listRemote(target) {
   let out;
+  // Point GIT_DIR at an empty directory: that stops repository discovery so
+  // the worktree's local config (and its URL rewrites) cannot apply, while
+  // the process still runs from the worktree so relative paths in connection
+  // config — e.g. `core.sshCommand = ssh -i .git/deploy_key` — resolve the
+  // same way they do for the real push.
   const query = isRemoteSpecifier(target) ? target : resolve(process.cwd(), target);
+  const env = await remoteQueryEnv();
+  env.GIT_DIR = mkdtempSync(join(tmpdir(), 'specode-remote-query-'));
   try {
     const result = await execFileAsync('git', ['ls-remote', '--symref', query], {
-      cwd: tmpdir(),
-      env: await remoteQueryEnv(),
+      cwd: process.cwd(),
+      env,
       shell: false,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
