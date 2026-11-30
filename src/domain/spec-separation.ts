@@ -77,14 +77,17 @@ export function specChangeSets(
 
 // ---------- known non-implementation paths ----------
 //
-// GitHub reads these paths as repository metadata, never as code: whole
-// template directories under `.github/`, and single metadata files at the
-// root, `docs/` or `.github/` (license/readme family, community-health
-// files, sponsorship links, citation info). A preset may rate `.github/**`
-// tier2 — they stay high-risk for the auto-merge gate — but they are not
-// "the implementation a spec constrains", so they are not impl candidates
-// here. Anything not on this list keeps counting as impl: an unknown
-// `.github/` file is the conservative side.
+// GitHub reads these paths as repository metadata, never as code: the file
+// forms it treats as templates inside each `.github/` template directory
+// (direct children only — YAML issue/discussion forms, markdown issue and
+// pull-request templates, the chooser config), and single metadata files
+// at the root, `docs/` or `.github/` (license/readme family, community-
+// health files, sponsorship links, citation info). A preset may rate
+// `.github/**` tier2 — they stay high-risk for the auto-merge gate — but
+// they are not "the implementation a spec constrains", so they are not
+// impl candidates here. Anything not on this list keeps counting as impl:
+// a helper script inside a template directory is an unknown `.github/`
+// file like any other — the conservative side.
 
 const GITHUB_META_FILES = new Set([
   'citation.cff',
@@ -112,19 +115,25 @@ const GITHUB_META_FILES = new Set([
   'unlicense',
 ]);
 
-const GITHUB_TEMPLATE_DIRS = [
-  '.github/discussion_template/',
-  '.github/issue_template/',
-  '.github/pull_request_template/',
-] as const;
+// Per template directory, the extensions GitHub reads there — a direct
+// child with one of these names is metadata, anything else in the same
+// directory (helper scripts, nested paths, other extensions) is not.
+// `config.yml` (the chooser config) falls out of the `.yml` entry.
+const GITHUB_TEMPLATE_DIRS: Record<string, readonly string[]> = {
+  '.github/discussion_template/': ['.yml', '.yaml'],
+  '.github/issue_template/': ['.md', '.yml', '.yaml'],
+  '.github/pull_request_template/': ['.md'],
+};
 
 /** True when a root-relative path is GitHub metadata that can never be implementation code. */
 export function isGithubNonImplPath(path: PosixPath): boolean {
   const s = (path as string).toLowerCase();
-  if (GITHUB_TEMPLATE_DIRS.some((d) => s.startsWith(d))) return true;
   const slash = s.lastIndexOf('/');
   const dir = slash < 0 ? '' : s.slice(0, slash + 1);
-  return (dir === '' || dir === 'docs/' || dir === '.github/') && GITHUB_META_FILES.has(s.slice(slash + 1));
+  const name = s.slice(slash + 1);
+  const exts = GITHUB_TEMPLATE_DIRS[dir];
+  if (exts !== undefined) return exts.some((ext) => name.endsWith(ext));
+  return (dir === '' || dir === 'docs/' || dir === '.github/') && GITHUB_META_FILES.has(name);
 }
 
 const LISTED = 3;
