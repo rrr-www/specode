@@ -194,6 +194,20 @@ jobs:
           SPECODE_AUTOMERGE_DISARM: 'on'
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         run: specode ci --no-llm --base "\${BASE_SHA}" || true
+      # The automerge_disarm output must show a confirmed state for a
+      # same-repository PR; an empty value (a gate that crashed under \`|| true\`)
+      # or a failure fails this check instead of merging on a stale reservation.
+      # Runs BEFORE the enable step: a failed confirmation aborts the job, so
+      # auto-merge is never armed while the reservation state is unknown.
+      - name: confirm the stale-reservation disarm
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          DISARM: \${{ steps.gate.outputs.automerge_disarm }}
+        run: |
+          case "\${DISARM}" in
+            disarmed|unarmed|head_moved|fresh) exit 0 ;;
+            *) echo "auto-merge disarm was not confirmed: \${DISARM:-no output}" >&2; exit 1 ;;
+          esac
       # --match-head-commit: GitHub refuses the request unless the PR head is
       # still the commit this run verified. A fork pull request gets a
       # read-only GITHUB_TOKEN, so only a same-repository head arms.
@@ -205,16 +219,4 @@ jobs:
           PR_NUMBER: \${{ github.event.pull_request.number }}
           HEAD_SHA: \${{ github.event.pull_request.head.sha }}
         run: gh pr merge "\${PR_NUMBER}" --auto --squash --match-head-commit "\${HEAD_SHA}"
-      # The automerge_disarm output must show a confirmed state for a
-      # same-repository PR; an empty value (a gate that crashed under \`|| true\`)
-      # or a failure fails this check instead of merging on a stale reservation.
-      - name: confirm the stale-reservation disarm
-        if: github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          DISARM: \${{ steps.gate.outputs.automerge_disarm }}
-        run: |
-          case "\${DISARM}" in
-            disarmed|unarmed|head_moved|fresh) exit 0 ;;
-            *) echo "auto-merge disarm was not confirmed: \${DISARM:-no output}" >&2; exit 1 ;;
-          esac
 `;
