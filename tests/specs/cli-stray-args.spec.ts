@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { COMMANDS, parseCli, UsageError, USAGE, usageFailure } from '../../src/cli/args.js';
+import { commandUsageText } from '../../src/cli/usage-commands-ja.js';
 
 function usageErrorOf(argv: readonly string[]): UsageError {
   try {
@@ -51,18 +52,42 @@ describe('stray positionals before `--`', () => {
   });
 });
 
-describe('USAGE — environment variables', () => {
-  it('documents the variables of ci, mutate and evidence', () => {
+describe('environment variable documentation', () => {
+  it('the global usage stays an index: language selection plus a pointer to per-command help', () => {
+    // The variable lists live with the commands that read them; the global
+    // help only names the global one and says where the details went.
+    expect(USAGE).toContain('SPECODE_LANG');
+    expect(USAGE).toContain('specode help <command>');
+  });
+
+  it('`help ci` documents the variables ci reads', () => {
+    const topic = commandUsageText('ci', 'en');
     for (const name of [
+      'GITHUB_TOKEN',
       'GITHUB_OUTPUT',
       'SPECODE_CI_COMMENT=off',
-      'SPECODE_PASS_ENV',
-      'GH_TOKEN',
-      'ACTIONS_RUNTIME_TOKEN',
-      'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
-      'SPECODE_LLM_API_KEY',
+      'SPECODE_AUTOMERGE_DISARM',
+      'GITHUB_EVENT_PATH',
+      'GITHUB_STEP_SUMMARY',
+      'SPECODE_BOT_LOGIN',
     ]) {
-      expect(USAGE, name).toContain(name);
+      expect(topic, name).toContain(name);
+    }
+  });
+
+  it('`help mutate` and `help evidence` document the secret pass-through variables', () => {
+    for (const command of ['mutate', 'evidence']) {
+      const topic = commandUsageText(command, 'en');
+      for (const name of [
+        'SPECODE_PASS_ENV',
+        'GH_TOKEN',
+        'ACTIONS_RUNTIME_TOKEN',
+        'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
+        'SPECODE_LLM_API_KEY',
+        'GIT_CONFIG_PARAMETERS',
+      ]) {
+        expect(topic, `${command}:${name}`).toContain(name);
+      }
     }
   });
 });

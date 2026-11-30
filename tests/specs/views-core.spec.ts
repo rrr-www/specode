@@ -122,6 +122,15 @@ describe('initView', () => {
     expect(out.stderr).toContain('.claude/settings.json');
   });
 
+  it('text renders warnings as warnings (⚠), never as the error marker (✖)', () => {
+    // init exits 0 with warnings; an ✖ block on a successful run reads as a failure.
+    const out = initView.text({ ...base, warnings: [warning()] }, false, 'en');
+    expect(out.stderr).toContain('⚠');
+    expect(out.stderr).not.toContain('✖');
+    expect(out.stderr).toContain('Why');
+    expect(out.stderr).toContain('Fix');
+  });
+
   it('exitCode is always 0', () => {
     expect(initView.exitCode(base)).toBe(0);
   });
@@ -178,7 +187,7 @@ describe('checkView', () => {
     expect((json(checkView.json(p)).stats as Record<string, unknown>).specSeparationViolations).toBe(1);
   });
 
-  it('json: specWeakening and uncoveredSpecFiles are emitted only when present', () => {
+  it('json: specWeakening is always present (empty when clean); uncoveredSpecFiles only when present', () => {
     const withReport = check({
       specWeakening: { findings: [], files: [{ file: toPosixPath('tests/a.spec.ts'), assertionsRemoved: 1, assertionsAdded: 0 }] },
       uncoveredSpecFiles: [toPosixPath('src/x.spec.ts')],
@@ -186,8 +195,9 @@ describe('checkView', () => {
     const doc = json(checkView.json(withReport));
     expect(doc.specWeakening).toEqual({ findings: [], files: [{ file: 'tests/a.spec.ts', assertionsRemoved: 1, assertionsAdded: 0 }] });
     expect(doc.uncoveredSpecFiles).toEqual(['src/x.spec.ts']);
+    // Consumers must not branch on key presence: a clean run emits the empty report.
     const empty = json(checkView.json(check()));
-    expect(empty.specWeakening).toBeUndefined();
+    expect(empty.specWeakening).toEqual({ findings: [], files: [] });
     expect(empty.uncoveredSpecFiles).toBeUndefined();
   });
 

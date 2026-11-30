@@ -61,13 +61,14 @@ describe('spec weakening through check', () => {
     expect(checkView.text(r, false, 'ja').stdout).toContain('マッチャーの弱体化');
   });
 
-  it('no spec change: no report and no new JSON field', async () => {
+  it('no spec change: no report internally, but the JSON field stays present and empty', async () => {
     const d = repo(STRONG);
     writeFileSync(join(d, 'readme.md'), 'x\n');
     const r = (await cmdCheck({ cwd: d })).result;
     expect(r?.pipeline.specWeakening).toBeNull();
     if (r === undefined) return;
-    expect(JSON.parse(checkView.json(r))).not.toHaveProperty('specWeakening');
+    // The key is stable — consumers never branch on its presence.
+    expect(JSON.parse(checkView.json(r)).specWeakening).toEqual({ findings: [], files: [] });
     expect(checkView.text(r, false, 'en').stdout).not.toContain('spec weakening');
   });
 

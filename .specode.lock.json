@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T21:36:17.667Z",
-  "reason": "error-contract spec pins file:line on every emitted violation; spec expectations updated to the anchored values",
+  "lockedAt": "2026-11-30T22:06:46.450Z",
+  "reason": "spec change: check --json always emits specWeakening (empty when clean); init warnings render as ⚠ not ✖; env var docs move from global help to per-command topics; REF_NOT_FOUND leads with a human summary",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -306,9 +306,9 @@
       "testCount": 13
     },
     "tests/specs/cli-stray-args.spec.ts": {
-      "sha256": "7d8a6503f810ccde001c8a26b9eb0f360f819ee09b2ebc3307a3be716c44d901",
-      "lines": 68,
-      "testCount": 6
+      "sha256": "c18138ea8a00c6f0b128362bcc5e6df4542ca1bfcdff2a4046edb50a19e59c1a",
+      "lines": 93,
+      "testCount": 8
     },
     "tests/specs/cli-text-catalogs.spec.ts": {
       "sha256": "43fdfccefefc4bcc0e9b0ce68b06421c85f327dcbc266135af5773fecf7ee6fb",
@@ -491,9 +491,9 @@
       "testCount": 20
     },
     "tests/specs/formatter.spec.ts": {
-      "sha256": "4aa2bd794b3a7d149550c69f20b8c484efb6b640fdcbdd4f1837300c225d8d5f",
-      "lines": 112,
-      "testCount": 8
+      "sha256": "bfc75122b8c7fad259c3adb2efd7bcc7ff0f519d3c0a9e0497ee6e69e4ac3114",
+      "lines": 127,
+      "testCount": 9
     },
     "tests/specs/fs-adapter-dotdot.spec.ts": {
       "sha256": "b6a8e4c16f12ba51ffb73e915be7ebdbfc895e2628ae9d88da1771a5b13366a2",
@@ -831,13 +831,13 @@
       "testCount": 12
     },
     "tests/specs/spec-weakening-card.spec.ts": {
-      "sha256": "e439d9f69d8e8971196b7f66ed25042296ef0fdea285ac1afdac2f9af3a2f084",
-      "lines": 187,
+      "sha256": "cf0d9eaf0d41272063ee37f5e17ab558cdf60049a2b5dedf692cbcadd538d13d",
+      "lines": 191,
       "testCount": 13
     },
     "tests/specs/spec-weakening-pipeline.spec.ts": {
-      "sha256": "5304d7092dc9b01a9f363ad248bdf9ce2783902b6c665f7a92bd54221410c240",
-      "lines": 104,
+      "sha256": "6ed4f9d42f2b83dab068ac09898f1644bcb00b352f32e6435de6618838e69e83",
+      "lines": 105,
       "testCount": 4
     },
     "tests/specs/spec-weakening.spec.ts": {
@@ -906,9 +906,9 @@
       "testCount": 7
     },
     "tests/specs/views-core.spec.ts": {
-      "sha256": "b08c230ed3188513b7d8d4ed30fa41aebb452edd5361319f993dd9e00f57b0ba",
-      "lines": 378,
-      "testCount": 35
+      "sha256": "a2198af7bc1939cd6cc206d723864c5639c44c6c51268fa9cd173cbf3a5ef25f",
+      "lines": 388,
+      "testCount": 36
     },
     "tests/specs/workflow-concurrency.spec.ts": {
       "sha256": "c004e5a003cf52b08048930b07eb701a8768df45a64940f2dcd5c813d6f5504c",

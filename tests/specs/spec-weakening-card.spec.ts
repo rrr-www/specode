@@ -159,7 +159,7 @@ describe('check output: spec weakening notice', () => {
   });
 });
 
-describe('check --json: optional specWeakening field', () => {
+describe('check --json: the specWeakening field is part of the stable report', () => {
   const base = {
     version: 1 as const,
     command: 'check' as const,
@@ -168,10 +168,14 @@ describe('check --json: optional specWeakening field', () => {
     mode: 'enforce' as const,
     riskTier: 'tier1',
     stats: { filesChanged: 1, specFilesLocked: 1, specLockViolations: 0, escapeHatches: 0, boundaryViolations: 0, evidenceViolations: 0, durationMs: 1 },
+    specWeakening: { findings: [], files: [] },
   };
 
-  it('is optional: the existing document still parses', () => {
+  it('is required: a document without it is no longer a valid check report', () => {
+    // Consumers branch on content, never on key presence — the key is always emitted.
+    const { specWeakening: _dropped, ...without } = base;
     expect(checkReportSchema.safeParse(base).success).toBe(true);
+    expect(checkReportSchema.safeParse(without).success).toBe(false);
   });
 
   it('accepts a report and rejects unknown kinds or extra keys (PBT)', () => {

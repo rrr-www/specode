@@ -72,6 +72,21 @@ describe('coded failures (AGENTS.md §4) and the JSON error document', () => {
     expect(gitFailure('REF_NOT_FOUND', 'unknown revision', false).code).toBe('REF_NOT_FOUND');
   });
 
+  it('REF_NOT_FOUND leads with a plain summary naming the ref, keeping the git line for detail', () => {
+    // Raw git stderr ("fatal: ambiguous argument 'x...HEAD'") is jargon first;
+    // the headline must answer "what did I get wrong" in one phrase.
+    const f = gitFailure(
+      'REF_NOT_FOUND',
+      "git diff failed: fatal: ambiguous argument 'nope...HEAD': unknown revision or path not in the working tree.",
+    );
+    expect(f.message).toContain('nope');
+    expect(f.message.indexOf('nope')).toBeLessThan(f.message.indexOf('fatal'));
+    // Refs we cannot pick out still get the generic summary, never bare stderr.
+    const generic = gitFailure('REF_NOT_FOUND', 'git merge-base failed: fatal: Not a valid object name nope');
+    expect(generic.message).not.toBe('git merge-base failed: fatal: Not a valid object name nope');
+    expect(generic.message).toContain('git merge-base failed');
+  });
+
   it('renders code, location, Why, Fix and issues in text, with control bytes stripped', () => {
     const out = formatFailure(
       { code: 'X', message: 'm\x1b[2J', why: 'w', fix: 'f', file: 'a/b.yaml', line: 3, issues: [{ path: 'p', message: 'q', fix: 'r' }] },
