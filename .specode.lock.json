@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:29:00.174Z",
-  "reason": "merge main (PR #8: tier0 auto-merge disarm): relock over the combined spec set",
+  "lockedAt": "2026-11-30T12:10:40.732Z",
+  "reason": "merge main (PR #10: withhold pattern-named secrets from child commands): relock over the combined spec set",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -510,6 +510,11 @@
       "lines": 283,
       "testCount": 22
     },
+    "tests/specs/git-head-blobs.spec.ts": {
+      "sha256": "372c4cbbaf11e2d2dc241406a38ff9d7b189361a736c730e4bc54117c784ccbc",
+      "lines": 208,
+      "testCount": 8
+    },
     "tests/specs/github-adapter-reliability.spec.ts": {
       "sha256": "cca0639fcf6316d359486ada003382e002138f3c43129fdebacd340a8a1ae731",
       "lines": 275,
@@ -878,6 +883,11 @@
     "tests/specs/types.spec.ts": {
       "sha256": "272a8773b5e886836ed4d4a50ac034025b45523e03b2ac3f2f3cc73d1dddfb9b",
       "lines": 48,
+      "testCount": 7
+    },
+    "tests/specs/untracked-content.spec.ts": {
+      "sha256": "d29e0ca25087ef2f5c0535c6f2d0bacd455728fc85ced4c9b1a5312b9f406c9f",
+      "lines": 145,
       "testCount": 7
     },
     "tests/specs/workflow-concurrency.spec.ts": {

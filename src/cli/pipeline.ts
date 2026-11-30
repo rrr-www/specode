@@ -24,7 +24,7 @@ import { evaluateEvidenceGate } from '../domain/evidence.js';
 import type { EvidenceFile } from '../domain/evidence.js';
 import { extractAddedTestNames } from '../domain/decision-card.js';
 import { analyzeSpecWeakening } from '../domain/spec-weakening.js';
-import { toPosixPath } from '../domain/types.js';
+import { dialectForPath, languageOfDialect, toPosixPath } from '../domain/types.js';
 import type { PosixPath, Violation } from '../domain/types.js';
 import {
   buildSpecEntries,
@@ -38,7 +38,7 @@ import {
 } from './pipeline-io.js';
 import type { ManifestState, UnsafeStateFile } from './pipeline-io.js';
 import { loadConfigSources } from './config-sources.js';
-import { showFileAtHead } from '../adapters/git.js';
+import { readFilesAtHead } from '../adapters/git-cat-file.js';
 import type { ConfigSources } from './config-sources.js';
 import { collectBoundaryViolations, collectDiff, lineCountsFor } from './pipeline-diff.js';
 import { configHintArg } from './config-hint.js';
@@ -138,13 +138,28 @@ export async function runPipeline(opts: PipelineOptions): Promise<PipelineResult
   const { config, root, governancePaths } = opts.sources ?? (await loadConfigSources(opts.cwd, opts.configPath));
   const withCard = opts.includeCardData !== false;
   const ack = opts.allowSpecChange ?? false;
-  // git spawns: ls-files ×2 (shared by spec lock, untracked scan and --all
+  const isSpec = specMatcher(config);
+  const escapeLanguages = config.escapeHatches.languages;
+  // An untracked file's bytes matter only where its lines feed a check: the
+  // escape-hatch scan (an enabled dialect) or the spec side. On the card
+  // path every added line is rendered or analyzed, so everything is read.
+  const untrackedContent = withCard
+    ? undefined
+    : (p: PosixPath): boolean => {
+        if (isSpec(p)) return true;
+        const dialect = dialectForPath(p);
+        return dialect !== null && (escapeLanguages === 'auto' || escapeLanguages.includes(languageOfDialect(dialect)));
+      };
+  // git spawns: ls-files (shared by spec lock, untracked scan and --all
   // boundaries), rev-parse (prefix + HEAD), diff. Reads run concurrently.
   const listingP = listRepoFiles(root);
   const unsafeStateFiles: UnsafeStateFile[] = [];
   const [listing, collected, specFiles, manifestState, mutationReport, evidence] = await Promise.all([
     listingP,
-    collectDiff(root, opts.baseRef, listingP.then((l) => l.untracked), { worktree: opts.includeWorktree === true }),
+    collectDiff(root, opts.baseRef, listingP.then((l) => l.untracked), {
+      worktree: opts.includeWorktree === true,
+      ...(untrackedContent !== undefined ? { untrackedContent } : {}),
+    }),
     listingP.then((l) => resolveSpecFiles(root, config, l)),
     loadManifestState(root),
     withCard ? loadMutationReport(root, unsafeStateFiles) : Promise.resolve(null),
@@ -154,10 +169,21 @@ export async function runPipeline(opts: PipelineOptions): Promise<PipelineResult
   // Read the side the diff's added-line numbers refer to: HEAD for a
   // `base...HEAD` diff (uncommitted edits would shift every line number and
   // corrupt the weakening scan and citation checks), the worktree otherwise.
+  // The commit side is fetched in one `cat-file --batch` round trip instead
+  // of one spawn per file; the map also dedupes the spec-text and line-count
+  // consumers, so each HEAD blob is read once.
+  const postPaths = new Set<string>();
+  if (collected.postImage === 'commit') {
+    for (const f of diff.files) {
+      if (f.status === 'deleted') continue;
+      if (withCard || isSpec(f.path) || (f.oldPath !== undefined && isSpec(f.oldPath))) postPaths.add(f.path as string);
+    }
+  }
+  const headTexts = collected.postImage === 'commit' ? await readFilesAtHead(root, [...postPaths]) : undefined;
   const readPost =
-    collected.postImage === 'commit'
-      ? (p: PosixPath) => showFileAtHead(root, p as string)
-      : (p: PosixPath) => readRepoFile(root, p);
+    headTexts === undefined
+      ? (p: PosixPath) => readRepoFile(root, p)
+      : (p: PosixPath) => Promise.resolve(headTexts.get(p as string) ?? null);
 
   const risk = evaluateRiskTierForChanges(
     diff.files.map((f) => ({ path: f.path, oldPath: f.oldPath })),
@@ -175,7 +201,6 @@ export async function runPipeline(opts: PipelineOptions): Promise<PipelineResult
     listing,
   );
 
-  const isSpec = specMatcher(config);
   // A rename counts on BOTH sides: a spec moved out of specPaths is a spec
   // change anchored at its old path; its target is impl only when it carries
   // tier2 weight of its own (edited content at a tier2 path).
