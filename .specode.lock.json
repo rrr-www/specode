@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T11:29:22.446Z",
-  "reason": "hygiene: --exclude flag; pre-push fetches advertised default tip",
+  "lockedAt": "2026-11-30T12:04:13.284Z",
+  "reason": "re-lock committed spec updates; pair timing samples within a round in scaling specs",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -451,8 +451,8 @@
       "testCount": 14
     },
     "tests/specs/escape-hatch-type-context.spec.ts": {
-      "sha256": "ed3cbf34d201c2dee1ed0f6e15429a9e159e7161f7b8534e569c9fd1a5aa3ec3",
-      "lines": 210,
+      "sha256": "d453705f92a9a4652313a1fc8acf3b0b9b5acd3c22cebde4d6cee2bf56200b19",
+      "lines": 219,
       "testCount": 16
     },
     "tests/specs/escape-hatch.spec.ts": {
@@ -836,8 +836,8 @@
       "testCount": 4
     },
     "tests/specs/spec-weakening.spec.ts": {
-      "sha256": "f6d4203a3f8fa9e09f1ddc0c6878843547232fbef22223f6041b21bf55c872cb",
-      "lines": 514,
+      "sha256": "edd9c4e7f0b0b23f9f812991f717a91d67157dd31212727536a74405b5a35539",
+      "lines": 525,
       "testCount": 47
     },
     "tests/specs/state-file.spec.ts": {
@@ -861,8 +861,8 @@
       "testCount": 11
     },
     "tests/specs/test-count-calls.spec.ts": {
-      "sha256": "89f959da5d7a46746b9811672ae8462ad0655d1ceee22fbb99dd1fef16a7f1ea",
-      "lines": 288,
+      "sha256": "480a0eef2525ae749fcdbccc9b88f38130a6da044d97fb6d34027dc16869f8ba",
+      "lines": 310,
       "testCount": 30
     },
     "tests/specs/test-count.spec.ts": {
@@ -876,8 +876,8 @@
       "testCount": 28
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
-      "sha256": "cfdf8b4bedbb5d56f9276535b105e1cb42ecb57daada53960d6f8e3080bed4d5",
-      "lines": 367,
+      "sha256": "00ef655bce207f69c60c39fe04955aa4bee490b13cc3b084c0b49864e8852ede",
+      "lines": 376,
       "testCount": 32
     },
     "tests/specs/ts-program-gen.ts": {

@@ -252,13 +252,24 @@ describe('countLiveTests: type-argument lists on the callee', () => {
       return performance.now() - start;
     };
     timed(make(2000)); // warm up the JIT
+    const atN = make(4000);
+    const at2N = make(8000);
     let single = Number.POSITIVE_INFINITY;
     let double = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < 3; i += 1) {
-      single = Math.min(single, timed(make(4000)));
-      double = Math.min(double, timed(make(8000)));
+    // The two sizes are timed back-to-back inside each round and the order
+    // alternates: a load spike lands on both halves of a pair, so the best
+    // paired bound reflects the true scaling factor. Pooling the sizes'
+    // minimums across rounds can pair a quiet N with a loaded 2N.
+    let bestMargin = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 4; i += 1) {
+      const first = timed(i % 2 === 0 ? atN : at2N);
+      const second = timed(i % 2 === 0 ? at2N : atN);
+      const [n, d] = i % 2 === 0 ? [first, second] : [second, first];
+      single = Math.min(single, n);
+      double = Math.min(double, d);
+      bestMargin = Math.min(bestMargin, d - 3 * n);
     }
-    expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(3 * single + 30);
+    expect(bestMargin, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(30);
     expect(double).toBeLessThan(4000);
     expect(count(make(8000))).toBe(1);
   });
@@ -275,13 +286,24 @@ describe('countLiveTests: type-argument lists on the callee', () => {
       return performance.now() - start;
     };
     timed(make(4000)); // warm up the JIT
+    const atN = make(8000);
+    const at2N = make(16000);
     let single = Number.POSITIVE_INFINITY;
     let double = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < 3; i += 1) {
-      single = Math.min(single, timed(make(8000)));
-      double = Math.min(double, timed(make(16000)));
+    // The two sizes are timed back-to-back inside each round and the order
+    // alternates: a load spike lands on both halves of a pair, so the best
+    // paired bound reflects the true scaling factor. Pooling the sizes'
+    // minimums across rounds can pair a quiet N with a loaded 2N.
+    let bestMargin = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 4; i += 1) {
+      const first = timed(i % 2 === 0 ? atN : at2N);
+      const second = timed(i % 2 === 0 ? at2N : atN);
+      const [n, d] = i % 2 === 0 ? [first, second] : [second, first];
+      single = Math.min(single, n);
+      double = Math.min(double, d);
+      bestMargin = Math.min(bestMargin, d - 3 * n);
     }
-    expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(3 * single + 30);
+    expect(bestMargin, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(30);
     expect(double).toBeLessThan(4000);
     expect(count(make(16000))).toBe(1);
   });
