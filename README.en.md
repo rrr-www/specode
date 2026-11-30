@@ -590,7 +590,12 @@ git config family — `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`,
 `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>` — is withheld too: a config name
 can embed a credentialed URL and a value can carry the `http.*.extraheader`
 token. Every other variable is passed on. Name the ones a suite needs,
-comma-separated: `SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN`.
+comma-separated: `SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN`. To re-allow
+env-injected git config, list the count and every pair it numbers —
+`GIT_CONFIG_COUNT` on its own makes git look for keys it never gets and die
+with `missing config key` (exit 128), so pass
+`SPECODE_PASS_ENV=GIT_CONFIG_COUNT,GIT_CONFIG_KEY_0,GIT_CONFIG_VALUE_0`
+(or `GIT_CONFIG_PARAMETERS` alone).
 The test command runs in its own process group; when specode is interrupted
 (SIGINT/SIGTERM/SIGHUP) or exits, every group it is still running is killed.
 
