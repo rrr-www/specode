@@ -38,7 +38,7 @@ flowchart LR
 導入したら、`specode.yaml` に `language: ja` を足しておくのがおすすめです。
 チーム全員の画面と、PR にコメントされる Decision Card が日本語になります（[設定リファレンスの language](./configuration.md#language表示する言語)）。
 
-> `observe` でも、`specode.yaml`、`.specode.lock.json`、`.github/workflows/` の変更だけは常に止めます。
+> `observe` でも、`specode.yaml`、`.specode.lock.json`、`.github/workflows/`、`.github/actions/`、`action.yml`、`CODEOWNERS` の変更だけは常に止めます。
 > specode の約束事そのものを、黙って変えられないようにするためです。
 
 ## 既存プロジェクトに入れる

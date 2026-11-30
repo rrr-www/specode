@@ -83,7 +83,7 @@ presets: [node-service]
 
 | 名前 | 向いているプロジェクト | 主な中身 |
 | --- | --- | --- |
-| `node-service` | Node.js / TypeScript のサービス | `tests/**`、`*.spec.ts`、`*.test.ts` を守る。`src/domain/**` や `**/auth/**` を tier2 に |
+| `node-service` | Node.js / TypeScript のサービス | `tests/**`、`*.spec.ts`、`*.test.ts` を守る。`src/domain/**`、`**/auth/**`、`.github/**` を tier2 に |
 | `python-lib` | Python のライブラリ | `tests/**`、`test_*.py`、`*_test.py` を守る。`src/**` を tier2 に |
 | `github-action` | GitHub Action | `tests/**` を守る。`.github/workflows/**` や `action.yml` を tier2 に |
 
