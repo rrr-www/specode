@@ -47,6 +47,8 @@ export function angleScan(code: string): Int32Array {
     } else if (c === '>' && code.charAt(k - 1) !== '=') {
       const i = angles.pop();
       if (i !== undefined && open.delete(i)) end[i] = k + 1;
+      const bucket = buckets.get(d);
+      if (bucket !== undefined && bucket[bucket.length - 1] === i) bucket.pop();
       d -= 1;
     }
     if (c === '(' || c === '[' || c === '{') g += 1;
