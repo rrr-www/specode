@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:18:06.741Z",
-  "reason": "pre-push hook spec: a merge of already-public main must not re-scan those commits, but new commits on top must still fail",
+  "lockedAt": "2026-11-30T07:24:33.133Z",
+  "reason": "hygiene scanner spec: a merged push skips commits already on the fallback base but still scans new commits on top",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -656,9 +656,9 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "025f4969dbffb40b6b51e54e6fd9b45bfe35ae425d5adf3bb104ba76c47a8082",
-      "lines": 518,
-      "testCount": 36
+      "sha256": "991f4a4858b31089fd1f33165ba58ad7956043935b53795a872930aa259e9055",
+      "lines": 537,
+      "testCount": 37
     },
     "tests/specs/public-release-export.spec.ts": {
       "sha256": "915eedcfff2052a1c30a7d6e9cdc5cdc3ef4c6f9916a9537c1085edcac6a1b6a",
