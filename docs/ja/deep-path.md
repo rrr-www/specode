@@ -82,6 +82,8 @@ evidence:
   `NPM_TOKEN` や `AWS_SECRET_ACCESS_KEY` のように、名前を `_` で区切った部分が `TOKEN`、`SECRET`、`KEY`、`PASSWORD`
   などと一致する変数や、`TOKEN`、`SECRET`、`PASSWORD` などの語で終わる名前の変数も渡しません。
   `TOKENIZER_MODE` のように `TOKEN` を語の一部として含むだけの名前は、そのまま渡します。
+  環境変数で git に設定を注入する `GIT_CONFIG_COUNT`、`GIT_CONFIG_PARAMETERS`、`GIT_CONFIG_KEY_<n>`、
+  `GIT_CONFIG_VALUE_<n>` も渡しません。設定の名前や値にトークンが入ることがあるためです。
   テストで必要なら `SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN` のように名前を指定します。
 
 ## mutate：テストの強さを確かめる
