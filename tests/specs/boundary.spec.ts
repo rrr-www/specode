@@ -15,6 +15,7 @@ import { parseConfig } from '../../src/domain/config.js';
 import type { BoundaryRule } from '../../src/domain/config.js';
 import { toPosixPath } from '../../src/domain/types.js';
 import { runPipeline } from '../../src/cli/pipeline.js';
+import { rmDirRetry } from './rm-retry.js';
 
 const RULE = {
   name: 'domain-purity',
@@ -492,6 +493,52 @@ describe('pipeline integration', () => {
     const p = await runPipeline({ cwd: repo, boundaryAll: true });
     const files = p.boundaryViolations.map((v) => v.file as string).sort();
     expect(files).toEqual(['src/domain/fresh.ts', 'src/domain/stale.ts']);
+  });
+});
+
+describe('pipeline integration: untracked source file carrying NUL bytes', () => {
+  // The check path reads untracked file bytes only for consumers (escape
+  // dialects, spec files); a NUL in the prefix used to mark the file binary,
+  // hiding it from the boundary scan even though boundary rules apply to
+  // every governed path regardless of escape-hatch language config.
+  let dir: string;
+  const git = (args: readonly string[]) =>
+    execFileSync('git', [...args], { cwd: dir, shell: false, encoding: 'utf8' });
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'specode-boundary-nul-'));
+    git(['init', '-q', '-b', 'main']);
+    git(['config', 'user.email', 't@t.dev']);
+    git(['config', 'user.name', 't']);
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(
+      join(dir, 'specode.yaml'),
+      [
+        'version: 1',
+        'specPaths: ["tests/**"]',
+        'escapeHatches:',
+        '  languages: [python]',
+        'boundaries:',
+        '  - name: no-fs-in-src',
+        '    from: ["src/**"]',
+        '    forbidImports: ["node:fs"]',
+        '',
+      ].join('\n'),
+    );
+    git(['add', '-A']);
+    git(['commit', '-qm', 'base']);
+    // A real NUL inside a string literal; never staged, so it travels the
+    // prefix-sniff path that must not mark a dialect file binary.
+    writeFileSync(join(dir, 'src', 'new.mjs'), "import fs from 'node:fs';\nconst s = '\0';\nexport { fs, s };\n");
+  });
+
+  afterAll(() => {
+    void rmDirRetry(dir);
+  });
+
+  it('is still boundary-scanned even though no escape dialect wants its bytes', async () => {
+    const p = await runPipeline({ cwd: dir, includeCardData: false });
+    expect(p.boundaryViolations.map((v) => v.file as string)).toEqual(['src/new.mjs']);
   });
 });
 

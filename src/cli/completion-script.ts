@@ -6,22 +6,33 @@
 
 import { COMMAND_OPTIONS, COMPLETION_SHELLS, COMMANDS } from './args.js';
 import type { CompletionShell } from './args.js';
+import { HOOK_NAMES } from '../domain/agent-hook.js';
 
 export { COMPLETION_SHELLS, isCompletionShell } from './args.js';
 export type { CompletionShell } from './args.js';
 
 const GLOBAL_FLAGS = ['--json', '--config', '--cwd', '--help', '--version'];
 
+/** Flags whose value is a file path — completed by filename, not a word list. */
+const FILE_FLAGS = ['--config', '--cwd'];
+
+/** Positional candidates per command; everything else completes its flags. */
+const POSITIONALS: Partial<Record<string, readonly string[]>> = {
+  help: COMMANDS,
+  completion: COMPLETION_SHELLS,
+  hook: HOOK_NAMES,
+};
+
 const flagsFor = (cmd: string): string[] =>
   [...GLOBAL_FLAGS, ...Object.keys(COMMAND_OPTIONS[cmd] ?? {}).map((o) => `--${o}`)];
 
-const wordList = (cmd: string): string => (cmd === 'help' ? [...COMMANDS] : cmd === 'completion' ? [...COMPLETION_SHELLS] : flagsFor(cmd)).join(' ');
+const wordList = (cmd: string): string => [...(POSITIONALS[cmd] ?? []), ...flagsFor(cmd)].join(' ');
 
 function bashScript(): string {
   const cases = COMMANDS.map((c) => `    ${c}) COMPREPLY=( $(compgen -W "${wordList(c)}" -- "$cur") ) ;;`).join('\n');
   return `# specode completion for bash — install: specode completion bash >> ~/.bashrc
 _specode() {
-  local cur cmd i w
+  local cur cmd i w prev
   COMPREPLY=()
   cur="\${COMP_WORDS[COMP_CWORD]}"
   cmd=""
@@ -35,6 +46,11 @@ _specode() {
       *) cmd="$w"; break ;;
     esac
   done
+  prev="\${COMP_WORDS[COMP_CWORD-1]}"
+  if [[ "$prev" == "--config" || "$prev" == "--cwd" ]]; then
+    COMPREPLY=( $(compgen -f -- "$cur") )
+    return 0
+  fi
   if [[ -z "$cmd" ]]; then
     COMPREPLY=( $(compgen -W "${COMMANDS.join(' ')} ${GLOBAL_FLAGS.join(' ')}" -- "$cur") )
     return 0
@@ -66,6 +82,10 @@ _specode() {
       *) cmd="\${words[i]}"; break ;;
     esac
   done
+  if [[ "\${words[CURRENT-1]}" == "--config" || "\${words[CURRENT-1]}" == "--cwd" ]]; then
+    _files
+    return
+  fi
   if [[ -z "$cmd" ]]; then
     _describe -t commands 'specode command' commands
     return
@@ -86,7 +106,9 @@ function fishScript(): string {
     `complete -c specode -n '__fish_use_subcommand' -a '${COMMANDS.join(' ')}'`,
   ];
   for (const f of GLOBAL_FLAGS) {
-    lines.push(`complete -c specode -l ${f.slice(2)}`);
+    // -r marks a required option value; with no -a, fish falls back to
+    // filename completion for it.
+    lines.push(`complete -c specode -l ${f.slice(2)}${FILE_FLAGS.includes(f) ? ' -r' : ''}`);
   }
   for (const c of COMMANDS) {
     if (c === 'help' || c === 'completion') continue;
@@ -96,6 +118,7 @@ function fishScript(): string {
   }
   lines.push(`complete -c specode -n '__fish_seen_subcommand_from help' -a '${COMMANDS.join(' ')}'`);
   lines.push(`complete -c specode -n '__fish_seen_subcommand_from completion' -a '${COMPLETION_SHELLS.join(' ')}'`);
+  lines.push(`complete -c specode -n '__fish_seen_subcommand_from hook' -a '${HOOK_NAMES.join(' ')}'`);
   return `${lines.join('\n')}\n`;
 }
 

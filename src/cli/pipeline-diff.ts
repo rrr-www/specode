@@ -12,7 +12,7 @@ import { scopeDiffToRoot } from '../domain/diff-scope.js';
 import { mergeForcedText, textPathBatches } from '../domain/diff-text.js';
 import { dirtyPathsFromPorcelain } from '../domain/evidence-recording.js';
 import type { CommitSha } from '../domain/sha-discipline.js';
-import { comparePaths, toPosixPath } from '../domain/types.js';
+import { comparePaths, dialectForPath, toPosixPath } from '../domain/types.js';
 import type { PosixPath } from '../domain/types.js';
 import { TEXT_PATHS_PER_CALL, getRepoState, getUnifiedDiff, getWorktreeStatus } from '../adapters/git.js';
 import { getWorktreeDiffFromBase } from '../adapters/git-merge-base.js';
@@ -86,7 +86,10 @@ async function untrackedEntry(
     status: 'added',
     addedLines: [],
     removedLineCount: 0,
-    isBinary: prefix?.includes(0) === true,
+    // Same rule neutralizeBinaryContent applies to read content: a source
+    // file a scanner dialect understands stays text even with a NUL byte,
+    // so the boundary scan below still re-reads and checks it.
+    isBinary: dialectForPath(p) === null && prefix?.includes(0) === true,
     hunkCount: 0,
   };
 }

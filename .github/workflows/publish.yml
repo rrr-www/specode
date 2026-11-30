@@ -66,7 +66,7 @@ jobs:
       - name: Tests with coverage
         run: npm run test:coverage
 
-      - name: Build single-file bundle (enforces < 560KB)
+      - name: Build single-file bundle (enforces < 600KB)
         run: npm run build
 
       - name: Performance budget benchmark

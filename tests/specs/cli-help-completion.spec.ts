@@ -117,6 +117,21 @@ describe('completion script generation', () => {
     expect(completionScript('zsh')).toContain('#compdef');
     expect(completionScript('fish')).toContain('complete -c specode');
   });
+
+  it.each(COMPLETION_SHELLS)('%s: `hook` offers its positional hook names', (shell) => {
+    // `specode hook st` must complete to `stop` in every generated script.
+    expect(completionScript(shell)).toContain('stop');
+  });
+
+  it.each(COMPLETION_SHELLS)('%s: --config/--cwd values fall back to filename completion', (shell) => {
+    const script = completionScript(shell);
+    if (shell === 'bash') expect(script).toContain('compgen -f');
+    if (shell === 'zsh') expect(script).toContain('_files');
+    if (shell === 'fish') {
+      expect(script).toContain('-l config -r');
+      expect(script).toContain('-l cwd -r');
+    }
+  });
 });
 
 const has = (name: string): boolean => {
@@ -178,6 +193,13 @@ if (has('bash') && has('zsh')) describe('completion at runtime: global flags may
     ['zsh', zshCompletions],
   ] as const)('%s: no command yet completes command names', (_s, complete) => {
     expect(complete(['specode', '--json', 'ch'])).toContain('check');
+  });
+
+  it.each([
+    ['bash', bashCompletions],
+    ['zsh', zshCompletions],
+  ] as const)('%s: the hook positional completes to its hook names', (_s, complete) => {
+    expect(complete(['specode', 'hook', 'st'])).toContain('stop');
   });
 });
 
