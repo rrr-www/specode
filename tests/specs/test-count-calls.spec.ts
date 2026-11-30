@@ -106,6 +106,15 @@ describe('countLiveTests: only test cases count', () => {
   it('counts tests in every branch of a nested conditional', () => {
     expect(count("isCI ? isWindows ? test('windows', () => {}) : test('linux', () => {}) : test('local', () => {});")).toBe(3);
   });
+  it('does not count a signature that follows an unterminated conditional type', () => {
+    expect(count(
+      'interface Helper<T> {',
+      '  result: T extends string ? string : { value: T }',
+      '  test(): string',
+      '}',
+      "it('real', () => {});",
+    )).toBe(1);
+  });
   it('keeps counting members that run a test, including ones it does not know', () => {
     expect(count("it.each([1, 2])('n %i', (n) => {});", "it.concurrent('a', async () => {});", "test.sequential('b', () => {});")).toBe(3);
     expect(count("it.each<[number]>([1])('n %i', (n) => {});", "it.each<[string, (n: number) => string, boolean, number?]>(rows)('x', () => {});")).toBe(2);
@@ -203,6 +212,18 @@ describe('countLiveTests: type-argument lists on the callee', () => {
     const src = [
       ...Array.from({ length: 8000 }, () => 'expect(test<limit).toBe(true)'),
       ...Array.from({ length: 8000 }, () => 'expect(a > b).toBe(true)'),
+      "it('real', () => {})",
+    ].join('\n');
+    const start = performance.now();
+    const n = count(src);
+    expect(performance.now() - start).toBeLessThan(1500);
+    expect(n).toBe(1);
+  });
+  it('scans comparisons closed by a call-shaped angle across separators in linear time', () => {
+    const src = [
+      ...Array.from({ length: 24000 }, () => 'expect(test<a).toBe(true)'),
+      'f();',
+      ...Array.from({ length: 24000 }, () => 'a > (b); f(); g();'),
       "it('real', () => {})",
     ].join('\n');
     const start = performance.now();

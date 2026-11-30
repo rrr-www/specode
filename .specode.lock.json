@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T00:55:32.970Z",
-  "reason": "fix: shared angle facts; arrow return types and ternary colons are not signatures",
+  "lockedAt": "2026-11-30T01:14:43.478Z",
+  "reason": "spec: conditional-type signatures and angle-close separator scans",
   "files": {
     "AGENTS.md": {
       "sha256": "cbdc43d8b93a8d6f2b48b8541e7b40390c8022f12516d7634d2275c696584ee3",
@@ -826,9 +826,9 @@
       "testCount": 11
     },
     "tests/specs/test-count-calls.spec.ts": {
-      "sha256": "0af68636299abd497787a2ab387403a54c9ae9ae0d8cb403e548218361fb7968",
-      "lines": 213,
-      "testCount": 25
+      "sha256": "d3a5e035e8edd7def50c69fb479bd230e18497e1e00a14882fe84ac77b6e71ec",
+      "lines": 234,
+      "testCount": 27
     },
     "tests/specs/test-count.spec.ts": {
       "sha256": "15d96f04f0ce4ae0603057753ab12e023350a7ece4638be894cabd97d0a19341",
