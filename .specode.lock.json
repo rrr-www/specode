@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T05:00:20.863Z",
-  "reason": "test: spec GitHub metadata paths as non-implementation; pin tier2-only auto-merge rejection",
+  "lockedAt": "2026-11-30T05:06:59.847Z",
+  "reason": "merge: re-lock specs after merging main",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -561,9 +561,9 @@
       "testCount": 23
     },
     "tests/specs/llm-adapter.spec.ts": {
-      "sha256": "924617e3aee33948b9d661c5b3d693ef984b662ed31e241413ab440bbde8ad06",
-      "lines": 345,
-      "testCount": 29
+      "sha256": "9ae39972a726a1f69bcc22cfed02968ab40fcf79e6525515f7ce2558a6b788e1",
+      "lines": 374,
+      "testCount": 30
     },
     "tests/specs/llm-budget-cjk.spec.ts": {
       "sha256": "d12d3ef27db5f16d50ebcfee333779f7b33dc711a9b85220bbdc30bd036dfcea",
