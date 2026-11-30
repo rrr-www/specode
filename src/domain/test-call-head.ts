@@ -132,8 +132,8 @@ export function paramAnnotation(code: string, open: number, close: number): bool
  * a conditional type or an inner ternary's `:` cannot reach the colon after
  * `)`; an unclaimed `?` can. A `:` that introduces an arrow's return type
  * (`(): T =>`) never joins that pairing — it is spotted by the `=>` already
- * passed on this level. An unclosed `(`/`[`/`{`, a `;`, or the start of the
- * text ends it.
+ * passed on this level together with the parameter list right before it.
+ * An unclosed `(`/`[`/`{`, a `;`, or the start of the text ends it.
  */
 export function returnType(code: string, close: number, head: number): boolean {
   if (code.charAt(skipWs(code, close + 1)) !== ':') return false;
@@ -148,9 +148,12 @@ export function returnType(code: string, close: number, head: number): boolean {
       depth -= 1;
     } else if (depth === 0) {
       if (c === ';') break;
-      if (c === ':' && !arrow) pending += 1;
-      else if (c === ':') arrow = false;
-      else if (c === '>' && code.charAt(k - 1) === '=') arrow = true;
+      if (c === ':') {
+        let p = k - 1;
+        while (isWs(code.charAt(p))) p -= 1;
+        if (arrow && code.charAt(p) === ')') arrow = false;
+        else pending += 1;
+      } else if (c === '>' && code.charAt(k - 1) === '=') arrow = true;
       else if (c === '?') {
         const next = code.charAt(skipWs(code, k + 1));
         if (next !== '.' && next !== '?' && next !== ':' && code.charAt(k - 1) !== '?') {
