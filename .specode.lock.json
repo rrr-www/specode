@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T11:28:23.785Z",
-  "reason": "completion: short flags, =-split values, pre-command options; help text assertions",
+  "lockedAt": "2026-11-30T11:29:22.446Z",
+  "reason": "hygiene: --exclude flag; pre-push fetches advertised default tip",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -671,14 +671,14 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "223a04c5d4aca843fd53a38c0d95d840231af64398a8789ab2af782a1443ac7b",
-      "lines": 548,
-      "testCount": 38
+      "sha256": "4063277279f00a2384559f3c0d53b175f7b6a1d74609ecba3c7400f4e1fef67a",
+      "lines": 575,
+      "testCount": 40
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "915eedcfff2052a1c30a7d6e9cdc5cdc3ef4c6f9916a9537c1085edcac6a1b6a",
-      "lines": 630,
-      "testCount": 29
+      "sha256": "a3008bc046554685fc1ec74c3c1eda3da884f37832609125a76629af3641b2ca",
+      "lines": 665,
+      "testCount": 30
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",
