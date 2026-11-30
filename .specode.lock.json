@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:29:00.174Z",
-  "reason": "merge main (PR #8: tier0 auto-merge disarm): relock over the combined spec set",
+  "lockedAt": "2026-11-30T07:48:54.473Z",
+  "reason": "add specode help and completion commands",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -33,7 +33,7 @@
       "testCount": 11
     },
     "tests/e2e/cli.e2e.test.ts": {
-      "sha256": "e82e45700f2ddfa53b42fce01b97113a242fc4d80f9bf7ef627388b73aa61c97",
+      "sha256": "9bab04d73783fae797b1dbf26ceeddee3ad6ce37f09f60d51e5e43d77cf125d2",
       "lines": 640,
       "testCount": 46
     },
@@ -294,6 +294,11 @@
       "sha256": "78e3465aba08a6367ac9fcfcd95292a6b978cecde525a94b8f3303e815f7604b",
       "lines": 213,
       "testCount": 15
+    },
+    "tests/specs/cli-help-completion.spec.ts": {
+      "sha256": "b22986bc54580d93ba29656606e79a2769c18e2543621dfbb827df4cf609e408",
+      "lines": 205,
+      "testCount": 19
     },
     "tests/specs/cli-ja.spec.ts": {
       "sha256": "f904edd4eb3867aa00e4c2cfad326b690234c6727169e9c66ba84fa98fd81c5d",

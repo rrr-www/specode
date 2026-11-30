@@ -166,6 +166,10 @@ export const genericReportSchema = z
     llmFallbackDetail: z.string().optional(),
     /** init --with-hooks: files left untouched, with code / Why / Fix. */
     warnings: z.array(warningJsonSchema).optional(),
+    /** completion: the shell the script was generated for. */
+    shellName: z.string().optional(),
+    /** completion: the generated shell completion script. */
+    script: z.string().optional(),
   })
   .strict();
 
