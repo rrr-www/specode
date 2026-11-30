@@ -79,7 +79,16 @@ evidence:
 - テストがカバレッジやレポートのファイルを書き出す場合は、それらを `.gitignore` に入れておいてください。
   そうしないと、次の記録が断られます。
 - 安全のため、テストのコマンドには `GITHUB_TOKEN` や `SPECODE_LLM_API_KEY` などの秘密の値が渡りません。
-  テストで必要なら `SPECODE_PASS_ENV=GITHUB_TOKEN` のように名前を指定します。
+  `NPM_TOKEN` や `AWS_SECRET_ACCESS_KEY` のように、名前を `_` で区切った部分が `TOKEN`、`SECRET`、`KEY`、`PASSWORD`
+  などと一致する変数や、`TOKEN`、`SECRET`、`PASSWORD` などの語で終わる名前の変数も渡しません。
+  `TOKENIZER_MODE` のように `TOKEN` を語の一部として含むだけの名前は、そのまま渡します。
+  環境変数で git に設定を注入する `GIT_CONFIG_COUNT`、`GIT_CONFIG_PARAMETERS`、`GIT_CONFIG_KEY_<n>`、
+  `GIT_CONFIG_VALUE_<n>` も渡しません。設定の名前や値にトークンが入ることがあるためです。
+  テストで必要なら `SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN` のように名前を指定します。
+  git の設定注入を渡す必要があるときは、`GIT_CONFIG_COUNT` とその個数分の `GIT_CONFIG_KEY_<n>`・`GIT_CONFIG_VALUE_<n>`
+  をまとめて指定します（例: `SPECODE_PASS_ENV=GIT_CONFIG_COUNT,GIT_CONFIG_KEY_0,GIT_CONFIG_VALUE_0`）。
+  `GIT_CONFIG_COUNT` に正の数を指定したのに対応するキー・値がなければ、git が `missing config key`（終了コード 128）で失敗します。
+  `GIT_CONFIG_PARAMETERS` は単独で指定できます。
 
 ## mutate：テストの強さを確かめる
 
