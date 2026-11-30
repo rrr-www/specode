@@ -12,6 +12,17 @@ import { isHookName } from '../domain/agent-hook.js';
 
 const HOOK_WHY = '`hook` takes exactly one hook name, `stop` (the Claude Code Stop hook); any other name would run nothing.';
 const HOOK_FIX = 'Use `specode hook stop` as the hook command.';
+const HELP_WHY = '`help` takes at most one command name; a second argument would be ignored.';
+const HELP_FIX = 'Use `specode help` for the full usage or `specode help <command>` for one command.';
+const COMPLETION_WHY = '`completion` takes exactly one supported shell name; any other value would print no usable script.';
+const COMPLETION_FIX = 'Run `specode completion <shell>` with one of: bash, zsh, fish.';
+
+/** Shells `specode completion <shell>` can emit a script for. */
+export const COMPLETION_SHELLS = ['bash', 'zsh', 'fish'] as const;
+export type CompletionShell = (typeof COMPLETION_SHELLS)[number];
+export function isCompletionShell(name: string): name is CompletionShell {
+  return COMPLETION_SHELLS.some((s) => s === name);
+}
 
 export interface CliArgs {
   readonly command: string | null;
@@ -19,9 +30,9 @@ export interface CliArgs {
   readonly positionals: readonly string[];
 }
 
-type OptionSpec = { type: 'string' | 'boolean'; short?: string; default?: string | boolean };
+export type OptionSpec = { type: 'string' | 'boolean'; short?: string; default?: string | boolean };
 
-const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
+export const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
   json: { type: 'boolean', default: false },
   config: { type: 'string' },
   cwd: { type: 'string' },
@@ -29,7 +40,7 @@ const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
   version: { type: 'boolean', short: 'v', default: false },
 };
 
-const COMMAND_OPTIONS: Record<string, Record<string, OptionSpec>> = {
+export const COMMAND_OPTIONS: Record<string, Record<string, OptionSpec>> = {
   init: {
     greenfield: { type: 'boolean', default: false },
     brownfield: { type: 'boolean', default: false },
@@ -67,6 +78,8 @@ const COMMAND_OPTIONS: Record<string, Record<string, OptionSpec>> = {
     'no-llm': { type: 'boolean', default: false },
     'allow-spec-change': { type: 'boolean', default: false },
   },
+  help: {},
+  completion: {},
 };
 
 export const COMMANDS = Object.keys(COMMAND_OPTIONS);
@@ -160,20 +173,39 @@ export function parseCli(argv: readonly string[]): CliArgs {
   const dd = rest.indexOf('--');
   const flags = [...globals, ...(dd < 0 ? rest : rest.slice(0, dd))];
   const parsed = parse(flags, { ...GLOBAL_OPTIONS, ...COMMAND_OPTIONS[command] }, command);
-  // `hook` takes one positional, a known hook name; anything else is a stray argument.
-  const named = command === 'hook' && isHookName(parsed.positionals[0] ?? '') ? 1 : 0;
+  // `hook`, `help` and `completion` each take one positional, validated
+  // against its own name list; anything else is a stray argument.
+  const first = parsed.positionals[0] ?? '';
+  const named =
+    (command === 'hook' && isHookName(first)) ||
+    (command === 'help' && Object.hasOwn(COMMAND_OPTIONS, first)) ||
+    (command === 'completion' && isCompletionShell(first))
+      ? 1
+      : 0;
   const stray = parsed.positionals[named];
   if (stray !== undefined) {
     const evidence = command === 'evidence';
     const hint = evidence ? ' — put the command to record after `--`' : '';
     throw new UsageError(`unexpected argument "${stray}" for \`${command}\`${hint}`, command, {
       code: 'UNEXPECTED_ARGUMENT',
-      why: command === 'hook'
-        ? HOOK_WHY
-        : `\`${command}\` takes no positional arguments, so the extra argument would have been ignored silently.`,
-      fix: command === 'hook' ? HOOK_FIX : evidence
-        ? 'Put the command to record after `--`: `specode evidence --kind <name> -- <command...>`.'
-        : 'Remove the extra argument (the value of a flag goes right after the flag, e.g. `--base <git-ref>`).',
+      why:
+        command === 'hook'
+          ? HOOK_WHY
+          : command === 'help'
+            ? HELP_WHY
+            : command === 'completion'
+              ? COMPLETION_WHY
+              : `\`${command}\` takes no positional arguments, so the extra argument would have been ignored silently.`,
+      fix:
+        command === 'hook'
+          ? HOOK_FIX
+          : command === 'help'
+            ? HELP_FIX
+            : command === 'completion'
+              ? COMPLETION_FIX
+              : evidence
+                ? 'Put the command to record after `--`: `specode evidence --kind <name> -- <command...>`.'
+                : 'Remove the extra argument (the value of a flag goes right after the flag, e.g. `--base <git-ref>`).',
     });
   }
   const after = dd < 0 ? [] : rest.slice(dd + 1);

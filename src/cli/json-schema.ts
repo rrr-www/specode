@@ -93,6 +93,8 @@ export const checkReportSchema = z
       })
       .strict(),
     specWeakening: specWeakeningJsonSchema.optional(),
+    /** Spec-looking paths added/renamed in the diff that specPaths does not cover (only when detected). */
+    uncoveredSpecFiles: z.array(z.string()).optional(),
   })
   .strict();
 
@@ -166,6 +168,10 @@ export const genericReportSchema = z
     llmFallbackDetail: z.string().optional(),
     /** init --with-hooks: files left untouched, with code / Why / Fix. */
     warnings: z.array(warningJsonSchema).optional(),
+    /** completion: the shell the script was generated for. */
+    shellName: z.string().optional(),
+    /** completion: the generated shell completion script. */
+    script: z.string().optional(),
   })
   .strict();
 

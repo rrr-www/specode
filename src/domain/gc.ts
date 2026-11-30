@@ -7,6 +7,8 @@
 import picomatch from 'picomatch';
 import { comparePaths, toPosixPath } from './types.js';
 import type { PosixPath, Violation } from './types.js';
+import { isTestFilePath } from './change-insights.js';
+import { specGlobs } from './config.js';
 import type { SpecodeConfig } from './config.js';
 import type { SpecLockManifest } from './spec-lock.js';
 import type { MutationReportFile } from './mutation.js';
@@ -19,7 +21,8 @@ export type GcKind =
   | 'missing_lock'
   | 'stale_lock_entry'
   | 'stale_state'
-  | 'orphan_evidence';
+  | 'orphan_evidence'
+  | 'spec_uncovered';
 
 export interface GcFinding extends Violation {
   readonly code: 'GC_ENTROPY';
@@ -66,6 +69,14 @@ function matchesAny(glob: string, files: readonly PosixPath[]): boolean {
   return files.some((f) => is(f));
 }
 
+/** Spec/test-looking paths specPaths does not cover — never spec-locked. */
+export function uncoveredSpecPaths(config: SpecodeConfig, files: readonly PosixPath[]): PosixPath[] {
+  const isSpec = picomatch([...specGlobs(config)], { dot: true });
+  return files.filter((f) => isTestFilePath(f) && !isSpec(f)).sort(comparePaths);
+}
+
+const UNCOVERED_SAMPLE = 5;
+
 /** Scan all configured globs and `.specode` state for accumulated drift. */
 export function collectEntropy(input: GcInput): GcFinding[] {
   const { config, files, manifest, state, headSha } = input;
@@ -108,6 +119,22 @@ export function collectEntropy(input: GcInput): GcFinding[] {
       ),
     );
   }
+  const uncovered = uncoveredSpecPaths(config, files);
+  if (uncovered.length > 0) {
+    const sample = uncovered.slice(0, UNCOVERED_SAMPLE).join(', ');
+    const rest = uncovered.length > UNCOVERED_SAMPLE ? ` (+${uncovered.length - UNCOVERED_SAMPLE} more)` : '';
+    findings.push(
+      mkFinding(
+        'spec_uncovered',
+        'specPaths',
+        `${uncovered.length} spec-looking file(s) are not covered by specPaths: ${sample}${rest}`,
+        'A file that looks like a spec but sits outside specPaths is never spec-locked — silent edits to it are invisible.',
+        'Cover these files with a glob in specPaths in specode.yaml, or rename them so they no longer look like spec files.',
+        toPosixPath('specode.yaml'),
+      ),
+    );
+  }
+
   if (manifest !== null) {
     for (const locked of Object.keys(manifest.files).sort()) {
       if (!isSpec(locked)) {

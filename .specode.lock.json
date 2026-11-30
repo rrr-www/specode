@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:29:00.174Z",
-  "reason": "merge main (PR #8: tier0 auto-merge disarm): relock over the combined spec set",
+  "lockedAt": "2026-11-30T11:54:52.729Z",
+  "reason": "review fixes on top of help/completion and spec-uncovered features",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -33,7 +33,7 @@
       "testCount": 11
     },
     "tests/e2e/cli.e2e.test.ts": {
-      "sha256": "e82e45700f2ddfa53b42fce01b97113a242fc4d80f9bf7ef627388b73aa61c97",
+      "sha256": "9bab04d73783fae797b1dbf26ceeddee3ad6ce37f09f60d51e5e43d77cf125d2",
       "lines": 640,
       "testCount": 46
     },
@@ -294,6 +294,11 @@
       "sha256": "78e3465aba08a6367ac9fcfcd95292a6b978cecde525a94b8f3303e815f7604b",
       "lines": 213,
       "testCount": 15
+    },
+    "tests/specs/cli-help-completion.spec.ts": {
+      "sha256": "f09eb57bce3762ade8ae1bfa4071122fe7049ad1363643757b499d11b856253a",
+      "lines": 250,
+      "testCount": 23
     },
     "tests/specs/cli-ja.spec.ts": {
       "sha256": "f904edd4eb3867aa00e4c2cfad326b690234c6727169e9c66ba84fa98fd81c5d",
@@ -661,14 +666,14 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "223a04c5d4aca843fd53a38c0d95d840231af64398a8789ab2af782a1443ac7b",
-      "lines": 548,
-      "testCount": 38
+      "sha256": "4063277279f00a2384559f3c0d53b175f7b6a1d74609ecba3c7400f4e1fef67a",
+      "lines": 575,
+      "testCount": 40
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "915eedcfff2052a1c30a7d6e9cdc5cdc3ef4c6f9916a9537c1085edcac6a1b6a",
-      "lines": 630,
-      "testCount": 29
+      "sha256": "a3008bc046554685fc1ec74c3c1eda3da884f37832609125a76629af3641b2ca",
+      "lines": 665,
+      "testCount": 30
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",
@@ -809,6 +814,11 @@
       "sha256": "d14a5cff57081f2465e2fe67ecf43dc440f580c0552be7916c783d393cde215b",
       "lines": 273,
       "testCount": 31
+    },
+    "tests/specs/spec-uncovered.spec.ts": {
+      "sha256": "9c9194224803677124e2946c3f6370e4fefa269319387e5ea655736074327700",
+      "lines": 213,
+      "testCount": 12
     },
     "tests/specs/spec-weakening-card.spec.ts": {
       "sha256": "e439d9f69d8e8971196b7f66ed25042296ef0fdea285ac1afdac2f9af3a2f084",

@@ -462,6 +462,41 @@ describe('pre-push hygiene hook', () => {
     expect(result.output).toContain('PUBLIC_HYGIENE_EMAIL');
   });
 
+  it('does not rescan public history when the advertised default tip is not a local object', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    git(source, ['remote', 'rename', 'origin', 'release']);
+
+    // Public history that would fail the metadata scan gets merged into the
+    // pushed feature; the remote then advances one more commit, so its
+    // advertised default tip is not a local object until the hook fetches it.
+    git(seed, ['commit', '-qm', 'chore: published trailer', '--allow-empty', '-m', 'Co-authored-by: legacy <' + 'a@' + 'example.invalid' + '>']);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    git(source, ['fetch', '-q', 'release']);
+    git(source, ['checkout', '-qb', 'feature']);
+    writeFileSync(join(source, 'feature.txt'), 'feature work\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: feature work']);
+    git(source, ['merge', '-qm', 'merge release/main into feature', 'release/main']);
+
+    git(seed, ['commit', '-qm', 'chore: remote advances', '--allow-empty']);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input);
+    expect(result.status).toBe(0);
+  });
+
   it('treats the push as public when any configured push target is a public remote', () => {
     const privateRemote = makeBareRemote();
     const publicRemote = mkdtempSync(join(tmpdir(), 'specode-public-remote-'));

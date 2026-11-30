@@ -68,7 +68,34 @@ async function listRemote(target) {
     else refs.set(entry[2], entry[1]);
   }
   const defaultTip = (headTarget ? refs.get(headTarget) : null) ?? headSha;
-  return { refs, defaultTip };
+  return { refs, defaultTip, defaultRef: headTarget };
+}
+
+async function commitExists(sha) {
+  try {
+    await execFileAsync('git', ['cat-file', '-e', `${sha}^{commit}`], { shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The advertised default tip may not be a local object when the remote moved
+// since the last fetch. Fetching just the default branch makes the commit
+// enumerable so already-public history can be excluded instead of rescanned.
+async function ensureCommit(target, ref, sha) {
+  if (await commitExists(sha)) return true;
+  if (ref) {
+    try {
+      await execFileAsync('git', ['fetch', '--quiet', target, ref], {
+        shell: false,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch {
+      // Offline or an unfetchable ref: the scan below keeps full coverage.
+    }
+  }
+  return await commitExists(sha);
 }
 
 async function mergeBase(a, b) {
@@ -120,22 +147,25 @@ async function main() {
       if (await scan(['--tag', localSha, ...mode]) !== 0) status = 1;
       continue;
     }
-    for (const remote of remotes) {
+    for (const [i, remote] of remotes.entries()) {
       // Only refs the remote itself advertises may narrow the scan. The
-      // baseline is the merge-base with the advertised default tip: commits
-      // already on the remote's default branch are public content, so a merge
-      // of `main` into a pushed branch must not re-scan them — the range is
-      // then exactly what this push publishes beyond the default tip. For a
-      // ref the remote does not have yet this is the same post-fork anchor
-      // the fallback used; with no default tip (or no common ancestor) the
-      // ref tip and then the full-history scan still apply.
+      // baseline is the merge-base with the advertised default tip, and the
+      // tip is also passed as a commit-enumeration exclusion: commits
+      // already on the remote's default branch are public content, so a
+      // merge of `main` into a pushed branch must not re-scan them. That
+      // exclusion is separate from the baseline fallback — a ref resolved
+      // from a post-push checkout cannot be trusted to delimit new commits.
       const tip = remote && remoteRef ? remote.refs.get(remoteRef) : undefined;
-      const baseline = remote?.defaultTip
+      const present =
+        remote?.defaultTip !== undefined && remote?.defaultTip !== null
+          ? await ensureCommit(targets[i], remote.defaultRef, remote.defaultTip)
+          : false;
+      const baseline = remote?.defaultTip && present
         ? (await mergeBase(remote.defaultTip, localSha)) ?? tip
         : tip;
       const base = baseline ?? ZERO;
-      const fallback = remote?.defaultTip && remote.defaultTip !== base ? ['--fallback-base', remote.defaultTip] : [];
-      if (await scan(['--range', `${base}..${localSha}`, ...fallback, ...mode]) !== 0) status = 1;
+      const exclude = remote?.defaultTip && present ? ['--exclude', remote.defaultTip] : [];
+      if (await scan(['--range', `${base}..${localSha}`, ...exclude, ...mode]) !== 0) status = 1;
     }
   }
   process.exit(status);

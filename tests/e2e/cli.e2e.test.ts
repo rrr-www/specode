@@ -322,7 +322,7 @@ describe('cli ux', () => {
   it('an explicit --help wins over --json: usage text, exit 0', () => {
     const r = run(greenfield, ['check', '--help', '--json']);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('Usage: specode <command> [options]');
+    expect(r.stdout).toContain('Usage: specode check');
   });
   it('init fails with INIT_LOCK_FAILED when the lock cannot be generated', () => {
     const d = mkdtempSync(join(tmpdir(), 'specode-e2e-initlock-'));
