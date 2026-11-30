@@ -80,15 +80,17 @@ export async function cmdCi(
   // Resolve the forge before any GitHub wiring: forge:none never touches
   // the GitHub env or API — the Decision Card goes to stdout instead of a
   // comment, so any CI system can gate on the exit code.
-  let forge: Forge = 'github';
+  const envForge = forgeFromEnv(env);
+  let configured: Forge = 'github';
   try {
-    const src = await loadConfigSources(cwd, optString(options, 'config'));
-    const r = resolveForge(src.config.forge, forgeFromEnv(env));
-    forge = r.forge;
-    if (r.warning !== undefined) w.add(r.warning.code, r.warning.message, r.warning.why, r.warning.fix);
+    configured = (await loadConfigSources(cwd, optString(options, 'config'))).config.forge;
   } catch {
-    // A config that fails to load is reported by the pipeline path below.
+    // A config that fails to load is reported by the pipeline path below;
+    // the env's forge intent applies either way.
   }
+  const resolved = resolveForge(configured, envForge);
+  const forge: Forge = resolved.forge;
+  if (resolved.warning !== undefined) w.add(resolved.warning.code, resolved.warning.message, resolved.warning.why, resolved.warning.fix);
 
   const pr = forge === 'github' ? await readPrEvent(env) : null;
   // A merge-queue run certifies the queue commit; it has no PR to comment on.

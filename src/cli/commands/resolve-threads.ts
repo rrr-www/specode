@@ -81,7 +81,7 @@ export async function cmdResolveThreads(
   }
   if ((await commandForge(cwd, optString(options, 'config'), env)) === 'none') {
     const f = forgeUnsupported('resolve-threads');
-    return { error: f.message };
+    return { error: f.message, failure: f };
   }
   const token = env['GITHUB_TOKEN'] !== undefined && env['GITHUB_TOKEN'] !== '' ? env['GITHUB_TOKEN'] : flagToken;
   if (token === undefined || token === '') {

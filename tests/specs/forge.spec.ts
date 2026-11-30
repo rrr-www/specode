@@ -22,6 +22,7 @@ import { cmdCi } from '../../src/cli/commands/ci.js';
 import { ciView } from '../../src/cli/views-core.js';
 import { cmdLearn } from '../../src/cli/commands/learn.js';
 import { cmdResolveThreads } from '../../src/cli/commands/resolve-threads.js';
+import { CliError } from '../../src/cli/errors.js';
 import type { FetchFn } from '../../src/adapters/github.js';
 
 describe('parseConfig: forge', () => {
@@ -139,6 +140,43 @@ describe('cmdCi with forge none', () => {
     expect(result?.markdown).toContain('<!-- specode:decision-card:v1');
   });
 
+  it('SPECODE_FORGE=none still skips the GitHub wiring when the config cannot load', async () => {
+    // A broken config is reported by the pipeline itself; the env's forge
+    // intent must hold either way — no event read, no API call.
+    writeFileSync(join(repo, 'specode.yaml'), 'version: 1\nspecPaths: [broken\n');
+    writeFileSync(
+      join(repo, 'event.json'),
+      JSON.stringify({ pull_request: { number: 1, base: { sha: 'a'.repeat(40) }, head: { sha: 'b'.repeat(40) } } }),
+    );
+    let fetches = 0;
+    const counting: FetchFn = (() => {
+      fetches += 1;
+      throw new Error('must not fetch');
+    }) as FetchFn;
+    let thrown: unknown;
+    try {
+      await quiet(() =>
+        cmdCi(
+          { cwd: repo },
+          {
+            env: {
+              SPECODE_FORGE: 'none',
+              GITHUB_TOKEN: 'leak-check',
+              GITHUB_REPOSITORY: 'o/r',
+              GITHUB_EVENT_PATH: join(repo, 'event.json'),
+            },
+            fetchFn: counting,
+          },
+        ),
+      );
+    } catch (e) {
+      thrown = e;
+    }
+    expect(fetches).toBe(0);
+    expect(thrown).toBeInstanceOf(CliError);
+    git(['checkout', '--', 'specode.yaml']);
+  });
+
   it('SPECODE_FORGE=none keeps GitHub credentials unused', async () => {
     // Even with a token in env, forge none makes no remote call.
     const { result } = await quiet(() => cmdCi({ cwd: repo }, { env: { SPECODE_FORGE: 'none', GITHUB_TOKEN: 'leak-check' }, fetchFn: noFetch }));
@@ -151,8 +189,9 @@ describe('forge none refuses GitHub-only commands clearly', () => {
     const noFetch: FetchFn = () => {
       throw new Error('must not fetch');
     };
-    const { error } = await cmdResolveThreads({ repo: 'o/r', pr: '1' }, { env: { SPECODE_FORGE: 'none', GITHUB_TOKEN: 't' }, fetchFn: noFetch });
+    const { error, failure } = await cmdResolveThreads({ repo: 'o/r', pr: '1' }, { env: { SPECODE_FORGE: 'none', GITHUB_TOKEN: 't' }, fetchFn: noFetch });
     expect(error).toContain('forge');
+    expect(failure?.code).toBe('FORGE_UNSUPPORTED');
   });
 
   it('learn --open-issues fails with a coded FORGE_UNSUPPORTED failure', async () => {
