@@ -41,8 +41,8 @@ const EXACT: readonly (readonly [string, string])[] = [
     '仕様ファイルはコードとの約束です。黙って書き換えると、コードと仕様のつながりが失われます。意図した仕様の変更なら、ロックを作り直し（`specode lock --reason "<理由>"`）、`--allow-spec-change` で承認してください（CI では `spec-change-approved` ラベルからフラグが導かれます）。',
   ],
   [
-    'specode.yaml, its preset files, .specode.lock.json, .gitattributes, and CI workflows are the harness contract — a PR that edits, renames or deletes them can silently weaken or forge every other check.',
-    'specode.yaml とそのプリセット、.specode.lock.json、.gitattributes、CI のワークフローは、specode の約束事そのものです。これらを編集・名前変更・削除する PR は、ほかのすべての検査を黙って弱めたり偽ったりできます。',
+    'specode.yaml, its preset files, .specode.lock.json, .gitattributes, CI workflows and actions, and CODEOWNERS are the harness contract — a PR that edits, renames or deletes them can silently weaken or forge every other check.',
+    'specode.yaml とそのプリセット、.specode.lock.json、.gitattributes、CI のワークフローとアクション、CODEOWNERS は、specode の約束事そのものです。これらを編集・名前変更・削除する PR は、ほかのすべての検査を黙って弱めたり偽ったりできます。',
   ],
   ['Re-run with `--allow-spec-change` to acknowledge an intended governance change (CI derives the flag from the `spec-change-approved` label after human review).', '意図したガバナンスの変更なら、`--allow-spec-change` を付けて再実行してください（CI では、人がレビューしたあと `spec-change-approved` ラベルからフラグが導かれます）。'],
   [

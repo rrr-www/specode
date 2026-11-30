@@ -81,6 +81,97 @@ describe('checkSpecSeparation (pure)', () => {
     expect(v).toEqual([]);
   });
 
+  it('GitHub metadata paths are never implementation — a preset may rate .github/** tier2', () => {
+    const tiers = { tier2: ['**'], tier1: [], tier0: [] };
+    const meta = [
+      '.github/PULL_REQUEST_TEMPLATE.md',
+      '.github/PULL_REQUEST_TEMPLATE/bugfix.txt',
+      '.github/pull_request_template/security.md',
+      'pull_request_template/release.md',
+      'docs/pull_request_template/hotfix.txt',
+      '.github/ISSUE_TEMPLATE/bug.md',
+      '.github/ISSUE_TEMPLATE/config.yml',
+      '.github/ISSUE_TEMPLATE/form.yaml',
+      '.github/DISCUSSION_TEMPLATE/general.yml',
+      '.github/FUNDING.yml',
+      '.github/CONTRIBUTING.md',
+      '.github/README.md',
+      'PULL_REQUEST_TEMPLATE.md',
+      'PULL_REQUEST_TEMPLATE.txt',
+      'docs/ISSUE_TEMPLATE.md',
+      'docs/CODE_OF_CONDUCT.md',
+      'LICENSE',
+      'CITATION.cff',
+    ];
+    for (const file of meta) {
+      const v = checkSpecSeparation({
+        policy: 'tier2',
+        changedSpecFiles: [p('tests/specs/a.spec.ts')],
+        risk: evaluateRiskTier([file, 'tests/specs/a.spec.ts'], tiers),
+        allowSpecChange: false,
+      });
+      expect(v, file).toEqual([]);
+    }
+  });
+
+  it('GitHub paths that are NOT known metadata still count as implementation', () => {
+    const tiers = { tier2: ['**'], tier1: [], tier0: [] };
+    const notMeta = [
+      '.github/dependabot.yml',
+      '.github/labeler.yml',
+      '.github/scripts/deploy.sh',
+      // A template directory only hides the file forms GitHub reads there —
+      // helper scripts, nested paths and wrong-extension files stay impl.
+      '.github/ISSUE_TEMPLATE/validate.mjs',
+      '.github/ISSUE_TEMPLATE/helper.sh',
+      '.github/pull_request_template/merge.py',
+      '.github/DISCUSSION_TEMPLATE/notes.md',
+      '.github/ISSUE_TEMPLATE/nested/deep.md',
+      'docs/pull_request_template/helper.sh',
+    ];
+    for (const file of notMeta) {
+      const v = checkSpecSeparation({
+        policy: 'tier2',
+        changedSpecFiles: [p('tests/specs/a.spec.ts')],
+        risk: evaluateRiskTier([file, 'tests/specs/a.spec.ts'], tiers),
+        allowSpecChange: false,
+      });
+      expect(v.map((x) => x.code), file).toEqual(['SPEC_IMPL_COUPLED']);
+      expect(v[0]?.message).toContain(file);
+    }
+  });
+
+  it('in one template directory: the template is metadata, its helper script still couples', () => {
+    const v = checkSpecSeparation({
+      policy: 'tier2',
+      changedSpecFiles: [p('tests/specs/validate.spec.ts')],
+      risk: evaluateRiskTier(
+        ['.github/ISSUE_TEMPLATE/form.yml', '.github/ISSUE_TEMPLATE/validate.mjs', 'tests/specs/validate.spec.ts'],
+        { tier2: ['**'], tier1: [], tier0: [] },
+      ),
+      allowSpecChange: false,
+    });
+    expect(v.map((x) => x.code)).toEqual(['SPEC_IMPL_COUPLED']);
+    expect(v[0]?.message).toContain('.github/ISSUE_TEMPLATE/validate.mjs');
+    expect(v[0]?.message).not.toContain('form.yml');
+  });
+
+  it('a metadata path does not mask a real impl change in the same diff', () => {
+    const v = checkSpecSeparation({
+      policy: 'tier2',
+      changedSpecFiles: [p('tests/specs/a.spec.ts')],
+      risk: evaluateRiskTier(['.github/PULL_REQUEST_TEMPLATE.md', 'src/domain/x.ts', 'tests/specs/a.spec.ts'], {
+        tier2: ['src/domain/**', '.github/**'],
+        tier1: [],
+        tier0: [],
+      }),
+      allowSpecChange: false,
+    });
+    expect(v).toHaveLength(1);
+    expect(v[0]?.message).toContain('src/domain/x.ts');
+    expect(v[0]?.message).not.toContain('PULL_REQUEST_TEMPLATE');
+  });
+
   it('anchors at a spec file that still exists, not a deleted one', () => {
     const v = checkSpecSeparation({
       policy: 'tier2',

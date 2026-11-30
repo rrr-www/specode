@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:04:06.069Z",
-  "reason": "public-release-export spec: also require the rejection to cite the traversal path, not just 'unsafe git path'",
+  "lockedAt": "2026-11-30T07:11:51.503Z",
+  "reason": "merge main (PR #11: .github/** tier2 + governance): relock over the combined spec set",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -515,6 +515,11 @@
       "lines": 317,
       "testCount": 32
     },
+    "tests/specs/github-governance.spec.ts": {
+      "sha256": "baa9e33fdb0b7cbc2a9aa18a64b2544c8e2ae7f51f86318ceadcb9a6fc90e1ce",
+      "lines": 116,
+      "testCount": 10
+    },
     "tests/specs/github-rate-limit-body.spec.ts": {
       "sha256": "d137f57332dbbb3ed7485bae0782b9d823c8de682780925eec8ea710c7e0cea0",
       "lines": 91,
@@ -721,8 +726,8 @@
       "testCount": 20
     },
     "tests/specs/remediation.spec.ts": {
-      "sha256": "d5ec7304b96f2c6d4cdad8bb8bf1e81e354e72c43e633080099c402c65ad16d8",
-      "lines": 600,
+      "sha256": "650396f2b9264789146f6adf043583c95d3ae8263f935fba1e0d4f863a78a693",
+      "lines": 604,
       "testCount": 44
     },
     "tests/specs/resolve-threads-errors.spec.ts": {
@@ -781,14 +786,14 @@
       "testCount": 17
     },
     "tests/specs/spec-lock.spec.ts": {
-      "sha256": "c89e0766c290686c04dc25d75e11d3482e487cdbee0c5efc44f372090424110b",
-      "lines": 509,
-      "testCount": 51
+      "sha256": "54abd5f1344c807d46ad39f5e67918d7b1f472836ad4d775e41ece5fadca409e",
+      "lines": 518,
+      "testCount": 52
     },
     "tests/specs/spec-separation.spec.ts": {
-      "sha256": "95ec317c0e4c0f751a5448338856d4af6f499844e3068d04909d0eeb41bcfec3",
-      "lines": 459,
-      "testCount": 29
+      "sha256": "5226cb27daceee94f5517bca463d08ea61749474887237b1316045925956acf3",
+      "lines": 550,
+      "testCount": 33
     },
     "tests/specs/spec-test-link-card.spec.ts": {
       "sha256": "6fc49b370cf4994f6e6e49412ca126ea598f42faf06d5673db7786a1329771b6",
