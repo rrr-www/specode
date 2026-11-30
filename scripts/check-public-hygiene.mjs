@@ -450,9 +450,16 @@ async function resolveBase(cwd, base, headSha, fallbackBase) {
 
 async function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = null) {
   const resolvedBase = await resolveBase(cwd, base, headSha, fallbackBase);
+  // Commits already reachable from the fallback base (the remote's default
+  // tip) are public content: a merge of `main` must not rescan them, so they
+  // are excluded from the range regardless of where the base resolved.
+  const excluded =
+    fallbackBase !== null && !ZERO_SHA.test(fallbackBase) && fallbackBase !== resolvedBase && (await commitExists(cwd, fallbackBase))
+      ? ['--not', fallbackBase]
+      : [];
   const commits = ZERO_SHA.test(resolvedBase)
-    ? (await git(cwd, ['rev-list', '--reverse', headSha])).trim().split('\n').filter(Boolean)
-    : (await git(cwd, ['rev-list', '--reverse', `${resolvedBase}..${headSha}`])).trim().split('\n').filter(Boolean);
+    ? (await git(cwd, ['rev-list', '--reverse', headSha, ...excluded])).trim().split('\n').filter(Boolean)
+    : (await git(cwd, ['rev-list', '--reverse', `${resolvedBase}..${headSha}`, ...excluded])).trim().split('\n').filter(Boolean);
   const out = [];
   for (const sha of commits) {
     out.push(...(await metadataViolations(cwd, sha, dev)).out);
