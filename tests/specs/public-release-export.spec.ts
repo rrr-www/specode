@@ -101,8 +101,18 @@ describe('public release export', () => {
     const source = makeSource(false);
     writeFileSync(join(source, 'blob.txt'), 'evil\n');
     const blob = git(source, ['hash-object', '-w', 'blob.txt']).trim();
-    git(source, ['update-index', '--add', '--cacheinfo', `100644,${blob},dir\\..\\outside.txt`]);
-    git(source, ['commit', '-qm', 'chore: add windows traversal path']);
+    // `update-index --cacheinfo` refuses `\` traversal paths on Windows git, so
+    // the evil tree is written raw — a tree can still arrive from elsewhere.
+    const entry = Buffer.concat([Buffer.from('100644 dir\\..\\outside.txt\0'), Buffer.from(blob, 'hex')]);
+    const tree = execFileSync('git', ['hash-object', '-w', '-t', 'tree', '--stdin'], {
+      cwd: source,
+      shell: false,
+      input: entry,
+    })
+      .toString('utf8')
+      .trim();
+    const commit = git(source, ['commit-tree', tree, '-m', 'chore: add windows traversal path']).trim();
+    git(source, ['update-ref', 'HEAD', commit]);
     const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
     const result = exportRelease(source, output);
     expect(result.status).toBe(1);

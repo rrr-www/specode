@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T06:36:07.842Z",
-  "reason": "runner-env spec: prove GIT_CONFIG_PARAMETERS also reaches a real git child (control) and is withheld from the filtered one",
+  "lockedAt": "2026-11-30T06:49:39.068Z",
+  "reason": "public-release-export spec: build the Windows-traversal tree via raw plumbing so the setup works where git refuses \\ in --cacheinfo paths",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -656,8 +656,8 @@
       "testCount": 36
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "ea96481d41c16456d398d42384497b1c5c5e5f27de5c49017161d58598ef1aeb",
-      "lines": 560,
+      "sha256": "f300949bba7c4ccd8cae74e63c328638bef7e50ea402475837604c24e750de1f",
+      "lines": 570,
       "testCount": 27
     },
     "tests/specs/publish-workflow.spec.ts": {
