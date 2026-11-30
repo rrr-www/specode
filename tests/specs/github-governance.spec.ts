@@ -75,6 +75,26 @@ describe('node-service preset — .github/** is never tier0', () => {
     expect(evaluateRiskTier(['docs/a.md', 'README.md'], config.riskTiers).tier).toBe('tier0');
   });
 
+  it('a non-governance .github path still closes the tier0 gate — via tier2 alone, zero violations', () => {
+    const paths = ['.github/PULL_REQUEST_TEMPLATE.md'];
+    const violations = checkGovernanceChanges(paths.map(toPosixPath));
+    expect(violations).toHaveLength(0);
+    const risk = evaluateRiskTier(paths, config.riskTiers);
+    expect(risk.tier).toBe('tier2');
+    const allowed = tier0AutoMergeAllowed({
+      enabled: config.factory.tier0AutoMerge === true,
+      pullRequest: true,
+      certified: true,
+      riskTier: risk.tier,
+      verdict: 'pass',
+      exitCode: 0,
+      violations: violations.length,
+      filesChanged: paths.length,
+      filesOutsideRoot: 0,
+    });
+    expect(allowed).toBe(false);
+  });
+
   for (const paths of [['.github/actions/x/action.yml'], ['.github/CODEOWNERS'], ['.github/actions/setup/action.yml', '.github/CODEOWNERS']]) {
     it(`closes the tier0 auto-merge gate for ${paths.join(' + ')}`, () => {
       const violations = checkGovernanceChanges(paths.map(toPosixPath));

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T02:44:06.936Z",
-  "reason": "fix: protect composite actions, root action and CODEOWNERS as governance",
+  "lockedAt": "2026-11-30T05:00:20.863Z",
+  "reason": "test: spec GitHub metadata paths as non-implementation; pin tier2-only auto-merge rejection",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -516,9 +516,9 @@
       "testCount": 32
     },
     "tests/specs/github-governance.spec.ts": {
-      "sha256": "642c738b0136531837a84c79c4e4e71413b7a4ecc9b7bff89cb56e6a3f05d8e7",
-      "lines": 96,
-      "testCount": 9
+      "sha256": "baa9e33fdb0b7cbc2a9aa18a64b2544c8e2ae7f51f86318ceadcb9a6fc90e1ce",
+      "lines": 116,
+      "testCount": 10
     },
     "tests/specs/github-rate-limit-body.spec.ts": {
       "sha256": "d137f57332dbbb3ed7485bae0782b9d823c8de682780925eec8ea710c7e0cea0",
@@ -791,9 +791,9 @@
       "testCount": 52
     },
     "tests/specs/spec-separation.spec.ts": {
-      "sha256": "95ec317c0e4c0f751a5448338856d4af6f499844e3068d04909d0eeb41bcfec3",
-      "lines": 459,
-      "testCount": 29
+      "sha256": "96226581a1fab5204dad851157ad13a5de79e7b7b8f2eea8866e442e8a72f2d5",
+      "lines": 517,
+      "testCount": 32
     },
     "tests/specs/spec-test-link-card.spec.ts": {
       "sha256": "6fc49b370cf4994f6e6e49412ca126ea598f42faf06d5673db7786a1329771b6",

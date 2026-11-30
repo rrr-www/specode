@@ -81,6 +81,64 @@ describe('checkSpecSeparation (pure)', () => {
     expect(v).toEqual([]);
   });
 
+  it('GitHub metadata paths are never implementation — a preset may rate .github/** tier2', () => {
+    const tiers = { tier2: ['**'], tier1: [], tier0: [] };
+    const meta = [
+      '.github/PULL_REQUEST_TEMPLATE.md',
+      '.github/pull_request_template/security.md',
+      '.github/ISSUE_TEMPLATE/bug.md',
+      '.github/ISSUE_TEMPLATE/config.yml',
+      '.github/DISCUSSION_TEMPLATE/general.yml',
+      '.github/FUNDING.yml',
+      '.github/CONTRIBUTING.md',
+      '.github/README.md',
+      'PULL_REQUEST_TEMPLATE.md',
+      'docs/ISSUE_TEMPLATE.md',
+      'docs/CODE_OF_CONDUCT.md',
+      'LICENSE',
+      'CITATION.cff',
+    ];
+    for (const file of meta) {
+      const v = checkSpecSeparation({
+        policy: 'tier2',
+        changedSpecFiles: [p('tests/specs/a.spec.ts')],
+        risk: evaluateRiskTier([file, 'tests/specs/a.spec.ts'], tiers),
+        allowSpecChange: false,
+      });
+      expect(v, file).toEqual([]);
+    }
+  });
+
+  it('GitHub paths that are NOT known metadata still count as implementation', () => {
+    const tiers = { tier2: ['**'], tier1: [], tier0: [] };
+    for (const file of ['.github/dependabot.yml', '.github/labeler.yml', '.github/scripts/deploy.sh']) {
+      const v = checkSpecSeparation({
+        policy: 'tier2',
+        changedSpecFiles: [p('tests/specs/a.spec.ts')],
+        risk: evaluateRiskTier([file, 'tests/specs/a.spec.ts'], tiers),
+        allowSpecChange: false,
+      });
+      expect(v.map((x) => x.code), file).toEqual(['SPEC_IMPL_COUPLED']);
+      expect(v[0]?.message).toContain(file);
+    }
+  });
+
+  it('a metadata path does not mask a real impl change in the same diff', () => {
+    const v = checkSpecSeparation({
+      policy: 'tier2',
+      changedSpecFiles: [p('tests/specs/a.spec.ts')],
+      risk: evaluateRiskTier(['.github/PULL_REQUEST_TEMPLATE.md', 'src/domain/x.ts', 'tests/specs/a.spec.ts'], {
+        tier2: ['src/domain/**', '.github/**'],
+        tier1: [],
+        tier0: [],
+      }),
+      allowSpecChange: false,
+    });
+    expect(v).toHaveLength(1);
+    expect(v[0]?.message).toContain('src/domain/x.ts');
+    expect(v[0]?.message).not.toContain('PULL_REQUEST_TEMPLATE');
+  });
+
   it('anchors at a spec file that still exists, not a deleted one', () => {
     const v = checkSpecSeparation({
       policy: 'tier2',
