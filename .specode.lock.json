@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T02:27:04.609Z",
-  "reason": "spec: conditional type with parenthesized branch and function-type branch",
+  "lockedAt": "2026-11-30T02:29:30.298Z",
+  "reason": "fix: arrow flag is claimed by its own param list",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",

@@ -133,6 +133,8 @@ export function paramAnnotation(code: string, open: number, close: number): bool
  * `)`; an unclaimed `?` can. A `:` that introduces an arrow's return type
  * (`(): T =>`) never joins that pairing — it is spotted by the `=>` already
  * passed on this level together with the parameter list right before it.
+ * An `=>` whose own parameter list sits between it and the `:` (`? P :
+ * () => x`) belongs to a nested arrow, so its `:` stays in the pairing.
  * An unclosed `(`/`[`/`{`, a `;`, or the start of the text ends it.
  */
 export function returnType(code: string, close: number, head: number): boolean {
@@ -146,6 +148,7 @@ export function returnType(code: string, close: number, head: number): boolean {
     else if (c === '(' || c === '[' || c === '{') {
       if (depth === 0) break;
       depth -= 1;
+      if (depth === 0 && arrow && c === '(' && code.charAt(skipWs(code, k + 1)) === ')') arrow = false;
     } else if (depth === 0) {
       if (c === ';') break;
       if (c === ':') {
