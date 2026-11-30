@@ -133,11 +133,13 @@ describe('readFilesAtHead', () => {
   });
 
   it('a path containing a newline is still read (per-file fallback)', async () => {
+    if (!POSIX) return; // a newline cannot ride a Windows command line to git
     const texts = await readFilesAtHead(repo, ['bad\nname.ts']);
     expect(texts.get('bad\nname.ts')).toBe('export const nl = 1;\n');
   });
 
   it('blobs over one chunk fall back to per-file reads, content intact', async () => {
+    if (!POSIX) return; // a newline cannot ride a Windows command line to git
     const rels = ['src/a.ts', 'src/dir/inner.ts', 'bad\nname.ts'];
     const texts = await readFilesAtHead(repo, rels, { chunkBytes: 1 });
     expect(texts.get('src/a.ts')).toBe('export const a = 1;\nexport const b = 2;\n');

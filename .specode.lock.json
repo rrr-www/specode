@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T08:42:46.939Z",
-  "reason": "consolidate specode-dev state: retire dual-repo machinery, rewrite hygiene rules, Windows-safe spec fixtures",
+  "lockedAt": "2026-11-30T08:47:45.120Z",
+  "reason": "guard newline-path spec cases on Windows (argv cannot carry a newline)",
   "files": {
     "AGENTS.md": {
       "sha256": "d5485a3deb59467d4efab431a461c101e6c23fd760848398743c7728c45d357b",
@@ -516,8 +516,8 @@
       "testCount": 22
     },
     "tests/specs/git-head-blobs.spec.ts": {
-      "sha256": "26e8b4fcccf29198da35b2e9f28c09a79b97722f06f5894e9397ac2a2e422030",
-      "lines": 221,
+      "sha256": "c7ccda5db014c36890a35e88e500d785625bb786858ae948347d3f19be5c4c79",
+      "lines": 223,
       "testCount": 8
     },
     "tests/specs/github-adapter-reliability.spec.ts": {
