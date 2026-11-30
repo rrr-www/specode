@@ -231,6 +231,11 @@ export function evaluateEvidenceGate(
   if (gate.required.length === 0) return [];
   return [
     ...rejectedEvidenceViolations(parsed?.rejected ?? [], path, configArg),
-    ...evaluateEvidence(parsed?.file ?? null, headSha, gate.required, gate.commands ?? {}, configArg),
+    ...evaluateEvidence(parsed?.file ?? null, headSha, gate.required, gate.commands ?? {}, configArg).map((v) => ({
+      ...v,
+      // Kind-level finding: anchored at the evidence file it refers to.
+      file: v.file ?? path,
+      line: v.line ?? 1,
+    })),
   ];
 }

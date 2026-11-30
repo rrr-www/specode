@@ -380,7 +380,9 @@ describe('parseSpecLockManifestDetailed — absent vs invalid', () => {
     expect(v.fix).toContain('specode lock');
     expect(isGovernanceViolation(v)).toBe(true);
     expect(exitCodeFor({ violations: [v], config: { mode: 'observe' } })).toBe(1);
-    expect(invalidLockViolation(toPosixPath('.specode.lock.json'), 'bad').line).toBeUndefined();
+    // Without a parse line the finding anchors at the file's first line:
+    // every violation names file:line so users land somewhere concrete.
+    expect(invalidLockViolation(toPosixPath('.specode.lock.json'), 'bad').line).toBe(1);
   });
 });
 

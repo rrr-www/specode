@@ -152,6 +152,8 @@ function mkViolation(
     code: 'SPEC_LOCK_VIOLATION',
     kind,
     file: path,
+    // File-level finding: anchored at the first line of the file.
+    line: 1,
     message,
     why: WHY,
     fix,

@@ -110,6 +110,8 @@ export function invalidStateViolation(path: string): Violation {
   return {
     code: 'REMEDIATION_STUCK',
     file: rel,
+    // File-level finding: anchored at the first line of the file.
+    line: 1,
     message: 'Remediation state file is present but invalid — refusing to run the loop',
     why: 'The state file is the circuit breaker’s memory; treating a corrupt, oversized or symlinked one as empty would grant fresh LLM attempts (fail open).',
     fix: `Fix the remaining violations manually, then delete ${rel} once a human has reviewed it.`,

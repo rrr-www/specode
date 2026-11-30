@@ -58,7 +58,16 @@ function mkFinding(
   fix: string,
   file?: PosixPath,
 ): GcFinding {
-  return { code: 'GC_ENTROPY', kind, subject, message, why, fix, ...(file !== undefined ? { file } : {}) };
+  return {
+    code: 'GC_ENTROPY',
+    kind,
+    subject,
+    message,
+    why,
+    fix,
+    // File-level finding when the subject is a file: anchored at its first line.
+    ...(file !== undefined ? { file, line: 1 } : {}),
+  };
 }
 
 const DEAD_GLOB_WHY = 'A glob that matches nothing is dead config — it misleads readers into thinking coverage exists.';
