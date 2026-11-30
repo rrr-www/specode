@@ -11,7 +11,7 @@
  * hold the run open either: once the child has exited or been killed, the
  * pipes are abandoned after a short grace period.
  * The command is usually PR-controlled code (a test suite), so it does not
- * inherit the secrets specode itself uses — see `childEnv`.
+ * inherit specode's secrets or any variable named like one — see `childEnv`.
  */
 
 import { spawn } from 'node:child_process';
@@ -64,23 +64,41 @@ export const SECRET_ENV_NAMES: ReadonlySet<string> = new Set([
   'CODESPEC_PUSH_TOKEN',
 ]);
 
+/**
+ * Name parts that mark any other variable as a secret (`NPM_TOKEN`,
+ * `AWS_SECRET_ACCESS_KEY`, `DB_PASSWORD`, `NPM_CONFIG__AUTH`, …). Names are
+ * split on `_`; `PWD` and `SPECODE_PASS_ENV` contain no such part.
+ */
+const SECRET_NAME_PARTS: ReadonlySet<string> = new Set([
+  'TOKEN', 'TOKENS', 'SECRET', 'SECRETS', 'KEY', 'KEYS', 'APIKEY', 'PASSWORD', 'PASSWORDS',
+  'PASSWD', 'PASSPHRASE', 'CREDENTIAL', 'CREDENTIALS', 'AUTH', 'PAT',
+]);
+
+/** Suffixes caught without an underscore (`GITHUBTOKEN`, `MYAPIKEY`); bare `KEY` would hit `MONKEY`. */
+const SECRET_NAME_SUFFIXES: readonly string[] = ['TOKEN', 'SECRET', 'PASSWORD', 'PASSWD', 'APIKEY', 'ACCESSKEY', 'PRIVATEKEY'];
+
+/** Whether a variable is withheld from child commands by default (case-insensitive). */
+export function isSecretEnvName(name: string): boolean {
+  const upper = name.toUpperCase();
+  if (SECRET_ENV_NAMES.has(upper)) return true;
+  if (upper.split('_').some((part) => SECRET_NAME_PARTS.has(part))) return true;
+  return SECRET_NAME_SUFFIXES.some((suffix) => upper.endsWith(suffix));
+}
+
 /** Parse SPECODE_PASS_ENV: comma-separated variable names (trimmed, upper-cased, blanks ignored). */
 export function parsePassEnv(raw: string | undefined): ReadonlySet<string> {
   return new Set((raw ?? '').split(',').map((n) => n.trim().toUpperCase()).filter((n) => n !== ''));
 }
 
 /**
- * Environment for a child command (pure): `env` minus every secret that
- * `env.SPECODE_PASS_ENV` does not allow. Names compare case-insensitively
- * (Windows); non-secret variables are returned untouched.
+ * Environment for a child command (pure): `env` minus every secret
+ * (`isSecretEnvName`) that `env.SPECODE_PASS_ENV` does not allow. Names
+ * compare case-insensitively (Windows); other variables are returned untouched.
  */
 export function childEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> {
   const allowed = parsePassEnv(env['SPECODE_PASS_ENV'] ?? env['CODESPEC_PASS_ENV']);
   return Object.fromEntries(
-    Object.entries(env).filter(([name]) => {
-      const upper = name.toUpperCase();
-      return !SECRET_ENV_NAMES.has(upper) || allowed.has(upper);
-    }),
+    Object.entries(env).filter(([name]) => !isSecretEnvName(name) || allowed.has(name.toUpperCase())),
   );
 }
 
