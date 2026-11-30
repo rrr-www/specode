@@ -139,6 +139,36 @@ describe('public hygiene tree scan', () => {
 
 
 
+
+  it('does not treat the next diff header as added file content', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'aaa.txt'), 'first\n');
+    mkdirSync(join(repo, 'fixtures', 'home', 'alice'), { recursive: true });
+    writeFileSync(join(repo, 'fixtures', 'home', 'alice', 'config.json'), '{\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add several files'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(0);
+  });
+
+
+  it('scans the original blob when Git emits UTF-16 content in a patch', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, '.gitattributes'), 'utf16.txt diff\n');
+    const text = `token=ghp_${'m'.repeat(40)}\n`;
+    writeFileSync(join(repo, 'utf16.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add utf16 text'], { cwd: repo, shell: false });
+    const patch = execFileSync('git', ['show', '--format=', '--no-ext-diff', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' });
+    expect(patch).toContain('+++ b/utf16.txt');
+    expect(patch).not.toContain('Binary files');
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET' && v.file === 'utf16.txt')).toBe(true);
+  });
+
   it('checks every secret-shaped match on a line instead of stopping at a placeholder', () => {
     const repo = makeRepo();
     writeFileSync(join(repo, 'two.txt'), `password=EXAMPLEEXAMPLEEXAMPLE password=${'z'.repeat(32)}\n`);
@@ -253,6 +283,63 @@ describe('public hygiene range scan', () => {
     expect(result.status).toBe(0);
   });
 
+
+  it('detects a secret on an added line that begins like a patch header', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'header.txt'), `++ token=ghp_${'i'.repeat(40)}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add header-like line'], { cwd: repo, shell: false });
+    execFileSync('git', ['rm', '-q', 'header.txt'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: remove header-like line'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
+  it('does not treat a real credential as placeholder merely because it contains example text', () => {
+    const repo = makeRepo();
+    const secret = `${'a'.repeat(20)}example${'b'.repeat(20)}`;
+    writeFileSync(join(repo, 'real.txt'), `password=${secret}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
+  it('detects UTF-16 secrets in files larger than two MiB', () => {
+    const repo = makeRepo();
+    const text = `${'a'.repeat(3 * 1024 * 1024)}\ntoken=ghp_${'j'.repeat(40)}\n`;
+    writeFileSync(join(repo, 'large-utf16.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    const result = scan(['--tree'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
+  it('allows a pushed range that only deletes a forbidden file', () => {
+    const repo = makeRepo();
+    writeFileSync(join(repo, '.env'), 'OLD=value\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add env'], { cwd: repo, shell: false });
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    execFileSync('git', ['rm', '-q', '.env'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: remove env'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(0);
+  });
+
+  it('permits a private-development annotated tag email in dev mode', () => {
+    const repo = makeRepo();
+    execFileSync('git', ['tag', '-a', 'v-dev', '-m', 'dev tag'], {
+      cwd: repo,
+      shell: false,
+      env: { ...process.env, GIT_COMMITTER_EMAIL: 'person@' + 'example.invalid' },
+    });
+    const result = scan(['--tag', 'v-dev', '--dev'], repo);
+    expect(result.status).toBe(0);
+  });
+
   it('detects a binary forbidden-path file added in the pushed range', () => {
     const repo = makeRepo();
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
@@ -263,6 +350,93 @@ describe('public hygiene range scan', () => {
     const result = scan(['--range', `${base}..HEAD`], repo);
     expect(result.status).toBe(1);
     expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_PATH' && v.file === 'keys/cert.p12')).toBe(true);
+  });
+
+  it('does not reject a push that edits then removes a pre-existing credential', () => {
+    const repo = makeRepo();
+    const token = `ghp_${'p'.repeat(40)}`;
+    writeFileSync(join(repo, 'config.txt'), `token=${token}\nkeep=1\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: publish config'], { cwd: repo, shell: false });
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'config.txt'), `token=${token}\nkeep=1\nmigrated=1\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add migration setting'], { cwd: repo, shell: false });
+    writeFileSync(join(repo, 'config.txt'), 'keep=1\nmigrated=1\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: remove dead token'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(0);
+    expect(violations(result.stdout)).toEqual([]);
+  });
+
+  it('flags only lines added by pushed commits in files git diffs as binary', () => {
+    const repo = makeRepo();
+    const published = `token=ghp_${'q'.repeat(40)}\nkeep=1\n`;
+    writeFileSync(join(repo, 'conf.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(published, 'utf16le')]));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: publish utf16 config'], { cwd: repo, shell: false });
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    const updated = `${published}added=1\ntoken=ghp_${'r'.repeat(40)}\n`;
+    writeFileSync(join(repo, 'conf.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(updated, 'utf16le')]));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: extend utf16 config'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    const secrets = violations(result.stdout).filter((v) => v.code === 'PUBLIC_HYGIENE_SECRET' && v.file === 'conf.txt');
+    expect(new Set(secrets.map((v) => v.line))).toEqual(new Set([4]));
+  });
+
+  it('reports the inserted position when a pushed commit duplicates a secret line', () => {
+    const repo = makeRepo();
+    const token = `ghp_${'d'.repeat(40)}`;
+    const utf16 = (text: string) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+    writeFileSync(join(repo, 'dup.txt'), utf16(`token=${token}\nx=1\ntoken=${token}\n`));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: publish utf16 config'], { cwd: repo, shell: false });
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'dup.txt'), utf16(`token=${token}\ntoken=${token}\nx=1\ntoken=${token}\n`));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: duplicate token line'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    const secrets = violations(result.stdout).filter((v) => v.code === 'PUBLIC_HYGIENE_SECRET' && v.file === 'dup.txt');
+    expect(new Set(secrets.map((v) => v.line))).toEqual(new Set([2]));
+  });
+
+  it('flags a secret added after a line containing a newline-like byte', () => {
+    const repo = makeRepo();
+    const token = `ghp_${'e'.repeat(40)}`;
+    const utf16 = (text: string) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+    writeFileSync(join(repo, 'wide.txt'), utf16('name=\u0a42value\nend=1\n'));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: publish wide-char config'], { cwd: repo, shell: false });
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'wide.txt'), utf16(`name=\u0a42value\ntoken=${token}\nend=1\n`));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: add token'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    const secrets = violations(result.stdout).filter((v) => v.code === 'PUBLIC_HYGIENE_SECRET' && v.file === 'wide.txt');
+    expect(new Set(secrets.map((v) => v.line))).toEqual(new Set([2]));
+  });
+
+  it('does not flag an unchanged secret line after removing the first line', () => {
+    const repo = makeRepo();
+    const token = `ghp_${'f'.repeat(40)}`;
+    const utf16 = (text: string) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+    writeFileSync(join(repo, 'shifted.txt'), utf16(`# heading\ntoken=${token}\nendpoint=x\n`));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: publish utf16 config'], { cwd: repo, shell: false });
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'shifted.txt'), utf16(`token=${token}\nendpoint=x\n`));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: drop heading'], { cwd: repo, shell: false });
+    writeFileSync(join(repo, 'shifted.txt'), utf16('endpoint=x\n'));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: drop token'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(0);
   });
 
   it('detects secrets added while resolving a merge commit', () => {
