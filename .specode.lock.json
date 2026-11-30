@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T22:06:46.450Z",
-  "reason": "spec change: check --json always emits specWeakening (empty when clean); init warnings render as ⚠ not ✖; env var docs move from global help to per-command topics; REF_NOT_FOUND leads with a human summary",
+  "lockedAt": "2026-11-30T22:40:00.973Z",
+  "reason": "spec: guarded stop-hook command + agent instruction files + forge:none for ci",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -175,10 +175,15 @@
       "lines": 198,
       "testCount": 20
     },
+    "tests/specs/agent-instructions.spec.ts": {
+      "sha256": "35644ac31cbaf9aaf37fbca16b6da76ccf231023a9b80577feb88a80f5684e8a",
+      "lines": 199,
+      "testCount": 17
+    },
     "tests/specs/agent-settings.spec.ts": {
-      "sha256": "fed0d1c354cadd3df7aafdd2b61965c3e13b52100323a7dc82eabb1e3bd91e55",
-      "lines": 620,
-      "testCount": 45
+      "sha256": "eabfe965c13d803ca9a97f18b9dda149f4f8130e112e5619278649bbdc39083b",
+      "lines": 712,
+      "testCount": 51
     },
     "tests/specs/automerge-disarm.spec.ts": {
       "sha256": "b7b63b349453716f8ac61089d06401e4286f1e2d75aa9cca4f4912a8bdb8618c",
@@ -489,6 +494,11 @@
       "sha256": "48f07200423f82e35e16c94ec97bf0238ace6201fc13cbd98572901a3fa0b52d",
       "lines": 322,
       "testCount": 20
+    },
+    "tests/specs/forge.spec.ts": {
+      "sha256": "cc38df48fff58eeeda5fc2dc760ddeb96ce114a3a53cbfff567baed9c76cc7be",
+      "lines": 165,
+      "testCount": 14
     },
     "tests/specs/formatter.spec.ts": {
       "sha256": "bfc75122b8c7fad259c3adb2efd7bcc7ff0f519d3c0a9e0497ee6e69e4ac3114",
