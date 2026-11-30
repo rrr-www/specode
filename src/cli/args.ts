@@ -8,7 +8,8 @@
  */
 
 import { parseArgs } from 'node:util';
-import { isHookName } from '../domain/agent-hook.js';
+import { HOOK_NAMES, isHookName } from '../domain/agent-hook.js';
+import { suggestName } from '../domain/suggest.js';
 
 const HOOK_WHY = '`hook` takes exactly one hook name, `stop` (the Claude Code Stop hook); any other name would run nothing.';
 const HOOK_FIX = 'Use `specode hook stop` as the hook command.';
@@ -168,7 +169,12 @@ export function parseCli(argv: readonly string[]): CliArgs {
   }
   // Own keys only: `toString` / `constructor` are not commands.
   if (!Object.hasOwn(COMMAND_OPTIONS, command)) {
-    throw new UsageError(`unknown command "${command}" — expected one of: ${COMMANDS.join(', ')}`, null);
+    const hint = suggestName(command, COMMANDS);
+    throw new UsageError(
+      `unknown command "${command}" — expected one of: ${COMMANDS.join(', ')}` +
+        (hint !== null ? ` — did you mean "${hint}"?` : ''),
+      null,
+    );
   }
   const dd = rest.indexOf('--');
   const flags = [...globals, ...(dd < 0 ? rest : rest.slice(0, dd))];
@@ -186,7 +192,9 @@ export function parseCli(argv: readonly string[]): CliArgs {
   if (stray !== undefined) {
     const evidence = command === 'evidence';
     const hint = evidence ? ' — put the command to record after `--`' : '';
-    throw new UsageError(`unexpected argument "${stray}" for \`${command}\`${hint}`, command, {
+    const sug = command === 'hook' ? suggestName(stray, HOOK_NAMES) : null;
+    const meant = sug !== null ? ` — did you mean "${sug}"?` : '';
+    throw new UsageError(`unexpected argument "${stray}" for \`${command}\`${hint}${meant}`, command, {
       code: 'UNEXPECTED_ARGUMENT',
       why:
         command === 'hook'
@@ -234,7 +242,10 @@ function parse(args: readonly string[], options: Record<string, OptionSpec>, com
     // node's unknown-option hint ends `as in '-- "--x"` and never closes the
     // single quote it opened — repair the punctuation before showing it.
     const msg = (e instanceof Error ? e.message : String(e)).replace(/(as in '-- "[^"]+")$/, "$1'");
-    throw new UsageError(msg, command);
+    // `Unknown option '--bas'` → point at the closest valid long option.
+    const unknown = /^Unknown option '--([\w-]+)'/.exec(msg)?.[1];
+    const sug = unknown !== undefined ? suggestName(unknown, Object.keys(options)) : null;
+    throw new UsageError(msg + (sug !== null ? ` — did you mean '--${sug}'?` : ''), command);
   }
 }
 

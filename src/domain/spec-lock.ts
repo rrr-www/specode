@@ -177,7 +177,7 @@ export function verifySpecLock(
   for (const [pathStr, locked] of Object.entries(manifest.files)) {
     const path = toPosixPath(pathStr);
     const cur = currentByPath.get(pathStr);
-    const fixRestore = `Restore ${pathStr} to its locked content.`;
+    const fixRestore = `Restore ${pathStr} to its locked content — for an intended spec change, run \`specode lock --reason "<why>"\` instead.`;
     if (cur === undefined) {
       violations.push(
         mkViolation('deleted', path, `Locked spec file was deleted: ${pathStr}`, fixRestore, ack),

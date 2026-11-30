@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T10:22:13.428Z",
-  "reason": "port security-review hardening: secret-arg filtering, rev-injection guards, --ignore-scripts installs",
+  "lockedAt": "2026-11-30T10:23:37.675Z",
+  "reason": "port usability-ux: did-you-mean suggestions, uncommitted-work warning, init state note",
   "files": {
     "AGENTS.md": {
       "sha256": "d5485a3deb59467d4efab431a461c101e6c23fd760848398743c7728c45d357b",
@@ -245,6 +245,11 @@
       "lines": 355,
       "testCount": 26
     },
+    "tests/specs/check-base-uncommitted.spec.ts": {
+      "sha256": "06b12ba6bc5916a365621d4658f25b9eeef985840fa98796c2cc41474466b238",
+      "lines": 115,
+      "testCount": 5
+    },
     "tests/specs/ci-auto-silence.spec.ts": {
       "sha256": "10822770590ea40459dbe6af949b5f85631a39c096eac75b19d3a359bcce3585",
       "lines": 226,
@@ -309,6 +314,11 @@
       "sha256": "7d8a6503f810ccde001c8a26b9eb0f360f819ee09b2ebc3307a3be716c44d901",
       "lines": 68,
       "testCount": 6
+    },
+    "tests/specs/cli-suggest.spec.ts": {
+      "sha256": "38760fd0dce6efd8a6df5cd67ebc4ac60225bf579823c5d54f7bcf5fff6c7527",
+      "lines": 103,
+      "testCount": 13
     },
     "tests/specs/cli-text-catalogs.spec.ts": {
       "sha256": "43fdfccefefc4bcc0e9b0ce68b06421c85f327dcbc266135af5773fecf7ee6fb",
@@ -560,6 +570,11 @@
       "lines": 64,
       "testCount": 5
     },
+    "tests/specs/init-state-note.spec.ts": {
+      "sha256": "41dfb8b4586662f01eb0a44a571a9c7eb146bfa9b5bc91f3f24cb54429e1834c",
+      "lines": 35,
+      "testCount": 2
+    },
     "tests/specs/io-handoff.spec.ts": {
       "sha256": "8b6ac780232c78cbda0b8a4fe666dbc3d95c9904b9bd31ada5c7411622e80dc1",
       "lines": 378,
@@ -801,9 +816,9 @@
       "testCount": 17
     },
     "tests/specs/spec-lock.spec.ts": {
-      "sha256": "54abd5f1344c807d46ad39f5e67918d7b1f472836ad4d775e41ece5fadca409e",
-      "lines": 518,
-      "testCount": 52
+      "sha256": "701ed70a289f8c274b24fbeff90173b362379e0ec345b6374b67d529c3aa90de",
+      "lines": 529,
+      "testCount": 53
     },
     "tests/specs/spec-separation.spec.ts": {
       "sha256": "5226cb27daceee94f5517bca463d08ea61749474887237b1316045925956acf3",

@@ -10,9 +10,11 @@ import { neutralizeBinaryContent, parseUnifiedDiff } from '../domain/diff-parser
 import type { ChangedFile, ParsedDiff } from '../domain/diff-parser.js';
 import { scopeDiffToRoot } from '../domain/diff-scope.js';
 import { mergeForcedText, textPathBatches } from '../domain/diff-text.js';
+import { dirtyPathsFromPorcelain } from '../domain/evidence-recording.js';
 import type { CommitSha } from '../domain/sha-discipline.js';
+import { comparePaths, toPosixPath } from '../domain/types.js';
 import type { PosixPath } from '../domain/types.js';
-import { TEXT_PATHS_PER_CALL, getRepoState, getUnifiedDiff } from '../adapters/git.js';
+import { TEXT_PATHS_PER_CALL, getRepoState, getUnifiedDiff, getWorktreeStatus } from '../adapters/git.js';
 import { getWorktreeDiffFromBase } from '../adapters/git-merge-base.js';
 import { checkBoundaries, matchesBoundaryFrom } from '../domain/boundary.js';
 import type { BoundaryViolation, SourceFile } from '../domain/boundary.js';
@@ -33,6 +35,14 @@ export interface CollectedDiff {
    * `worktree` for local and merge-base-to-worktree diffs.
    */
   readonly postImage: 'worktree' | 'commit';
+  /**
+   * Worktree files under the root that differ from HEAD but a `base...HEAD`
+   * diff cannot see — the changes `--base` silently skips. Empty for
+   * worktree diffs (local checks and `includeWorktree`), where those files
+   * ARE part of the diff. specode's own `.specode/*.json` state files are
+   * excluded.
+   */
+  readonly uncommittedPaths: readonly PosixPath[];
 }
 
 /** Untracked file as an all-added change; null for dirs, gitlinks, outside symlinks. */
@@ -104,7 +114,11 @@ export async function collectDiff(
       : opts.worktree === true
         ? getWorktreeDiffFromBase(root, baseRef, textPaths)
         : getUnifiedDiff(root, baseRef, textPaths !== undefined ? { textPaths } : {});
-  const [state, diffText, untracked] = await Promise.all([stateP, fetchDiff(), untrackedP]);
+  // A `base...HEAD` diff cannot see uncommitted changes — detect them once
+  // (one extra git spawn, only when `--base` is used) so the caller can say
+  // what it did not check instead of passing silently.
+  const statusP = local ? Promise.resolve('') : getWorktreeStatus(root);
+  const [state, diffText, untracked, status] = await Promise.all([stateP, fetchDiff(), untrackedP, statusP]);
   let parsed = parseUnifiedDiff(diffText);
   // Source files git reported as binary (attribute, NUL byte): read them as
   // text after all, one call per batch so a rename pair is never split.
@@ -125,7 +139,21 @@ export async function collectDiff(
     );
     for (const f of extra) if (f !== null) files.push(f);
   }
-  return { headSha: state.headSha, diff: { files }, touchedPaths: scoped.touchedPaths, postImage: local ? 'worktree' : 'commit' };
+  // git status paths are relative to the work-tree top: keep only the ones
+  // under the specode root and re-root them like the diff's paths.
+  const uncommittedPaths = local
+    ? []
+    : dirtyPathsFromPorcelain(status, state.prefix)
+        .filter((p) => (p as string).startsWith(state.prefix))
+        .map((p) => toPosixPath((p as string).slice(state.prefix.length)))
+        .sort(comparePaths);
+  return {
+    headSha: state.headSha,
+    diff: { files },
+    touchedPaths: scoped.touchedPaths,
+    postImage: local ? 'worktree' : 'commit',
+    uncommittedPaths,
+  };
 }
 
 /**
