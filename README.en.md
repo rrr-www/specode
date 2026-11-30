@@ -45,6 +45,17 @@ there, a spec file edited to match buggy code. `specode` makes that impossible t
 - **Risk Tiers** — `tier2` > `tier1` > `tier0` classification per changed file, driven by
   your own glob config.
 
+```mermaid
+flowchart LR
+  dev["Developer / AI agent"] -->|code change| local["specode check<br/>local, under 0.2s"]
+  local -->|pass| pr["Open a PR"]
+  local -->|violation| dev
+  pr --> ci["specode ci<br/>in CI"]
+  ci --> card["Decision Card<br/>comment on the PR"]
+  card -->|clean| merge["Review and merge"]
+  card -->|action needed| dev
+```
+
 ## Quickstart
 
 Requires Node 22+ and git. `check` diffs against git history — run inside a

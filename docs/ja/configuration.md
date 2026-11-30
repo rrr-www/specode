@@ -29,6 +29,17 @@ decisionCard:
   maxFilesForLlm: 20
 ```
 
+設定の項目がどのコマンドに効くかは、おおまかに次の分担です。
+
+```mermaid
+flowchart LR
+  cfg["specode.yaml"]
+  cfg -->|"mode / specPaths / riskTiers<br/>specSeparation / escapeHatches<br/>boundaries"| check["check / ci の検査"]
+  cfg -->|"decisionCard / forge / ci / factory"| card["ci / card の出力と投稿先"]
+  cfg -->|"llm / mutation / evidence / remediation"| deep["Deep Path<br/>audit・mutate・evidence・remediate"]
+  cfg -->|"language / presets"| all["すべてのコマンド"]
+```
+
 ### glob の書き方
 
 ファイルの指定には **glob**（ワイルドカードを使ったパターン）を使います。パスはリポジトリのルートからの相対パスです。

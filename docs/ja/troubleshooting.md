@@ -22,6 +22,17 @@ specode のエラーには、必ず次の3つが付いています。**まずは
 | `1` | 違反が見つかった | 違反を直す |
 | `2` | specode を動かせなかった（使い方、設定、git の問題） | エラーの「直し方」に従う |
 
+```mermaid
+flowchart TD
+  run["specode を実行"] --> code{"終了コードは?"}
+  code -->|0| ok["合格 — そのまま進める"]
+  code -->|1| vio{"違反の種類は?"}
+  code -->|2| env["使い方・設定・git の問題<br/>「動かせないとき」へ"]
+  vio -->|"SPEC_LOCK_VIOLATION"| lock["仕様ファイルが変わった<br/>意図的なら lock --reason"]
+  vio -->|"ESCAPE_HATCH など"| hatch["追加したコードの抜け道<br/>指摘された行を直す"]
+  vio -->|"SHA_MISMATCH"| sha["認定したコミットと違う<br/>最新の変更で ci を回し直す"]
+```
+
 ## エラーコード別の直し方
 
 ### 動かせないとき（終了コード 2）
