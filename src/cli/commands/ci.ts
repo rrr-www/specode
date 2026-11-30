@@ -23,6 +23,9 @@ import { CliError, failureFromError } from '../errors.js';
 import type { CommandOutcome } from '../errors.js';
 import type { JsonWarning } from '../json-schema.js';
 import { prContext, readMergeGroupEvent, readPrEvent, repoTarget, Warnings } from './ci-env.js';
+import { loadConfigSources } from '../pipeline.js';
+import { forgeFromEnv, resolveForge } from '../../domain/forge.js';
+import type { Forge } from '../../domain/forge.js';
 import type { RepoContext } from '../../adapters/github-status.js';
 import type { AutoMergeDisarmOutcome } from './ci-automerge.js';
 import { queueApproval } from './ci-queue.js';
@@ -52,6 +55,8 @@ export interface CiResult {
   readonly autoMergeDisarm?: AutoMergeDisarmOutcome;
   /** The `specode/verify` commit status on the PR head. */
   readonly commitStatus: CommitStatusResult;
+  /** The Decision Card markdown when forge is `none` (no comment is posted — the card travels with the job log). */
+  readonly markdown?: string;
   readonly violations: readonly Violation[];
   readonly warnings: readonly JsonWarning[];
 }
@@ -71,16 +76,30 @@ export async function cmdCi(
   const env = deps.env ?? process.env;
   const locale = deps.locale ?? 'en';
   const w = new Warnings(env);
-  const pr = await readPrEvent(env);
+
+  // Resolve the forge before any GitHub wiring: forge:none never touches
+  // the GitHub env or API — the Decision Card goes to stdout instead of a
+  // comment, so any CI system can gate on the exit code.
+  let forge: Forge = 'github';
+  try {
+    const src = await loadConfigSources(cwd, optString(options, 'config'));
+    const r = resolveForge(src.config.forge, forgeFromEnv(env));
+    forge = r.forge;
+    if (r.warning !== undefined) w.add(r.warning.code, r.warning.message, r.warning.why, r.warning.fix);
+  } catch {
+    // A config that fails to load is reported by the pipeline path below.
+  }
+
+  const pr = forge === 'github' ? await readPrEvent(env) : null;
   // A merge-queue run certifies the queue commit; it has no PR to comment on.
-  const queue = pr === null ? await readMergeGroupEvent(env) : null;
+  const queue = forge === 'github' && pr === null ? await readMergeGroupEvent(env) : null;
   // An explicit --base always wins over the event's base SHA.
   const baseRef = optString(options, 'base') ?? pr?.baseSha ?? queue?.baseSha ?? null;
   const certifiedSha = pr?.headSha ?? queue?.headSha ?? null;
 
   const target = prContext(env, pr);
   // SPECODE_CI_COMMENT=off: verdict and step outputs only (a second workflow must not post a second card).
-  const commentOff = (env['SPECODE_CI_COMMENT'] ?? env['CODESPEC_CI_COMMENT']) === 'off';
+  const commentOff = forge === 'none' || (env['SPECODE_CI_COMMENT'] ?? env['CODESPEC_CI_COMMENT']) === 'off';
   if (pr !== null && 'missing' in target && !commentOff) {
     w.add('COMMENT_SKIPPED', `cannot post the Decision Card: ${target.missing}`, 'Posting needs GITHUB_REPOSITORY=owner/repo and GITHUB_TOKEN.', 'Pass `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` in the step env.');
   }
@@ -97,7 +116,7 @@ export async function cmdCi(
   const queued = queue !== null && !commentOff && !allowSpecChange ? await queueApproval(queue, baseRef, env, deps.fetchFn) : null;
   allowSpecChange = allowSpecChange || queued?.approved === true;
   const queueWithoutContext = queue !== null && !commentOff && statusCtx === null;
-  const run: CiRun = { options, cwd, env, w, pr, ctx, statusCtx, queueWithoutContext, queued, scan, baseRef, certifiedSha, allowSpecChange, commentOff, fetchFn: deps.fetchFn, locale };
+  const run: CiRun = { options, cwd, env, w, pr, ctx, statusCtx, queueWithoutContext, queued, scan, baseRef, certifiedSha, allowSpecChange, commentOff, forge, fetchFn: deps.fetchFn, locale };
   try {
     return { result: await verifyAndPublish(run) };
   } catch (e) {

@@ -130,8 +130,10 @@ describe('cmdCi with forge none', () => {
     execFileSync('git', ['clean', '-f', 'g.ts'], { cwd: repo, shell: false });
   });
 
-  it('SPECODE_FORGE=none selects it without touching specode.yaml', async () => {
+  it('SPECODE_FORGE=none selects it even when the config says github', async () => {
     writeFileSync(join(repo, 'specode.yaml'), 'version: 1\nmode: enforce\nspecPaths: ["tests/**"]\ndecisionCard:\n  llm: false\n');
+    git(['add', 'specode.yaml']);
+    git(['commit', '-qm', 'config without forge']);
     const { result } = await quiet(() => cmdCi({ cwd: repo }, { env: { SPECODE_FORGE: 'none' }, fetchFn: noFetch }));
     expect(result?.comment).toBe('skipped');
     expect(result?.markdown).toContain('<!-- specode:decision-card:v1');

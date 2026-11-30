@@ -5,6 +5,7 @@
 
 import { z } from 'zod/v3';
 import { DEFAULT_LLM_LIMITS } from './llm-budget.js';
+import { FORGES } from './forge.js';
 
 export const escapeHatchRuleSchema = z.enum(['type_bypass', 'lint_bypass', 'test_skip']);
 export type EscapeHatchRule = z.infer<typeof escapeHatchRuleSchema>;
@@ -110,6 +111,10 @@ export const configSchema = z
     })
     .strict()
     .default({ tier0AutoMerge: false, botLogins: ['github-actions[bot]', 'specode[bot]'] }),
+  // Which code forge `specode ci` publishes to (Additive-Only, default
+  // `github`). `none` runs the same pipeline but posts nothing — the
+  // Decision Card goes to stdout so any CI can gate on the exit code.
+  forge: z.enum(FORGES).default('github'),
   // `specode ci` extras. Opt-in (Additive-Only): `commitStatus` posts the
   // `specode/verify` commit status on the PR head; the workflow then needs
   // `statuses: write`.

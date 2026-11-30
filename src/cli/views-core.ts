@@ -175,9 +175,12 @@ export const ciView: View<CiResult> = {
       baseRef: r.baseRef,
       certifiedSha: r.certifiedSha,
       warnings: [...r.warnings],
+      ...(r.markdown !== undefined ? { markdown: r.markdown } : {}),
     }),
   text: (r, _color, locale) => ({
     stdout:
+      // forge:none posts no comment — the card itself goes to the job log.
+      (r.markdown !== undefined ? `${r.markdown}\n\n` : '') +
       coreText(locale).ciSummary({
         verdict: r.verdict,
         state: r.cardState,

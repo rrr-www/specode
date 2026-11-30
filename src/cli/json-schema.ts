@@ -147,6 +147,8 @@ export const ciReportSchema = z
     allowSpecChange: z.boolean(),
     baseRef: z.string().nullable(),
     certifiedSha: z.string().nullable(),
+    /** forge:none — the Decision Card markdown that was not posted as a comment. */
+    markdown: z.string().optional(),
     warnings: z.array(warningJsonSchema),
   })
   .strict();

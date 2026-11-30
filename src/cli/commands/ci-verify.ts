@@ -33,6 +33,7 @@ import { postCard, reportVerifyStatus } from './ci-publish.js';
 import type { Posted } from './ci-publish.js';
 import type { Violation } from '../../domain/types.js';
 import type { CiResult } from './ci.js';
+import type { Forge } from '../../domain/forge.js';
 
 export interface CiRun {
   readonly options: Record<string, string | boolean | undefined>;
@@ -51,6 +52,8 @@ export interface CiRun {
   readonly certifiedSha: CommitSha | null;
   readonly allowSpecChange: boolean;
   readonly commentOff: boolean;
+  /** The forge `ci` publishes to; `none` sends the Decision Card to stdout. */
+  readonly forge: Forge;
   readonly fetchFn: FetchFn | undefined;
   readonly locale: Locale;
 }
@@ -169,6 +172,8 @@ export async function verifyAndPublish(r: CiRun): Promise<CiResult> {
     verdict,
     exitCode,
     comment: posted.comment,
+    // forge:none posts no comment — the card travels with the job log (stdout / --json).
+    ...(r.forge === 'none' ? { markdown } : {}),
     cardState,
     ...(posted.action !== undefined ? { commentAction: posted.action } : {}),
     baseRef,
