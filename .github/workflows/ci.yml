@@ -14,11 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Runs the change's own code (install scripts, tests, build): no secrets, read-only token.
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
-      # No later step pushes or fetches: the dogfood step diffs against the
+      # No later step pushes or fetches: the smoke test diffs against the
       # origin/<base> ref this full-history checkout already fetched.
       - uses: actions/checkout@v4
         with:
@@ -101,15 +104,67 @@ jobs:
       - name: Adversarial detection benchmark
         run: npm run benchmark
 
-      - name: specode ci (dogfood)
+      # Smoke test only: this CLI is built from the change under review, so it
+      # gets no secrets and its verdict is not the gate (see the gate job).
+      # Exit 1 (violations) is left to the gate, which alone reads the approval label.
+      - name: specode ci smoke test (PR build, no secrets)
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        env:
+          SPECODE_CI_COMMENT: 'off'
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set +e
+          node dist/cli.js ci --base "origin/${BASE_REF:-main}"
+          code=$?
+          [ "$code" -le 1 ] || exit "$code"
+
+  # The gate: a specode built from the base branch checks the change under
+  # review. No step here runs code from the change; it is only read as data,
+  # so it can neither rewrite the verdict nor read the secrets.
+  gate:
+    needs: verify
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write        # spec-change label read + decision-card comment (issue-comments API)
+      pull-requests: write # the decision-card comment is posted on a pull request
+    steps:
+      - name: Checkout the change under review (data only)
+        uses: actions/checkout@v4
+        with:
+          path: subject
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout trusted specode (base branch)
+        uses: actions/checkout@v4
+        with:
+          path: trusted
+          ref: ${{ github.event_name == 'pull_request' && github.base_ref || 'main' }}
+          persist-credentials: false
+
+      # No npm cache: a cache saved by a job that ran the change's code must not feed the trusted build.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build trusted specode
+        working-directory: trusted
+        run: |
+          npm ci
+          npm run build
+
+      - name: specode ci (trusted gate)
+        working-directory: subject
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SPECODE_LLM_API_KEY: ${{ secrets.SPECODE_LLM_API_KEY }}
           SPECODE_LLM_MODEL: ${{ vars.SPECODE_LLM_MODEL }}
           SPECODE_LLM_BASE_URL: ${{ vars.SPECODE_LLM_BASE_URL }}
           BASE_REF: ${{ github.base_ref }}
-        run: node dist/cli.js ci --base "origin/${BASE_REF:-main}"
+        run: node ../trusted/dist/cli.js ci --base "origin/${BASE_REF:-main}"
 
   portability:
     runs-on: ${{ matrix.os }}
@@ -118,6 +173,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:

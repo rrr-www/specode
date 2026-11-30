@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **This repository's CI gate no longer runs the CLI built from the pull
+  request.** The `specode ci` gate moved to its own `gate` job, which builds
+  specode from the base branch in a separate checkout and only reads the
+  change under review as data; `GITHUB_TOKEN` and `SPECODE_LLM_API_KEY` are
+  passed to that trusted build only. The CLI built from the pull request still
+  runs in the `verify` job as a smoke test, without secrets, comment posting,
+  or a say in the verdict. The `verify` and `portability` jobs drop to
+  `contents: read`.
 - The test command run by `mutate` and `evidence` no longer inherits secrets
   of other tools: besides specode's own tokens, every variable named like a
   secret (a `_`-separated part `TOKEN`, `SECRET`, `KEY`, `PASSWORD`, `AUTH`, …,
