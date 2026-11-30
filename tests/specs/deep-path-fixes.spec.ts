@@ -200,10 +200,12 @@ describe('Tier-0 auto-merge workflow', () => {
       GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
       GH_REPO: '${{ github.repository }}',
       PR_NUMBER: '${{ github.event.pull_request.number }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+      EVENT_AT: '${{ github.event.pull_request.updated_at }}',
     });
     expect(disable?.run).not.toContain('${{');
-    expect(disable?.run).toContain('--json autoMergeRequest');
-    expect(disable?.run).toMatch(/if \[ "\$\{enabled\}" = "true" \]; then\s+gh pr merge "\$\{PR_NUMBER\}" --disable-auto/);
+    expect(disable?.run).toContain('--json headRefOid,autoMergeRequest');
+    expect(disable?.run).toMatch(/if \[ "\$\{stale\}" = "true" \]; then\s+gh pr merge "\$\{PR_NUMBER\}" --disable-auto/);
   });
 });
 

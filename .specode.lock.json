@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:10:50.276Z",
+  "lockedAt": "2026-11-30T07:10:52.097Z",
   "reason": "rebase onto post-#11 main",
   "files": {
     "AGENTS.md": {
@@ -346,8 +346,8 @@
       "testCount": 35
     },
     "tests/specs/deep-path-fixes.spec.ts": {
-      "sha256": "a8b54b059f8faa1e8f3ca35bc19a9353466e60f721554379404d2d6a0a4eff68",
-      "lines": 318,
+      "sha256": "a450461e1beae2c1e561800c564a41b26c3ed664783612abf7488fd849898130",
+      "lines": 320,
       "testCount": 23
     },
     "tests/specs/deep-path-hardening.spec.ts": {
@@ -851,9 +851,9 @@
       "testCount": 6
     },
     "tests/specs/tier0-gate.spec.ts": {
-      "sha256": "804aee7e95a754aa72be8c99111f09cc199344eaa6ff244a4b11ef5c2ff66adf",
-      "lines": 421,
-      "testCount": 26
+      "sha256": "bf5f31a89308afab2c7adb1442e05fe1f0980346ea649394c83564caab94cdc6",
+      "lines": 442,
+      "testCount": 28
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
       "sha256": "cfdf8b4bedbb5d56f9276535b105e1cb42ecb57daada53960d6f8e3080bed4d5",

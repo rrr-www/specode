@@ -349,14 +349,30 @@ describe('Tier-0 auto-merge workflow disarms a new push before verifying it', ()
   it('the very first step disarms auto-merge on synchronize', () => {
     expect(first?.name).toBe('disarm auto-merge before verifying a new push');
     expect(first?.if).toBe("github.event.action == 'synchronize'");
-    expect(first?.run).toMatch(/if \[ "\$\{enabled\}" = "true" \]; then\s+gh pr merge "\$\{PR_NUMBER\}" --disable-auto/);
-    expect(first?.run).toContain('--json autoMergeRequest');
+    expect(first?.run).toMatch(/if \[ "\$\{stale\}" = "true" \]; then\s+gh pr merge "\$\{PR_NUMBER\}" --disable-auto/);
+    expect(first?.run).toContain('--json headRefOid,autoMergeRequest');
     expect(first?.run).not.toContain('${{');
     expect(first?.env).toEqual({
       GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
       GH_REPO: '${{ github.repository }}',
       PR_NUMBER: '${{ github.event.pull_request.number }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+      EVENT_AT: '${{ github.event.pull_request.updated_at }}',
     });
+  });
+
+  it('every disarm fires only on a stale reservation: head still matches and the arm predates the event', () => {
+    // Re-running an old run keeps the old head SHA and the old event time:
+    // it must not clear a reservation armed for a newer head, or armed by a
+    // newer run for the same head, because that run cannot restore it.
+    for (const s of disarms) {
+      expect(s.env?.['HEAD_SHA']).toBe('${{ github.event.pull_request.head.sha }}');
+      expect(s.env?.['EVENT_AT']).toBe('${{ github.event.pull_request.updated_at }}');
+      expect(s.run).toContain('--json headRefOid,autoMergeRequest');
+      expect(s.run).toContain('.headRefOid == $head');
+      expect(s.run).toContain('.autoMergeRequest.enabledAt < $at');
+      expect(s.run).not.toContain('${{');
+    }
   });
 
   it('nothing is checked out, installed or checked before the disarm step', () => {
@@ -373,6 +389,11 @@ describe('Tier-0 auto-merge workflow disarms a new push before verifying it', ()
     expect(at((s) => s.run?.includes('--auto --squash') === true)).toBeGreaterThan(at((s) => s.id === 'gate'));
     expect(disarms).toHaveLength(2);
     expect(disarms[1]?.if).toBe("always() && steps.gate.outputs.automerge != 'true'");
+  });
+
+  it('tells the user to require this job too — a green specode check alone never waits for the disarm', () => {
+    expect(TIER0_AUTOMERGE_YML).toContain('`specode-tier0-automerge`');
+    expect(TIER0_AUTOMERGE_YML).toMatch(/required in branch protection/);
   });
 });
 
