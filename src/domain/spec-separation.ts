@@ -120,10 +120,14 @@ const GITHUB_META_FILES = new Set([
 // child with one of these names is metadata, anything else in the same
 // directory (helper scripts, nested paths, other extensions) is not.
 // `config.yml` (the chooser config) falls out of the `.yml` entry.
+// GitHub reads PULL_REQUEST_TEMPLATE/ at the root and under docs/ too;
+// the issue/discussion template dirs exist only under .github/.
 const GITHUB_TEMPLATE_DIRS: Record<string, readonly string[]> = {
   '.github/discussion_template/': ['.yml', '.yaml'],
   '.github/issue_template/': ['.md', '.yml', '.yaml'],
   '.github/pull_request_template/': ['.md', '.txt'],
+  'docs/pull_request_template/': ['.md', '.txt'],
+  'pull_request_template/': ['.md', '.txt'],
 };
 
 /** True when a root-relative path is GitHub metadata that can never be implementation code. */
