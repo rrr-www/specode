@@ -315,3 +315,15 @@ describe('error classification', () => {
     expect(await findExistingCard(CTX, f)).toEqual({ id: 9, body: CARD, sha: 'a'.repeat(40), complete: true });
   });
 });
+
+describe('transport', () => {
+  it('never follows redirects — the bearer token cannot leak to a redirect target', async () => {
+    let seen: RequestInit | undefined;
+    const f = vi.fn(async (_u: string, init: RequestInit) => {
+      seen = init;
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    await getPrLabels(CTX, f);
+    expect(seen?.redirect).toBe('manual');
+  });
+});

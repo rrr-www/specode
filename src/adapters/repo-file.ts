@@ -4,7 +4,7 @@
  * regular file that really lives inside the repository.
  */
 
-import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, lstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, resolve, sep } from 'node:path';
 
 /**
@@ -52,6 +52,17 @@ export function readRepoFileNoFollow(cwd: string, rel: string): string | null {
 export function writeRepoFileNoFollow(cwd: string, rel: string, content: string): boolean {
   const abs = regularRepoFile(cwd, rel);
   if (abs === null) return false;
-  writeFileSync(abs, content, 'utf8');
-  return true;
+  try {
+    // O_NOFOLLOW closes the check-then-write window: if `abs` was swapped for
+    // a symlink after `regularRepoFile`, the open fails instead of following.
+    const fd = openSync(abs, constants.O_WRONLY | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0));
+    try {
+      writeFileSync(fd, content, 'utf8');
+    } finally {
+      closeSync(fd);
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
