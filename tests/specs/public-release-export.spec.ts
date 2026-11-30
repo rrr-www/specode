@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 const SCRIPT = join(import.meta.dirname, '..', '..', 'scripts', 'export-public-release.mjs');
 const HOOK_INSTALLER = join(import.meta.dirname, '..', '..', 'scripts', 'install-git-hooks.mjs');
@@ -189,8 +192,7 @@ describe('public release export remote mode', () => {
     git(seed, ['remote', 'add', 'release', remote]);
     git(seed, ['push', '-q', 'release', 'HEAD:main']);
     const parent = git(remote, ['rev-parse', 'refs/heads/main']).trim();
-    git(remote, ['symbolic-ref', 'HEAD', 'refs/tags/detached']);
-    writeFileSync(join(remote, 'refs', 'tags', 'detached'), `${parent}\n`);
+    git(remote, ['update-ref', '--no-deref', 'HEAD', parent]);
     const source = makeSource(false);
     const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
     const result = exportRelease(source, output, ['--remote', remote, '--push', '--target-ref', 'release-candidate']);
@@ -214,9 +216,9 @@ describe('git hook installer', () => {
 
 
 describe('pre-push hygiene hook', () => {
-  function runHook(cwd: string, input: string, remoteName = 'release'): { status: number; output: string } {
+  function runHook(cwd: string, input: string, remoteName = 'release', remoteUrl = 'https://example.invalid/specode.git'): { status: number; output: string } {
     try {
-      const stdout = execFileSync(process.execPath, [PRE_PUSH, remoteName, 'https://example.invalid/specode.git'], {
+      const stdout = execFileSync(process.execPath, [PRE_PUSH, remoteName, remoteUrl], {
         cwd,
         shell: false,
         encoding: 'utf8',
@@ -249,7 +251,7 @@ describe('pre-push hygiene hook', () => {
     expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
   });
 
-  it('does not trust a stale remote-tracking tip when the remote ref has moved', () => {
+  it('does not trust a stale remote-tracking tip when the remote ref has moved', async () => {
     const remote = makeBareRemote();
     const source = makeSource(false);
     git(source, ['remote', 'add', 'release', remote]);
@@ -266,18 +268,37 @@ describe('pre-push hygiene hook', () => {
     let status = 0;
     let output = '';
     try {
-      output = execFileSync('git', ['push', 'release', 'HEAD:main'], { cwd: source, shell: false, encoding: 'utf8' });
+      const result = await execFileAsync('git', ['push', 'release', 'HEAD:main'], { cwd: source, shell: false, encoding: 'utf8' });
+      output = result.stdout;
     } catch (error) {
-      const e = error as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer };
-      status = e.status ?? 1;
+      const e = error as { code?: number; stdout?: string | Buffer; stderr?: string | Buffer };
+      status = typeof e.code === 'number' ? e.code : 1;
       output = String(e.stdout ?? '') + String(e.stderr ?? '');
     }
     expect(status).toBe(1);
     expect(output).toContain('PUBLIC_HYGIENE_SECRET');
-    expect(git(remote, ['rev-parse', 'refs/heads/main'])).not.toBe(head);
+    expect(git(remote, ['rev-parse', 'refs/heads/main']).trim()).not.toBe(head);
   });
 
-  it('treats the push as public when any configured push target is a public remote', () => {
+  it('queries the literal push destination instead of an insteadOf-rewritten URL', () => {
+    const remote = makeBareRemote();
+    const decoy = makeBareRemote();
+    const source = makeSource(false);
+    git(source, ['remote', 'add', 'upstream', remote]);
+    git(source, ['push', '-q', 'upstream', 'HEAD:main']);
+    writeFileSync(join(source, 'leak.txt'), `token=ghp_${'m'.repeat(40)}\n`);
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: leak']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    git(source, ['push', '-q', decoy, 'HEAD:main']);
+    git(source, ['config', `url.${decoy}.insteadOf`, remote]);
+    const input = `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input, 'release', remote);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
+  });
+
+  it('judges each push invocation by its own destination URL', () => {
     const privateRemote = makeBareRemote();
     const publicRemote = mkdtempSync(join(tmpdir(), 'specode-public-remote-'));
     cleanups.push(publicRemote);
@@ -300,10 +321,8 @@ describe('pre-push hygiene hook', () => {
         return { status: e.status ?? 1, output: String(e.stdout ?? '') + String(e.stderr ?? '') };
       }
     };
-    git(source, ['remote', 'set-url', '--push', '--add', 'upstream', privateRemote]);
     expect(run(privateRemote).status).toBe(0);
-    git(source, ['remote', 'set-url', '--push', '--add', 'upstream', publicRemote]);
-    const result = run(privateRemote);
+    const result = run(publicRemote);
     expect(result.status).toBe(1);
     expect(result.output).toContain('PUBLIC_HYGIENE_EMAIL');
   });
@@ -329,7 +348,7 @@ describe('pre-push hygiene hook', () => {
     git(source, ['commit', '-qm', 'chore: clean work']);
     const head = git(source, ['rev-parse', 'HEAD']).trim();
     const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
-    const result = runHook(source, input);
+    const result = runHook(source, input, 'release', remote);
     expect(result.status).toBe(0);
   });
 
@@ -346,7 +365,7 @@ describe('pre-push hygiene hook', () => {
     git(source, ['remote', 'add', 'release', remote]);
     const head = git(source, ['rev-parse', 'HEAD']).trim();
     const input = `refs/heads/unrelated ${head} refs/heads/unrelated ${'0'.repeat(40)}\n`;
-    const result = runHook(source, input);
+    const result = runHook(source, input, 'release', remote);
     expect(result.status).toBe(1);
     expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
   });
