@@ -126,10 +126,14 @@ jobs:
  * very first step, before anything is installed or checked; the enable step
  * re-arms it only when the gate holds for the new head. Every other run that
  * does not satisfy the gate disarms it too, so a docs-only PR cannot merge
- * unattended after riskier pushes. Requires repo setting "Allow auto-merge"
- * and the \`specode\` check marked required in branch protection: between a
- * push and the first step of its run, only a required check stops GitHub
- * from merging the new head.
+ * unattended after riskier pushes. A disarm fires only while the PR head is
+ * still the head this run was started for and the reservation predates the
+ * event, so re-running an old run cannot clear a reservation armed by a
+ * newer one. Requires repo setting "Allow auto-merge" and both \`specode\`
+ * and \`specode-tier0-automerge\` marked required in branch protection: the
+ * \`specode\` check is independent of this job and passes on non-tier0
+ * diffs, so only a required \`specode-tier0-automerge\` keeps the merge
+ * waiting until the disarm step has run.
  */
 export const TIER0_AUTOMERGE_YML = `name: specode-tier0-automerge
 
@@ -137,10 +141,13 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
-# Prerequisite: mark the \`specode\` check (job of the specode workflow, or the
-# \`specode/verify\` status with ci.commitStatus) required in branch protection.
-# A push does not cancel an auto-merge armed for an earlier head, and the
-# disarm step below can only run once this workflow has started.
+# Prerequisite: mark BOTH \`specode\` (the job of the specode workflow, or the
+# \`specode/verify\` status with ci.commitStatus) and this job,
+# \`specode-tier0-automerge\`, required in branch protection. A push does not
+# cancel an auto-merge armed for an earlier head, and a green \`specode\`
+# alone never waits for this job — it also passes on non-tier0 diffs — so
+# only a required \`specode-tier0-automerge\` stops GitHub merging while a
+# stale reservation still stands.
 #
 # One run per PR: a newer push cancels the run of an older head, so a slow
 # run can never arm auto-merge after a newer run has disarmed it.
@@ -159,16 +166,23 @@ jobs:
       # A push keeps an auto-merge armed for the previous head: disarm it
       # before installing or checking anything, so the new commit cannot be
       # merged while it is still unverified. The enable step below re-arms it
-      # only when the gate holds for this head.
+      # only when the gate holds for this head. The disarm fires only while
+      # the PR head is still the head this run was started for and the
+      # reservation predates the event: a re-run of an old run, or an arm a
+      # newer run just made for the same head, must not clear it.
       - name: disarm auto-merge before verifying a new push
         if: github.event.action == 'synchronize'
         env:
           GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
           GH_REPO: \${{ github.repository }}
           PR_NUMBER: \${{ github.event.pull_request.number }}
+          HEAD_SHA: \${{ github.event.pull_request.head.sha }}
+          EVENT_AT: \${{ github.event.pull_request.updated_at }}
         run: |
-          enabled=\$(gh pr view "\${PR_NUMBER}" --json autoMergeRequest --jq '.autoMergeRequest != null')
-          if [ "\${enabled}" = "true" ]; then
+          stale=\$(gh pr view "\${PR_NUMBER}" --json headRefOid,autoMergeRequest \
+            --jq --arg head "\${HEAD_SHA}" --arg at "\${EVENT_AT}" \
+            '.headRefOid == \$head and .autoMergeRequest != null and .autoMergeRequest.enabledAt < \$at')
+          if [ "\${stale}" = "true" ]; then
             gh pr merge "\${PR_NUMBER}" --disable-auto
           fi
       # gh authenticates through GH_TOKEN, so git keeps no credentials.
@@ -204,16 +218,21 @@ jobs:
       # A later push can turn a tier0 PR into tier1/2, add a violation, or
       # switch factory.tier0AutoMerge off: auto-merge armed by an earlier run
       # must not outlive that. always() keeps this step alive when the gate
-      # step itself failed.
+      # step itself failed. The same stale guard as above keeps a re-run of
+      # an old run from clearing a reservation a newer run armed.
       - name: disable auto-merge when the gate no longer holds
         if: always() && steps.gate.outputs.automerge != 'true'
         env:
           GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
           GH_REPO: \${{ github.repository }}
           PR_NUMBER: \${{ github.event.pull_request.number }}
+          HEAD_SHA: \${{ github.event.pull_request.head.sha }}
+          EVENT_AT: \${{ github.event.pull_request.updated_at }}
         run: |
-          enabled=\$(gh pr view "\${PR_NUMBER}" --json autoMergeRequest --jq '.autoMergeRequest != null')
-          if [ "\${enabled}" = "true" ]; then
+          stale=\$(gh pr view "\${PR_NUMBER}" --json headRefOid,autoMergeRequest \
+            --jq --arg head "\${HEAD_SHA}" --arg at "\${EVENT_AT}" \
+            '.headRefOid == \$head and .autoMergeRequest != null and .autoMergeRequest.enabledAt < \$at')
+          if [ "\${stale}" = "true" ]; then
             gh pr merge "\${PR_NUMBER}" --disable-auto
           fi
 `;
