@@ -11,7 +11,7 @@ export const SETTINGS_FILE = '.claude/settings.json';
 
 /** A file init left alone, with the English contract text (`--json`). */
 export interface InitWarning {
-  readonly code: 'CLAUDE_SETTINGS_INVALID' | 'HOOK_COMMAND_LEGACY' | 'NOT_A_GIT_REPO';
+  readonly code: 'CLAUDE_SETTINGS_INVALID' | 'HOOK_COMMAND_LEGACY' | 'NOT_A_GIT_REPO' | 'AGENT_INSTRUCTIONS_REFUSED' | 'AGENT_INSTRUCTIONS_INVALID';
   readonly file: string;
   readonly reason: string;
   readonly message: string;
@@ -92,6 +92,13 @@ const JA: HookText = {
         message: `${w.file}: codespec 時代の Stop フックは手動で移行してください — ${w.reason}`,
         why: 'コマンドが旧 `codespec` バイナリを、インストーラーが確認できない経路で呼んでいます。改名後のパッケージには `codespec` コマンドがないため、そのままでは動かない可能性があります。',
         fix: '一覧のコマンドを `specode hook stop` の呼び出しに置き換えてください。',
+      };
+    }
+    if (w.code === 'AGENT_INSTRUCTIONS_REFUSED' || w.code === 'AGENT_INSTRUCTIONS_INVALID') {
+      return {
+        message: `${w.file} は変更していません: ${w.reason}`,
+        why: 'init は、正規ファイルであると確認できない経路や、specode ブロックのマーカーが対になっていない指示ファイルを上書きしません。そのためガードレールのブロックを追加していません。',
+        fix: `${w.file} をリポジトリ内の正規ファイルにするか、マーカーを直してから、\`specode init --with-instructions --force\` を再実行してください。`,
       };
     }
     if (w.code === 'NOT_A_GIT_REPO') {

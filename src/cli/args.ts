@@ -49,6 +49,7 @@ export const COMMAND_OPTIONS: Record<string, Record<string, OptionSpec>> = {
     factory: { type: 'boolean', default: false },
     'with-remediation': { type: 'boolean', default: false },
     'with-hooks': { type: 'boolean', default: false },
+    'with-instructions': { type: 'boolean', default: false },
     force: { type: 'boolean', default: false },
   },
   lock: { reason: { type: 'string' } },

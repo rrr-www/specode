@@ -8,7 +8,8 @@ export const USAGE_CORE_EN: Record<string, string> = {
   init: `specode init — create specode.yaml, detecting the project layout
 
 Usage: specode init [--greenfield|--brownfield] [--with-ci] [--with-skills]
-                    [--factory] [--with-remediation] [--with-hooks] [--force]
+                    [--factory] [--with-remediation] [--with-hooks]
+                    [--with-instructions] [--force]
 
   --greenfield|--brownfield  override the auto-detected project kind
   --with-ci                  also write .github/workflows/specode.yml
@@ -16,6 +17,8 @@ Usage: specode init [--greenfield|--brownfield] [--with-ci] [--with-skills]
   --factory                  add merge-queue / auto-merge / maintenance workflows
   --with-remediation         add the bounded auto-remediation workflow
   --with-hooks               merge a Claude Code Stop hook into .claude/settings.json
+  --with-instructions        merge the guardrail block into agent instruction files
+                             (AGENTS.md, CLAUDE.md, GEMINI.md, copilot-instructions.md)
   --force                    overwrite an existing specode.yaml and lock (asks twice otherwise)
 
 Exit codes: 0 initialized · 2 error (exists without --force, not writable)

@@ -8,7 +8,8 @@ export const USAGE_CORE_JA: Record<string, string> = {
   init: `specode init — プロジェクトを検出して specode.yaml を作る
 
 使い方: specode init [--greenfield|--brownfield] [--with-ci] [--with-skills]
-                    [--factory] [--with-remediation] [--with-hooks] [--force]
+                    [--factory] [--with-remediation] [--with-hooks]
+                    [--with-instructions] [--force]
 
   --greenfield|--brownfield  自動判定を上書きする
   --with-ci                  .github/workflows/specode.yml も作る
@@ -16,6 +17,8 @@ export const USAGE_CORE_JA: Record<string, string> = {
   --factory                  merge queue・自動マージ・保守用ワークフローを足す
   --with-remediation         上限つき自動修復のワークフローを足す
   --with-hooks               .claude/settings.json に Stop フックを追記する
+  --with-instructions        エージェント指示ファイルにガードレールのブロックを追記する
+                             （AGENTS.md、CLAUDE.md、GEMINI.md、copilot-instructions.md）
   --force                    既存の specode.yaml とロックを上書きする
 
 終了コード: 0 作成した · 2 エラー（--force なしで既存、書き込めない）

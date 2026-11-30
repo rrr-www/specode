@@ -106,7 +106,7 @@ describe('installAgentInstructions', () => {
     writeFileSync(join(d, 'AGENTS.md'), '# agents\n');
     writeFileSync(join(d, 'CLAUDE.md'), '# claude\n');
     const r = await installAgentInstructions(d);
-    expect(r.written.sort()).toEqual(['AGENTS.md', 'CLAUDE.md']);
+    expect([...r.written].sort()).toEqual(['AGENTS.md', 'CLAUDE.md']);
     for (const f of ['AGENTS.md', 'CLAUDE.md']) {
       const text = readFileSync(join(d, f), 'utf8');
       expect(text.startsWith(`# ${f === 'AGENTS.md' ? 'agents' : 'claude'}\n`)).toBe(true);
@@ -115,7 +115,7 @@ describe('installAgentInstructions', () => {
     // and a re-run reports every file present → all skipped, nothing written
     const again = await installAgentInstructions(d);
     expect(again.written).toEqual([]);
-    expect(again.skipped.sort()).toEqual(['AGENTS.md', 'CLAUDE.md']);
+    expect([...again.skipped].sort()).toEqual(['AGENTS.md', 'CLAUDE.md']);
   });
 
   it('a repo with no instruction file gets AGENTS.md and nothing else', async () => {

@@ -17,6 +17,7 @@ import { cmdLock } from './lock.js';
 import { toFailure } from '../errors.js';
 import type { CliFailure, CommandOutcome } from '../errors.js';
 import { addStopHook } from './init-hooks.js';
+import { installAgentInstructions } from './init-instructions.js';
 import { buildConfig, detect, FACTORY_WORKFLOWS, pinVersion, REMEDIATE_WORKFLOW } from './init-detect.js';
 import type { InitWarning } from '../hook-text.js';
 
@@ -145,7 +146,13 @@ export async function cmdInit(options: Record<string, string | boolean | undefin
     written.push(LOCK_FILE);
   }
 
-  const warnings = options['with-hooks'] === true ? await addStopHook(cwd, written, skipped) : [];
+  const warnings: InitWarning[] = options['with-hooks'] === true ? await addStopHook(cwd, written, skipped) : [];
+  if (options['with-instructions'] === true) {
+    const inst = await installAgentInstructions(cwd);
+    written.push(...inst.written);
+    skipped.push(...inst.skipped);
+    warnings.push(...inst.warnings);
+  }
 
   // specode's checks diff against git history: initialising outside a work
   // tree writes a config that cannot guard anything yet. Still succeed — the
