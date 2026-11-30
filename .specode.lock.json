@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:48:54.473Z",
-  "reason": "add specode help and completion commands",
+  "lockedAt": "2026-11-30T07:49:08.729Z",
+  "reason": "add spec_uncovered warnings for spec-looking files outside specPaths",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -814,6 +814,11 @@
       "sha256": "d14a5cff57081f2465e2fe67ecf43dc440f580c0552be7916c783d393cde215b",
       "lines": 273,
       "testCount": 31
+    },
+    "tests/specs/spec-uncovered.spec.ts": {
+      "sha256": "1dd7a074ec70aabed234badbb433599f857ed8be7d039c0567b92b62904b3764",
+      "lines": 139,
+      "testCount": 8
     },
     "tests/specs/spec-weakening-card.spec.ts": {
       "sha256": "e439d9f69d8e8971196b7f66ed25042296ef0fdea285ac1afdac2f9af3a2f084",
