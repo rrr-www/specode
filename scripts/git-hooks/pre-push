@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run the Node.js pre-push scanner. Git executes hooks from the worktree root.
+exec node scripts/pre-push-hygiene.mjs "$@"

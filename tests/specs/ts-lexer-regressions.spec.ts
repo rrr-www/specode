@@ -273,7 +273,7 @@ describe('scan cost (A-7)', () => {
   // keep an absolute ceiling as well — ~10x over the current ~60-160ms, far
   // enough from machine noise that a trip means a real catastrophe.
   const DEEP_CEILING_MS = 1500;
-  const linearCases: readonly (readonly [string, (n: number) => string, boolean, number?])[] = [
+  const linearCases: Array<[string, (n: number) => string, boolean, number?]> = [
     ['unclosed character classes', (n) => 'x = [/'.repeat(n), false],
     ['ambiguous slashes before unclosed classes', (n) => '}/['.repeat(n), false],
     ['forks that merge again', (n) => '}/a/;'.repeat(n), false],
