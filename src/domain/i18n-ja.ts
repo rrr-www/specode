@@ -143,7 +143,7 @@ const TEMPLATES: readonly Template[] = [
   ),
   tpl(/^Escape hatch `(.+?)` added in (.+)$/s, (m) => `抜け道 \`${g(m, 1)}\` が ${g(m, 2)} に追加されました`),
   tpl(/^Line too complex to verify for escape hatches in (.+)$/s, (m) => `${g(m, 1)} に、抜け道の有無を検査しきれない複雑な行があります`),
-  tpl(/^Restore (.+) to its locked content\.$/s, (m) => `${g(m, 1)} をロックした時点の内容に戻してください。`),
+  tpl(/^Restore (.+) to its locked content — for an intended spec change, run `specode lock --reason "<why>"` instead\.$/s, (m) => `${g(m, 1)} をロックした時点の内容に戻してください。意図した仕様の変更なら、代わりに \`specode lock --reason "<理由>"\` を実行してください。`),
   tpl(/^Locked spec file was deleted: (.+)$/s, (m) => `ロックした仕様ファイルが削除されました: ${g(m, 1)}`),
   tpl(/^Locked spec file changed: (.+) \(content hash mismatch\)$/s, (m) => `ロックした仕様ファイルが変更されました: ${g(m, 1)}（内容のハッシュが一致しません）`),
   tpl(/^Test count in (.+) dropped (\d+) → (\d+)$/s, (m) => `${g(m, 1)} のテスト数が ${g(m, 2)} → ${g(m, 3)} に減りました`),

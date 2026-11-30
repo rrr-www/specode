@@ -93,6 +93,11 @@ export const checkReportSchema = z
       })
       .strict(),
     specWeakening: specWeakeningJsonSchema.optional(),
+    /** `--base` only: worktree files differing from HEAD that the commit diff did not check. */
+    uncommittedChanges: z
+      .object({ files: z.number().int().nonnegative(), paths: z.array(z.string()) })
+      .strict()
+      .optional(),
   })
   .strict();
 

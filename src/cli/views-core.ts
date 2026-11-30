@@ -47,7 +47,7 @@ export const initView: View<InitResult> = {
         `${paint(color, 'green', '✓')} ${T.initDone(r.mode)}\n` +
         r.written.map((w) => `  + ${w}`).join('\n') +
         (r.skipped.length > 0 ? `\n  ${T.skipped}: ${r.skipped.join(', ')}` : '') +
-        `\n\n${T.next}: ${next}\n`,
+        `\n\n${T.next}: ${next}\n  ${T.stateNote}\n`,
       stderr: r.warnings.map((w) => formatFailure({ code: w.code, file: w.file, ...hookText(locale).settingsWarning(w) }, color, locale)).join(''),
     };
   },
@@ -108,19 +108,25 @@ export const checkView: View<CheckResult> = {
       ...(p.specWeakening !== null && p.specWeakening !== undefined
         ? { specWeakening: { findings: [...p.specWeakening.findings], files: [...p.specWeakening.files] } }
         : {}),
+      ...(p.uncommittedPaths.length > 0
+        ? { uncommittedChanges: { files: p.uncommittedPaths.length, paths: [...p.uncommittedPaths] } }
+        : {}),
     });
   },
   text: (r, color, locale) => {
     const T = coreText(locale);
     const p = r.pipeline;
     const active = p.violations.filter((v) => v.acknowledged !== true);
+    const uncommitted =
+      p.uncommittedPaths.length === 0 ? '' : `${paint(color, 'yellow', T.uncommittedNote(p.uncommittedPaths.length))}\n`;
     if (active.length === 0) {
       return {
         stdout:
           `${paint(color, 'green', '✓')} ${T.checkPassed(p.risk.tier, p.diff.files.length, p.durationMs)}` +
           (p.config.mode === 'observe' ? paint(color, 'dim', T.observeSuffix) : '') +
           '\n' +
-          weakeningNotice(p.specWeakening, color, locale),
+          weakeningNotice(p.specWeakening, color, locale) +
+          uncommitted,
       };
     }
     let out = `${paint(color, 'red', '✖')} ${T.checkFailed(active.length, p.risk.tier, p.durationMs)}\n\n${formatViolations(active, color, locale)}\n`;
@@ -128,7 +134,7 @@ export const checkView: View<CheckResult> = {
       const note = r.exitCode === 0 ? T.observeNonBlocking : T.observeGovernance;
       out += paint(color, 'yellow', `\n${note}\n`);
     }
-    return { stdout: out + weakeningNotice(p.specWeakening, color, locale) };
+    return { stdout: out + weakeningNotice(p.specWeakening, color, locale) + uncommitted };
   },
   exitCode: (r) => r.exitCode,
 };

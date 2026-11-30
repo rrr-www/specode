@@ -23,6 +23,8 @@ export interface CoreText {
   readonly ciSummary: (r: CiSummary) => string;
   readonly weakeningNotice: (n: number) => string;
   readonly weakeningMore: (n: number) => string;
+  readonly uncommittedNote: (n: number) => string;
+  readonly stateNote: string;
 }
 
 export interface CiSummary {
@@ -56,6 +58,8 @@ const EN: CoreText = {
     (r.warnings > 0 ? `, ${r.warnings} warning(s)` : ''),
   weakeningNotice: (n) => `spec weakening (advisory, not a violation) — ${n} signal(s) in the changed spec files:`,
   weakeningMore: (n) => `… and ${n} more (see \`specode check --json\`)`,
+  uncommittedNote: (n) => `note: --base compares commits only — ${n} uncommitted file(s) not checked (run \`specode check\` to include them)`,
+  stateNote: 'Tip: deep-path commands write .specode/*.json — commit them so the CI Decision Card can show their results.',
 };
 
 const JA_MODE: Readonly<Record<string, string>> = { greenfield: '新規プロジェクト', brownfield: '既存プロジェクト' };
@@ -81,6 +85,8 @@ const JA: CoreText = {
     (r.warnings > 0 ? `、警告 ${r.warnings} 件` : ''),
   weakeningNotice: (n) => `仕様の弱体化のシグナル（参考情報で、違反ではありません）: 変更された仕様ファイルに ${n} 件あります。`,
   weakeningMore: (n) => `…ほか ${n} 件（\`specode check --json\` で確認できます）`,
+  uncommittedNote: (n) => `注: --base はコミットどうしを比べます。コミット前の変更 ${n} 件は検査していません（含めるには \`specode check\` を実行してください）`,
+  stateNote: 'ヒント: 重い検証が書き出す .specode/*.json はコミットしてください。CI の Decision Card がその結果を読みます。',
 };
 
 export function coreText(locale: Locale | undefined): CoreText {

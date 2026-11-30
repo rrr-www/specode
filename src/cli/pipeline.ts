@@ -80,6 +80,12 @@ export interface PipelineResult {
   readonly diff: ParsedDiff;
   /** Paths the git diff touched outside the specode root (`../…`): changed, but not verified. */
   readonly outsideRootPaths: readonly PosixPath[];
+  /**
+   * Worktree paths under the root that differ from HEAD but are outside a
+   * `base...HEAD` diff — what `--base` does not check. Empty for worktree
+   * diffs (local check, `includeWorktree`).
+   */
+  readonly uncommittedPaths: readonly PosixPath[];
   readonly risk: RiskResult;
   readonly escapeViolations: readonly Violation[];
   readonly boundaryViolations: readonly BoundaryViolation[];
@@ -310,6 +316,7 @@ export async function runPipeline(opts: PipelineOptions): Promise<PipelineResult
     headSha,
     diff,
     outsideRootPaths: [...new Set(collected.touchedPaths.filter((p) => p.startsWith('../')))],
+    uncommittedPaths: collected.uncommittedPaths,
     risk,
     escapeViolations,
     boundaryViolations,

@@ -101,7 +101,10 @@ With `--config <subdir>/specode.yaml`, the directory of the config file is the s
 root for every command: `.specode/` state, the lock file and reports are read and
 written there, and the test commands of `mutate` and `evidence` run there.
 
-`.specode/*.json` state and report files are never read or written through a symlink:
+`.specode/*.json` state and report files are meant to be committed: the Decision
+Card in CI reads them from the checkout, so an uncommitted or git-ignored state
+file keeps mutation, audit and evidence results off the card. They are never
+read or written through a symlink:
 the file must be a regular file and `.specode` a real directory below the specode
 root. `audit`, `mutate`, `evidence` and `learn` stop with `STATE_FILE_UNSAFE`
 (`STATE_FILE_UNWRITABLE` for an I/O failure while writing) and `remediate` refuses to
@@ -119,7 +122,10 @@ git-ignored: an untracked file left behind by one run refuses the next recording
 
 `specode remediate --base <ref>` re-checks the working tree after each patch (merge
 base → working tree, uncommitted and untracked files included), so the loop sees the
-fixes it applied; `check --base <ref>` compares commits only (`<ref>...HEAD`). A patch
+fixes it applied; `check --base <ref>` compares commits only (`<ref>...HEAD`) — an
+uncommitted worktree is outside the diff, so `check` prints a one-line notice with
+the count (and `uncommittedChanges` with the paths in `--json`) whenever the
+worktree differs from HEAD. A patch
 is applied to all of its files or to none (`REMEDIATION_APPLY_FAILED` after a rollback),
 only files that were sent to the model may be edited, and when every remaining
 violation is on a file the loop may not edit it stops as `STUCK` without calling the

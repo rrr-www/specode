@@ -392,6 +392,17 @@ describe('spec-lock violation fixes are single actions', () => {
       expect(v.fix).not.toMatch(/\band label\b|, or /);
     }
   });
+
+  it('modified/deleted fixes still lead with restore and name the intended-change re-lock path', () => {
+    // "Restore" alone is a dead end when the spec edit was intended — the
+    // legitimate path (re-lock) must be reachable from the fix itself.
+    const r = verifySpecLock(MANIFEST, [entry('a/spec.ts', 'f'.repeat(64), 1)]);
+    const fixFor = (k: string): string => r.violations.find((v) => v.kind === k)?.fix ?? '';
+    for (const k of ['modified', 'deleted']) {
+      expect(fixFor(k)).toContain('Restore');
+      expect(fixFor(k)).toContain('specode lock --reason');
+    }
+  });
 });
 
 describe('countTests — comments, strings and skips are not live tests', () => {
