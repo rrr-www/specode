@@ -122,18 +122,17 @@ jobs:
  * The gate is the single `automerge` step output of `specode ci`: true only
  * for a PR whose diff is tier0, has zero violations (observe mode included),
  * passes, and whose specode.yaml sets `factory.tier0AutoMerge: true`.
- * A push (\`synchronize\`) disarms a previously enabled auto-merge as the
- * very first step, before anything is installed or checked; the enable step
- * re-arms it only when the gate holds for the new head. Every other run that
- * does not satisfy the gate disarms it too, so a docs-only PR cannot merge
- * unattended after riskier pushes. A disarm fires only while the PR head is
- * still the head this run was started for and the reservation predates the
- * event, so re-running an old run cannot clear a reservation armed by a
- * newer one. Requires repo setting "Allow auto-merge" and both \`specode\`
- * and \`specode-tier0-automerge\` marked required in branch protection: the
+ * The same `specode ci` run (SPECODE_AUTOMERGE_DISARM=on) also disarms a
+ * stale auto-merge reservation — one the API reports while the PR head is
+ * still the head this run was started for and that predates the event —
+ * through a validated GraphQL call, so re-running an old run cannot clear a
+ * reservation a newer one armed. A push can therefore never merge on an old
+ * reservation once this run finishes, whatever the gate's outcome. Requires
+ * repo setting "Allow auto-merge" and both \`specode\` and
+ * \`specode-tier0-automerge\` marked required in branch protection: the
  * \`specode\` check is independent of this job and passes on non-tier0
  * diffs, so only a required \`specode-tier0-automerge\` keeps the merge
- * waiting until the disarm step has run.
+ * waiting until the disarm inside this job has run.
  */
 export const TIER0_AUTOMERGE_YML = `name: specode-tier0-automerge
 
@@ -161,30 +160,11 @@ permissions:
 
 jobs:
   tier0-automerge:
+    # The check name branch protection must require; without it GitHub would
+    # report the job id \`tier0-automerge\` instead.
+    name: specode-tier0-automerge
     runs-on: ubuntu-latest
     steps:
-      # A push keeps an auto-merge armed for the previous head: disarm it
-      # before installing or checking anything, so the new commit cannot be
-      # merged while it is still unverified. The enable step below re-arms it
-      # only when the gate holds for this head. The disarm fires only while
-      # the PR head is still the head this run was started for and the
-      # reservation predates the event: a re-run of an old run, or an arm a
-      # newer run just made for the same head, must not clear it.
-      - name: disarm auto-merge before verifying a new push
-        if: github.event.action == 'synchronize'
-        env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: \${{ github.repository }}
-          PR_NUMBER: \${{ github.event.pull_request.number }}
-          HEAD_SHA: \${{ github.event.pull_request.head.sha }}
-          EVENT_AT: \${{ github.event.pull_request.updated_at }}
-        run: |
-          stale=\$(gh pr view "\${PR_NUMBER}" --json headRefOid,autoMergeRequest \
-            --jq --arg head "\${HEAD_SHA}" --arg at "\${EVENT_AT}" \
-            '.headRefOid == \$head and .autoMergeRequest != null and .autoMergeRequest.enabledAt < \$at')
-          if [ "\${stale}" = "true" ]; then
-            gh pr merge "\${PR_NUMBER}" --disable-auto
-          fi
       # gh authenticates through GH_TOKEN, so git keeps no credentials.
       - uses: actions/checkout@v4
         with:
@@ -199,40 +179,26 @@ jobs:
       # automerge). SPECODE_CI_COMMENT=off: the specode workflow owns the
       # Decision Card; this run only computes the gate. A run that fails
       # before writing leaves automerge empty, which keeps the gate closed.
+      # SPECODE_AUTOMERGE_DISARM=on: the run first clears a stale auto-merge
+      # reservation (head still this event's, arm predating the event), so a
+      # push cannot merge on an older head's arm.
       - name: gate on tier0
         id: gate
         env:
           BASE_SHA: \${{ github.event.pull_request.base.sha }}
           SPECODE_CI_COMMENT: 'off'
+          SPECODE_AUTOMERGE_DISARM: 'on'
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         run: specode ci --no-llm --base "\${BASE_SHA}" || true
       # --match-head-commit: GitHub refuses the request unless the PR head is
-      # still the commit this run verified.
+      # still the commit this run verified. A fork pull request gets a
+      # read-only GITHUB_TOKEN, so only a same-repository head arms.
       - name: enable auto-merge when the gate holds
-        if: steps.gate.outputs.automerge == 'true'
+        if: steps.gate.outputs.automerge == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
           GH_REPO: \${{ github.repository }}
           PR_NUMBER: \${{ github.event.pull_request.number }}
           HEAD_SHA: \${{ github.event.pull_request.head.sha }}
         run: gh pr merge "\${PR_NUMBER}" --auto --squash --match-head-commit "\${HEAD_SHA}"
-      # A later push can turn a tier0 PR into tier1/2, add a violation, or
-      # switch factory.tier0AutoMerge off: auto-merge armed by an earlier run
-      # must not outlive that. always() keeps this step alive when the gate
-      # step itself failed. The same stale guard as above keeps a re-run of
-      # an old run from clearing a reservation a newer run armed.
-      - name: disable auto-merge when the gate no longer holds
-        if: always() && steps.gate.outputs.automerge != 'true'
-        env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: \${{ github.repository }}
-          PR_NUMBER: \${{ github.event.pull_request.number }}
-          HEAD_SHA: \${{ github.event.pull_request.head.sha }}
-          EVENT_AT: \${{ github.event.pull_request.updated_at }}
-        run: |
-          stale=\$(gh pr view "\${PR_NUMBER}" --json headRefOid,autoMergeRequest \
-            --jq --arg head "\${HEAD_SHA}" --arg at "\${EVENT_AT}" \
-            '.headRefOid == \$head and .autoMergeRequest != null and .autoMergeRequest.enabledAt < \$at')
-          if [ "\${stale}" = "true" ]; then
-            gh pr merge "\${PR_NUMBER}" --disable-auto
-          fi
 `;

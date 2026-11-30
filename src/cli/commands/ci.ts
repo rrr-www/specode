@@ -38,6 +38,8 @@ import type { RepoContext } from '../../adapters/github-status.js';
 import { warnAutoRemediation, warnUnsafeState, writeOutputs } from './ci-output.js';
 import { exitCodeFor } from './check.js';
 import { haltApplies } from './remediate-state.js';
+import { autoMergeDisarmEnabled, disarmStaleAutoMerge } from './ci-automerge.js';
+import type { AutoMergeDisarmOutcome } from './ci-automerge.js';
 import { queueApproval, warnQueueApproval } from './ci-queue.js';
 import type { QueueApproval } from './ci-queue.js';
 import { postCard, preparePr, reportErrorStatus, reportVerifyStatus } from './ci-publish.js';
@@ -60,6 +62,8 @@ export interface CiResult {
   readonly riskTier: RiskTier;
   /** Tier-0 auto-merge gate (the `automerge` step output). */
   readonly autoMerge: boolean;
+  /** Stale-reservation disarm (SPECODE_AUTOMERGE_DISARM=on); absent when the flag is off. */
+  readonly autoMergeDisarm?: AutoMergeDisarmOutcome;
   /** The `specode/verify` commit status on the PR head. */
   readonly commitStatus: CommitStatusResult;
   readonly violations: readonly Violation[];
@@ -158,6 +162,13 @@ async function verifyAndPublish(r: CiRun): Promise<CiResult> {
     boundaryAll: options['all'] === true,
   });
   warnQueueApproval(r.queued, pipeline.specLock?.violations ?? [], w);
+  // A stale auto-merge reservation is cleared before the new head is trusted —
+  // inside the required job, so a merge can never outrun the disarm.
+  const autoMergeDisarm = autoMergeDisarmEnabled(env)
+    ? pr !== null && pipeline.config.factory.tier0AutoMerge
+      ? await disarmStaleAutoMerge({ env, pr, w, fetchFn: r.fetchFn })
+      : 'skipped'
+    : undefined;
   // Same violation set `specode remediate` fingerprints (before the CI-only SHA swap).
   const loopSignature = violationSignature(pipeline.violations.filter((v) => v.acknowledged !== true));
   if (certifiedSha !== null && pipeline.headSha !== null) {
@@ -244,6 +255,7 @@ async function verifyAndPublish(r: CiRun): Promise<CiResult> {
     allowSpecChange,
     riskTier: pipeline.risk.tier,
     autoMerge,
+    ...(autoMergeDisarm !== undefined ? { autoMergeDisarm } : {}),
     commitStatus,
     violations: pipeline.violations,
     warnings: w.list,
