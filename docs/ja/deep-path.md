@@ -87,7 +87,7 @@ evidence:
   テストで必要なら `SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN` のように名前を指定します。
   git の設定注入を渡す必要があるときは、`GIT_CONFIG_COUNT` とその個数分の `GIT_CONFIG_KEY_<n>`・`GIT_CONFIG_VALUE_<n>`
   をまとめて指定します（例: `SPECODE_PASS_ENV=GIT_CONFIG_COUNT,GIT_CONFIG_KEY_0,GIT_CONFIG_VALUE_0`）。
-  `GIT_CONFIG_COUNT` だけを渡すとキーが見つからず、git が `missing config key`（終了コード 128）で失敗します。
+  `GIT_CONFIG_COUNT` に正の数を指定したのに対応するキー・値がなければ、git が `missing config key`（終了コード 128）で失敗します。
   `GIT_CONFIG_PARAMETERS` は単独で指定できます。
 
 ## mutate：テストの強さを確かめる
