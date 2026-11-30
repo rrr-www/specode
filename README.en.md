@@ -77,7 +77,7 @@ specode check               # observe mode: reports violations and exits 0 —
 
 | Command | Purpose |
 | --- | --- |
-| `specode init [--greenfield\|--brownfield] [--with-ci] [--with-skills] [--factory] [--with-remediation] [--with-hooks]` | Generate `specode.yaml`, optionally CI workflow + agent skills + merge-queue/auto-merge/weekly-maintenance templates + the auto-remediation workflow + the Claude Code Stop hook |
+| `specode init [--greenfield\|--brownfield] [--with-ci] [--with-skills] [--factory] [--with-remediation] [--with-hooks] [--with-instructions]` | Generate `specode.yaml`, optionally CI workflow + agent skills + merge-queue/auto-merge/weekly-maintenance templates + the auto-remediation workflow + the Claude Code Stop hook + the agent-instruction guardrail block |
 | `specode lock [--reason "..."]` | (Re)generate `.specode.lock.json` — an intentional spec change |
 | `specode check [--base <ref>] [--all] [--allow-spec-change] [--json]` | Diff → risk tier → escape hatches → spec lock → SHA verify |
 | `specode mutate` | Diff-scoped mutation testing on changed tier2 source files, never spec or test files (deep path) |
@@ -189,12 +189,27 @@ re-run is a no-op; a file that is not valid JSON is never overwritten, not
 even with `--force` — init warns `CLAUDE_SETTINGS_INVALID` and leaves it):
 
 ```json
-{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "npx --no-install specode hook stop" } ] } ] } }
+{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "npx --no-install specode hook stop || { code=$?; [ \"$code\" -eq 2 ] && exit 2; echo 'specode hook: specode is not installed or failed to run — install it (npm i -D specode or npm i -g specode)' >&2; exit \"$code\"; }" } ] } ] } }
 ```
 
 `npx --no-install` runs the locally installed `specode` (add it as a
-devDependency) and never downloads on an agent turn. On an existing setup,
-add the snippet by hand (`init` without `--force` refuses an existing config).
+devDependency) and never downloads on an agent turn. The guard makes a
+missing or broken CLI fail visibly (a non-blocking hook error with the
+install hint) instead of silently losing the guardrail; exit 0 and the
+blocking exit 2 pass through. On an existing setup, add the snippet by hand
+(`init` without `--force` refuses an existing config); a hook written by an
+older release as a bare `npx --no-install specode hook stop` is upgraded to
+the guarded form by `init --with-hooks --force`.
+
+## Agent loop: instruction files (other agents)
+
+Agents without a hook API — Devin, Cursor, Codex, Gemini, Copilot — read the
+repository's instruction files. `specode init --with-instructions` merges a
+marker-delimited guardrail block into whichever of `AGENTS.md`, `CLAUDE.md`,
+`GEMINI.md` and `.github/copilot-instructions.md` exist (creating `AGENTS.md`
+when none does). The merge is idempotent, updates a stale block in place,
+and refuses files that are not regular in-repo files or have unbalanced
+markers.
 
 | Situation | Exit | stderr |
 | --- | --- | --- |
@@ -210,6 +225,18 @@ treated as `{}`) and checks the payload's `cwd` unless `--cwd` is given.
 Without `--base` it checks uncommitted changes, like `check`; with
 `--base <ref>` it checks everything since the merge base, committed or not.
 Output follows the output language (English / Japanese).
+
+## Other agents and forges
+
+- **Other agents**: `specode init --with-instructions` merges the guardrail
+  block into `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` /
+  `.github/copilot-instructions.md` (see *Agent loop: instruction files*).
+- **Other forges**: set `forge: none` in `specode.yaml` (or
+  `SPECODE_FORGE=none`) and `specode ci` runs the same checks with no GitHub
+  API call — the Decision Card goes to stdout and the exit code still gates,
+  so GitLab CI, Bitbucket Pipelines, Jenkins, etc. can run
+  `specode ci --base "origin/$TARGET_BRANCH"`. GitHub-only commands
+  (`resolve-threads`, `learn --open-issues`) refuse with `FORGE_UNSUPPORTED`.
 
 ## GitHub Action
 

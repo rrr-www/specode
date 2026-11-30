@@ -252,5 +252,21 @@ specode resolve-threads --repo owner/repo --pr 123
 | `SPECODE_CI_COMMENT=off` | コメントせず、合否の判定だけをする |
 | `SPECODE_CI_STATUS=off` | `specode/verify` の投稿だけを止める |
 | `SPECODE_BOT_LOGIN` | 別のトークンで投稿するときの、投稿者のアカウント名（既定は `github-actions[bot]`） |
+| `SPECODE_FORGE=none` | フォージへの送信を一切しない。`forge: none` の設定を上書きせず一時的に使うときに（`forge` は[設定リファレンス](./configuration.md#forge結果を送る先のフォージ)を参照） |
 
 さらに細かい挙動（API エラー時の警告コード、マージキューでの承認の扱いなど）は、英語の [README](../../README.en.md#github-action) を参照してください。
+
+## GitHub 以外の CI で使う
+
+`specode ci` のコメントやコミットステータスは GitHub の API だけを使います。
+ほかの CI（GitLab、Bitbucket、Jenkins など）では `specode.yaml` に `forge: none` を書くか、環境変数 `SPECODE_FORGE=none` を付けて実行します。
+
+```yaml
+# GitLab CI の例
+specode:
+  script: specode ci --base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+  variables:
+    SPECODE_FORGE: none
+```
+
+同じ検査がそのまま動き、Decision Card は標準出力（ジョブログ）に出ます。合否はいつもどおり終了コードで返るので、ジョブを必須にすればゲートになります。

@@ -209,10 +209,12 @@ Claude Code、Devin、Codex など、`SKILL.md` 形式に対応したエージ�
 `specode init --with-hooks` を付けると、`.claude/settings.json` に次の Stop フックを追加します。
 
 ```json
-{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "npx --no-install specode hook stop" } ] } ] } }
+{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "npx --no-install specode hook stop || { code=$?; [ \"$code\" -eq 2 ] && exit 2; echo 'specode hook: specode is not installed or failed to run — install it (npm i -D specode or npm i -g specode)' >&2; exit \"$code\"; }" } ] } ] } }
 ```
 
 - 今ある設定やほかのフックはそのまま残します。もう一度実行しても、同じフックは追加しません。
+- specode が入っていない環境では、フックは黙って失敗せず「インストール方法を書いたエラー」を出します（エージェントの作業は止まりません）。
+- 以前のバージョンが書いた `npx --no-install specode hook stop` だけのコマンドは、`init --with-hooks --force` で上の形に置き換わります。
 - `.claude/settings.json` が JSON として読めないときは、`--force` を付けても上書きしません（警告 `CLAUDE_SETTINGS_INVALID` を出します）。
 - `npx --no-install` は、プロジェクトに入れた `specode` を使います。エージェントが作業を終えるたびにダウンロードすることはありません。
 - `.claude` がシンボリックリンクや、ディレクトリ以外のファイルのときは、リンク先をたどらず警告を出して設定を書きません。
@@ -235,6 +237,16 @@ Claude Code、Devin、Codex など、`SKILL.md` 形式に対応したエージ�
 `--base <ref>` を付けると、分かれたあとの変更をコミット済みかどうかにかかわらず検査します。
 `specode hook stop` は共通オプションの `--json` を受け付けますが、結果は標準出力ではなく終了コードと標準エラー出力で返します（Stop フックの通知経路は標準エラー出力を経由します）。標準出力は常に空です。
 終了コード 0 と標準エラー出力だけを返す通知（監視報告・人への引き継ぎ）が利用者の画面にどう届くかは呼び出し側の環境に依存し、E2E テストの範囲外です。
+
+### フックのないエージェントにも守らせる（指示ファイルへの追記）
+
+Devin、Cursor、Codex、Gemini、Copilot など、hook の仕組みを持たないエージェントは、リポジトリの指示ファイルを読みます。
+`specode init --with-instructions` を付けると、それらのファイルにガードレールのブロックを追記します。
+
+- あるものだけに追記します: `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`.github/copilot-instructions.md`。
+- どれもないときは `AGENTS.md` を新しく作ります（エージェント間で共有される規約のファイルです）。
+- ブロックは `<!-- specode:agent-instructions:v1 -->` のマーカーで囲まれているので、再実行しても2重になりません。ブロックの中身が古いときはその場所で更新します。
+- シンボリックリンクや読めないファイル、マーカーが対になっていないファイルは変更せず、警告（`AGENT_INSTRUCTIONS_REFUSED` / `AGENT_INSTRUCTIONS_INVALID`）を出します。
 
 ## コマンド一覧
 

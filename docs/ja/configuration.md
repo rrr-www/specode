@@ -208,6 +208,19 @@ AI を使うコマンド（`card`、`audit`、`remediate`）の、1回の実行�
 | `factory.botLogins` | `[github-actions[bot], specode[bot]]` | bot として扱うアカウント |
 | `ci.commitStatus` | `false` | コミットに `specode/verify` の検査結果を付ける |
 
+## forge（結果を送る先のフォージ）
+
+`specode ci` がどのコードホスティングに結果を送るかを決めます。
+
+| 値 | 説明 |
+| --- | --- |
+| `github`（既定） | Decision Card を PR のコメントに出し、必要ならコミットステータスも付けます |
+| `none` | リモートへの送信を一切しません。同じ検査を実行し、Decision Card を標準出力に出します。GitLab や Jenkins など GitHub 以外の CI でも、終了コードでゲートにしてジョブログにカードを残せます |
+
+環境変数 `SPECODE_FORGE` が設定より優先されます（`CODESPEC_FORGE` も読みます）。知らない値が来たときは警告 `FORGE_ENV_INVALID` を出して設定値を使います。
+
+`forge: none` のとき GitHub にしかないコマンド（`resolve-threads`、`learn --open-issues`）は `FORGE_UNSUPPORTED` で止まります。`check`・`lock`・`card` などのローカル機能は影響を受けません。
+
 ## 設定を間違えたとき
 
 値の型や範囲が間違っていると、`CONFIG_INVALID` というエラーで、どの項目が悪いかと直し方を表示します。

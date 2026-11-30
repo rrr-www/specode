@@ -108,6 +108,7 @@ language: ja
 | `specode card --base main` | PR にコメントされる Decision Card を手元で作る |
 | `specode stats` | specode の効果をまとめる（ロック更新の履歴、テスト数が減ったロック更新、状態ファイルの件数） |
 | `specode init --with-hooks` | Claude Code の Stop フックを入れ、エージェントが作業を終えるたびに検査する |
+| `specode init --with-instructions` | AGENTS.md などの指示ファイルにガードレールを追記し、Devin・Cursor・Codex・Gemini などのエージェントにも守らせる |
 | `specode --help` | コマンドとオプションの一覧を表示する |
 
 すべてのコマンドは [使い方ガイドのコマンド一覧](./docs/ja/guide.md#コマンド一覧) にあります。
