@@ -24,7 +24,7 @@ node dist/cli.js --help
    npm run typecheck
    npm run test:arch
    npm run test:coverage   # src/domain/ coverage ≥ 95% lines & branches
-   npm run build           # includes <560KB bundle-size check
+   npm run build           # includes <600KB bundle-size check
    npm test
    ```
 

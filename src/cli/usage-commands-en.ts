@@ -211,7 +211,7 @@ Examples:
 Usage: specode stats [--since <git date>] [--max <n>]
 
   --since <git date>   only read lock commits after this date (e.g. "2026-01-01")
-  --max <n>            lock commits to read (default 200, max 200)
+  --max <n>            lock commits to read (default 200, max 5000)
 
 Summarizes the .specode.lock.json history (relocks, empty reasons, test
 totals that went down) and counts the .specode/ state files.

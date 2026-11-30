@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T10:23:37.675Z",
-  "reason": "port usability-ux: did-you-mean suggestions, uncommitted-work warning, init state note",
+  "lockedAt": "2026-11-30T12:16:22.298Z",
+  "reason": "review fixes: boundary scan covers NUL-bearing source files, completion covers hook args and file-valued flags, stats/bundle docs match reality",
   "files": {
     "AGENTS.md": {
       "sha256": "d5485a3deb59467d4efab431a461c101e6c23fd760848398743c7728c45d357b",
@@ -211,9 +211,9 @@
       "testCount": 17
     },
     "tests/specs/boundary.spec.ts": {
-      "sha256": "d69de9de952e99898b1e352fd6f6de571293262c6ec5cd619d0248880f684de0",
-      "lines": 546,
-      "testCount": 48
+      "sha256": "db8fa82ef649c0c93f598b7a71d38c6c6bbda7387bb7fb61aa79578f10f58d49",
+      "lines": 593,
+      "testCount": 49
     },
     "tests/specs/card-create-confirm.spec.ts": {
       "sha256": "7e08f5bcc04323bdec73ad939e22e2255c75b025e891c0588850b95966b71c4b",
@@ -301,9 +301,9 @@
       "testCount": 15
     },
     "tests/specs/cli-help-completion.spec.ts": {
-      "sha256": "b22986bc54580d93ba29656606e79a2769c18e2543621dfbb827df4cf609e408",
-      "lines": 205,
-      "testCount": 19
+      "sha256": "d924533a655a4937939bb32d10bd5ab541432a4f2afc255c44889c404667d4db",
+      "lines": 227,
+      "testCount": 22
     },
     "tests/specs/cli-ja.spec.ts": {
       "sha256": "f904edd4eb3867aa00e4c2cfad326b690234c6727169e9c66ba84fa98fd81c5d",
@@ -531,9 +531,9 @@
       "testCount": 22
     },
     "tests/specs/git-head-blobs.spec.ts": {
-      "sha256": "c7ccda5db014c36890a35e88e500d785625bb786858ae948347d3f19be5c4c79",
-      "lines": 223,
-      "testCount": 8
+      "sha256": "71dffc5852bb4cfe889857edd2e16a42b93c1c8d0d1de7fe80e504b63ee08643",
+      "lines": 249,
+      "testCount": 9
     },
     "tests/specs/github-adapter-reliability.spec.ts": {
       "sha256": "cca0639fcf6316d359486ada003382e002138f3c43129fdebacd340a8a1ae731",

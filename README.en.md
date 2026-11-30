@@ -473,7 +473,7 @@ Numbers depend on the machine, so they are measured rather than quoted here:
 | Metric | How to measure | Budget |
 | --- | --- | --- |
 | `specode check` latency (p50 / p95) | `npm run bench` — synthetic repo, 100 changed files / ~10,000 added lines, 40 runs after a warm-up, nearest-rank percentiles | p95 < 200ms |
-| `dist/cli.js` bundle size | `npm run build` (prints the size; fails above the budget) | < 560KB |
+| `dist/cli.js` bundle size | `npm run build` (prints the size; fails above the budget) | < 600KB |
 | `src/domain/` line / branch coverage | `npm run test:coverage` (fails below the threshold) | ≥ 95% |
 | Adversarial scenarios detected | `npm run benchmark` (exits non-zero on any miss) | 13/13 |
 

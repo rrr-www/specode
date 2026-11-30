@@ -83,6 +83,18 @@ function shimFailingBatch(): void {
   process.env['PATH'] = `${dir}${delimiter}${SAVED_PATH ?? ''}`;
 }
 
+/** Put a `git` shim on PATH where the size query passes but every `--batch` read fails. */
+function shimFailingBatchRead(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'specode-head-bfail-'));
+  tmpRoots.push(dir);
+  writeFileSync(
+    join(dir, 'git'),
+    `#!/bin/sh\nif [ "$1" = "cat-file" ] && [ "$2" = "--batch" ]; then exit 128; fi\nexec ${whichGit()} "$@"\n`,
+  );
+  chmodSync(join(dir, 'git'), 0o755);
+  process.env['PATH'] = `${dir}${delimiter}${SAVED_PATH ?? ''}`;
+}
+
 afterAll(() => {
   process.env['PATH'] = SAVED_PATH ?? '';
   for (const d of tmpRoots) void rmDirRetry(d);
@@ -139,12 +151,13 @@ describe('readFilesAtHead', () => {
   });
 
   it('blobs over one chunk fall back to per-file reads, content intact', async () => {
-    if (!POSIX) return; // a newline cannot ride a Windows command line to git
-    const rels = ['src/a.ts', 'src/dir/inner.ts', 'bad\nname.ts'];
+    // A newline cannot ride a Windows command line, so the odd path joins the
+    // chunked set only on POSIX — the size fallback itself runs everywhere.
+    const rels = POSIX ? ['src/a.ts', 'src/dir/inner.ts', 'bad\nname.ts'] : ['src/a.ts', 'src/dir/inner.ts'];
     const texts = await readFilesAtHead(repo, rels, { chunkBytes: 1 });
     expect(texts.get('src/a.ts')).toBe('export const a = 1;\nexport const b = 2;\n');
     expect(texts.get('src/dir/inner.ts')).toBe('export const inner = 1;\n');
-    expect(texts.get('bad\nname.ts')).toBe('export const nl = 1;\n');
+    if (POSIX) expect(texts.get('bad\nname.ts')).toBe('export const nl = 1;\n');
   });
 
   it('a specode root below the work-tree top resolves ./-relative paths', async () => {
@@ -164,6 +177,19 @@ describe('readFilesAtHead', () => {
     // Old per-file reads converted a GitError into null per file; a dead
     // --batch spawn must degrade to that granularity instead of rejecting.
     shimFailingBatch();
+    try {
+      const texts = await readFilesAtHead(repo, ['src/a.ts', 'src/dir/inner.ts', 'nope.ts']);
+      expect(texts.get('src/a.ts')).toBe('export const a = 1;\nexport const b = 2;\n');
+      expect(texts.get('src/dir/inner.ts')).toBe('export const inner = 1;\n');
+      expect(texts.get('nope.ts')).toBeNull();
+    } finally {
+      process.env['PATH'] = SAVED_PATH ?? '';
+    }
+  });
+
+  it('a failed --batch read with a live --batch-check still degrades per file', async () => {
+    if (!POSIX) return; // needs a /bin/sh git shim
+    shimFailingBatchRead();
     try {
       const texts = await readFilesAtHead(repo, ['src/a.ts', 'src/dir/inner.ts', 'nope.ts']);
       expect(texts.get('src/a.ts')).toBe('export const a = 1;\nexport const b = 2;\n');
