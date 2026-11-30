@@ -41,7 +41,9 @@
     "postbuild": "node scripts/postbuild.mjs",
     "bench": "node scripts/bench.mjs",
     "benchmark": "node scripts/benchmark.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "check:public-hygiene": "node scripts/check-public-hygiene.mjs --tree",
+    "hooks:install": "node scripts/install-git-hooks.mjs"
   },
   "dependencies": {
     "picomatch": "4.0.7",
