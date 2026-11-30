@@ -389,6 +389,14 @@ describe('Tier-0 auto-merge workflow disarms inside `specode ci`, never in shell
     expect(confirm?.run).toContain('exit 1');
     expect(steps.indexOf(confirm ?? {})).toBeGreaterThan(steps.indexOf(gate ?? {}));
   });
+
+  it('the confirmation runs before the enable step — no arming in an unknown state', () => {
+    // `automerge=true` can coincide with a failed disarm; a failed
+    // confirmation aborts the job, so the enable step must come after it.
+    const confirm = steps.find((s) => s.env?.['DISARM'] !== undefined);
+    const enable = steps.find((s) => s.run?.includes('--auto') === true);
+    expect(steps.indexOf(confirm ?? {})).toBeLessThan(steps.indexOf(enable ?? {}));
+  });
 });
 
 describe('workflow hygiene', () => {

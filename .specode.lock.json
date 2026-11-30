@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:10:59.247Z",
+  "lockedAt": "2026-11-30T07:11:00.809Z",
   "reason": "rebase onto post-#11 main",
   "files": {
     "AGENTS.md": {
@@ -856,9 +856,9 @@
       "testCount": 6
     },
     "tests/specs/tier0-gate.spec.ts": {
-      "sha256": "979f97043d69ef844eb40635fe4156a37ff5302abccd0833e085377a270f6534",
-      "lines": 436,
-      "testCount": 27
+      "sha256": "25bdaf4e78da8ab109d63f9d50ce8c9a6115114adb9b57e127cdbd8dbbd19b0c",
+      "lines": 444,
+      "testCount": 28
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
       "sha256": "cfdf8b4bedbb5d56f9276535b105e1cb42ecb57daada53960d6f8e3080bed4d5",
