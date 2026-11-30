@@ -77,10 +77,18 @@ const SECRET_NAME_PARTS: ReadonlySet<string> = new Set([
 /** Suffixes caught without an underscore (`GITHUBTOKEN`, `MYAPIKEY`); bare `KEY` would hit `MONKEY`. */
 const SECRET_NAME_SUFFIXES: readonly string[] = ['TOKEN', 'SECRET', 'PASSWORD', 'PASSWD', 'APIKEY', 'ACCESSKEY', 'PRIVATEKEY'];
 
+/**
+ * `GIT_CONFIG_KEY_<n>` holds a config NAME (`core.quotepath`), not a secret —
+ * git reads it together with `GIT_CONFIG_COUNT` and `GIT_CONFIG_VALUE_<n>` at
+ * startup and dies on `missing config key` when only the name is withheld.
+ */
+const GIT_CONFIG_KEY_NAME = /^GIT_CONFIG_KEY_\d+$/;
+
 /** Whether a variable is withheld from child commands by default (case-insensitive). */
 export function isSecretEnvName(name: string): boolean {
   const upper = name.toUpperCase();
   if (SECRET_ENV_NAMES.has(upper)) return true;
+  if (GIT_CONFIG_KEY_NAME.test(upper)) return false;
   if (upper.split('_').some((part) => SECRET_NAME_PARTS.has(part))) return true;
   return SECRET_NAME_SUFFIXES.some((suffix) => upper.endsWith(suffix));
 }

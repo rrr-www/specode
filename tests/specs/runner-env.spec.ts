@@ -40,10 +40,40 @@ const PATTERN_SECRETS = [
   'MYAPIKEY',
 ];
 const PLAIN = ['PATH', 'HOME', 'PWD', 'OLDPWD', 'CI', 'NODE_ENV', 'NODE_OPTIONS', 'GITHUB_REPOSITORY', 'MONKEY', 'KEYBOARD', 'TOKENIZER_MODE', 'SPECODE_PASS_ENV', 'CODESPEC_PASS_ENV', 'SPECODE_LLM_MODEL'];
+
+/**
+ * The documented rule, restated inside the spec so a misclassification in
+ * production code fails here instead of being mirrored: a `_`-separated part
+ * in SECRET_PARTS or a trailing SECRET_SUFFIXES marks a name as secret —
+ * except `GIT_CONFIG_KEY_<n>`, which holds a config NAME (e.g.
+ * `core.quotepath`) that git needs together with GIT_CONFIG_COUNT and
+ * GIT_CONFIG_VALUE_<n> just to start.
+ */
+const SECRET_PARTS: ReadonlySet<string> = new Set([
+  'TOKEN', 'TOKENS', 'SECRET', 'SECRETS', 'KEY', 'KEYS', 'APIKEY', 'PASSWORD', 'PASSWORDS',
+  'PASSWD', 'PASSPHRASE', 'CREDENTIAL', 'CREDENTIALS', 'AUTH', 'PAT',
+]);
+const SECRET_SUFFIXES: readonly string[] = ['TOKEN', 'SECRET', 'PASSWORD', 'PASSWD', 'APIKEY', 'ACCESSKEY', 'PRIVATEKEY'];
+const GIT_CONFIG_KEY = /^GIT_CONFIG_KEY_\d+$/;
+const specSecretName = (name: string): boolean => {
+  const upper = name.toUpperCase();
+  if (GIT_CONFIG_KEY.test(upper)) return false;
+  return SECRETS.includes(upper) || upper.split('_').some((part) => SECRET_PARTS.has(part)) || SECRET_SUFFIXES.some((suffix) => upper.endsWith(suffix));
+};
+
+/** Words with no secret meaning: no SECRET_PARTS member, no SECRET_SUFFIXES ending — so joined names stay plain, and inserting one secret word makes them secret. */
+const NEUTRAL_WORDS = ['APP', 'CI', 'COLOR', 'DATA', 'DIR', 'ENV', 'HOME', 'HOST', 'ID', 'LANG', 'LEVEL', 'LOG', 'MODE', 'NAME', 'NODE', 'PATH', 'PWD', 'REGION', 'SHELL', 'TERM', 'TMP', 'USER', 'WORK', 'X', 'ZONE'];
+const neutralWordArb = fc.constantFrom(...NEUTRAL_WORDS);
+/** Secret by construction: fixed lists, neutral words around one secret part, or a neutral word fused with a secret suffix. */
+const secretNameArb = fc.oneof(
+  fc.constantFrom(...SECRETS, ...PATTERN_SECRETS),
+  fc.tuple(fc.array(neutralWordArb, { maxLength: 2 }), fc.constantFrom(...SECRET_PARTS), fc.array(neutralWordArb, { maxLength: 2 })).map(([pre, word, post]) => [...pre, word, ...post].join('_')),
+  fc.tuple(neutralWordArb, fc.constantFrom(...SECRET_SUFFIXES)).map(([word, suffix]) => `${word}${suffix}`),
+);
+/** Plain by construction: neutral words only. */
+const plainNameArb = fc.array(neutralWordArb, { minLength: 1, maxLength: 3 }).map((words) => words.join('_'));
 const nameArb = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_]{0,20}$/).filter((n) => n !== "__proto__");
-const secretArb = fc.constantFrom(...SECRETS, ...PATTERN_SECRETS);
-const envArb = fc.dictionary(fc.oneof(nameArb, secretArb), fc.string({ maxLength: 20 }), { maxKeys: 12 });
-const isSecret = (name: string) => SECRETS.includes(name.toUpperCase()) || PATTERN_SECRETS.includes(name.toUpperCase()) || isSecretEnvName(name);
+const envArb = fc.dictionary(fc.oneof(nameArb, secretNameArb, plainNameArb), fc.string({ maxLength: 20 }), { maxKeys: 12 });
 
 describe('SECRET_ENV_NAMES', () => {
   it('lists every token / API key specode reads — new and codespec-era names — plus the GitHub Actions tokens', () => {
@@ -72,6 +102,37 @@ describe('isSecretEnvName', () => {
 
   it('leaves ordinary variables alone — PWD, SPECODE_PASS_ENV and names that only contain KEY / TOKEN inside a word', () => {
     for (const name of PLAIN) expect(isSecretEnvName(name), name).toBe(false);
+  });
+
+  it('passes GIT_CONFIG_KEY_<n> through: it holds a config name, not a secret, and git needs it with COUNT and VALUE_<n> to start', () => {
+    for (const name of ['GIT_CONFIG_KEY_0', 'GIT_CONFIG_KEY_12', 'git_config_key_3']) {
+      expect(isSecretEnvName(name), name).toBe(false);
+    }
+    // …but names that only resemble it stay secret
+    for (const name of ['GIT_CONFIG_KEY', 'GIT_CONFIG_KEYS_0', 'GIT_CONFIG_KEY_X', 'GIT_CONFIG_KEY_0_EXTRA', 'MY_GIT_CONFIG_KEY_0']) {
+      expect(isSecretEnvName(name), name).toBe(true);
+    }
+  });
+
+  it('PBT: agrees with the restated spec rule on arbitrary names — a misclassification here is a bug, not a mirrored expectation', () => {
+    fc.assert(
+      fc.property(nameArb, (name) => {
+        expect(isSecretEnvName(name), name).toBe(specSecretName(name));
+      }),
+    );
+  });
+
+  it('PBT: names built secret or plain by construction classify accordingly', () => {
+    fc.assert(
+      fc.property(secretNameArb, (name) => {
+        expect(isSecretEnvName(name), name).toBe(true);
+      }),
+    );
+    fc.assert(
+      fc.property(plainNameArb, (name) => {
+        expect(isSecretEnvName(name), name).toBe(false);
+      }),
+    );
   });
 });
 
@@ -135,13 +196,34 @@ describe('childEnv', () => {
     expect(childEnv({ github_token: 'x', SPECODE_PASS_ENV: 'GITHUB_TOKEN' })).toMatchObject({ github_token: 'x' });
   });
 
+  it('lets the GIT_CONFIG_COUNT / GIT_CONFIG_KEY_<n> / GIT_CONFIG_VALUE_<n> triple through so git can start in the child', () => {
+    const env = {
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: 'core.quotepath',
+      GIT_CONFIG_VALUE_0: 'false',
+      GIT_CONFIG_KEY_1: 'include.path',
+      GIT_CONFIG_VALUE_1: '/tmp/extra-gitconfig',
+    };
+    expect(childEnv(env)).toEqual(env);
+  });
+
   it('PBT: a secret that is not on the allow-list never reaches the child', () => {
     fc.assert(
       fc.property(envArb, fc.subarray([...SECRETS, ...PATTERN_SECRETS]), (env, allowed) => {
         const out = childEnv({ ...env, SPECODE_PASS_ENV: allowed.join(',') });
         for (const name of Object.keys(out)) {
-          if (isSecret(name)) expect(allowed).toContain(name.toUpperCase());
+          if (specSecretName(name)) expect(allowed).toContain(name.toUpperCase());
         }
+      }),
+    );
+  });
+
+  it('PBT: a name built plain by construction always reaches the child; one built secret never does', () => {
+    fc.assert(
+      fc.property(plainNameArb, secretNameArb, fc.string({ maxLength: 20 }), (plain, secret, value) => {
+        const out = childEnv({ [plain]: value, [secret]: `s-${value}` });
+        expect(out[plain], plain).toBe(value);
+        expect(out[secret], secret).toBeUndefined();
       }),
     );
   });
@@ -152,7 +234,7 @@ describe('childEnv', () => {
         const input = allowed === undefined ? env : { ...env, SPECODE_PASS_ENV: allowed.join(',') };
         const out = childEnv(input);
         for (const [name, value] of Object.entries(input)) {
-          if (!isSecret(name)) expect(out[name]).toBe(value);
+          if (!specSecretName(name)) expect(out[name]).toBe(value);
         }
         for (const [name, value] of Object.entries(out)) expect(input[name]).toBe(value);
       }),
@@ -164,7 +246,7 @@ describe('childEnv', () => {
       fc.property(fc.subarray(SECRETS, { minLength: 1 }), fc.string({ maxLength: 20 }), (allowed, value) => {
         const env = Object.fromEntries(SECRETS.map((s) => [s, value]));
         const out = childEnv({ ...env, SPECODE_PASS_ENV: allowed.join(',') });
-        expect(Object.keys(out).filter(isSecret).sort()).toEqual([...allowed].sort());
+        expect(Object.keys(out).filter(specSecretName).sort()).toEqual([...allowed].sort());
         for (const name of allowed) expect(out[name]).toBe(value);
       }),
     );
@@ -172,7 +254,16 @@ describe('childEnv', () => {
 });
 
 describe('runCommand applies childEnv to the real child process', () => {
-  const KEYS = [...SECRETS, 'NPM_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'SPECODE_PASS_ENV', 'SPECODE_RUNNER_ENV_PLAIN'];
+  const KEYS = [
+    ...SECRETS,
+    'NPM_TOKEN',
+    'AWS_SECRET_ACCESS_KEY',
+    'SPECODE_PASS_ENV',
+    'SPECODE_RUNNER_ENV_PLAIN',
+    'GIT_CONFIG_COUNT',
+    'GIT_CONFIG_KEY_0',
+    'GIT_CONFIG_VALUE_0',
+  ];
   const ALL_SECRETS = [...SECRETS, 'NPM_TOKEN', 'AWS_SECRET_ACCESS_KEY'];
   const saved = new Map(KEYS.map((k) => [k, process.env[k]]));
   afterEach(() => {
@@ -217,5 +308,19 @@ describe('runCommand applies childEnv to the real child process', () => {
     const seen = await seenByChild({ SPECODE_RUNNER_ENV_PLAIN: 'explicit' });
     expect(seen['SPECODE_RUNNER_ENV_PLAIN']).toBe('explicit');
     expect(seen['GITHUB_TOKEN']).toBeNull();
+  });
+
+  it('a git child starts when COUNT / KEY_<n> / VALUE_<n> env config is set — the key name is not withheld', async () => {
+    delete process.env['SPECODE_PASS_ENV'];
+    process.env['GIT_CONFIG_COUNT'] = '1';
+    process.env['GIT_CONFIG_KEY_0'] = 'specode.runnerenvtest';
+    process.env['GIT_CONFIG_VALUE_0'] = 'yes';
+    // `git config --get` parses the env config at startup: a missing
+    // GIT_CONFIG_KEY_0 makes git exit with "missing config key" instead.
+    const r = await runCommand(['git', 'config', '--get', 'specode.runnerenvtest'], { cwd: dir, timeoutMs: 10_000 });
+    expect(r).toMatchObject({ termination: 'exit', exitCode: 0 });
+    expect(r.stdout.trim()).toBe('yes');
+    const seen = await seenByChild();
+    expect(seen['GIT_CONFIG_KEY_0']).toBe('specode.runnerenvtest');
   });
 });
