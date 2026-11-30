@@ -78,17 +78,22 @@ const SECRET_NAME_PARTS: ReadonlySet<string> = new Set([
 const SECRET_NAME_SUFFIXES: readonly string[] = ['TOKEN', 'SECRET', 'PASSWORD', 'PASSWD', 'APIKEY', 'ACCESSKEY', 'PRIVATEKEY'];
 
 /**
- * `GIT_CONFIG_KEY_<n>` holds a config NAME (`core.quotepath`), not a secret —
- * git reads it together with `GIT_CONFIG_COUNT` and `GIT_CONFIG_VALUE_<n>` at
- * startup and dies on `missing config key` when only the name is withheld.
+ * Env-injected git config (how `actions/checkout` hands credentials to a
+ * job): `GIT_CONFIG_KEY_<n>` holds a config NAME that can embed a credentialed
+ * URL (`url.https://token@host/.insteadOf`), `GIT_CONFIG_VALUE_<n>` can carry
+ * e.g. the base64 `http.*.extraheader` token, and `GIT_CONFIG_PARAMETERS`
+ * packs name/value pairs into one variable. The whole family is withheld as
+ * one unit — a `GIT_CONFIG_COUNT` orphaned from its keys makes git die on
+ * `missing config key` anyway. Path/flag names (`GIT_CONFIG_NOSYSTEM`,
+ * `GIT_CONFIG_GLOBAL`, …) are not part of this channel and stay plain.
  */
-const GIT_CONFIG_KEY_NAME = /^GIT_CONFIG_KEY_\d+$/;
+const GIT_CONFIG_ENV_NAME = /^GIT_CONFIG_(?:COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/;
 
 /** Whether a variable is withheld from child commands by default (case-insensitive). */
 export function isSecretEnvName(name: string): boolean {
   const upper = name.toUpperCase();
   if (SECRET_ENV_NAMES.has(upper)) return true;
-  if (GIT_CONFIG_KEY_NAME.test(upper)) return false;
+  if (GIT_CONFIG_ENV_NAME.test(upper)) return true;
   if (upper.split('_').some((part) => SECRET_NAME_PARTS.has(part))) return true;
   return SECRET_NAME_SUFFIXES.some((suffix) => upper.endsWith(suffix));
 }

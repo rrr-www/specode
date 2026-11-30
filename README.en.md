@@ -585,10 +585,12 @@ specode's own secrets (`GITHUB_TOKEN`, `GH_TOKEN`, `ACTIONS_RUNTIME_TOKEN`,
 secret: a `_`-separated part `TOKEN`, `SECRET`, `KEY`, `APIKEY`, `PASSWORD`, `PASSWD`,
 `PASSPHRASE`, `CREDENTIAL(S)`, `AUTH` or `PAT` (`NPM_TOKEN`, `AWS_SECRET_ACCESS_KEY`,
 `DB_PASSWORD`, `NPM_CONFIG__AUTH`, …), or a name ending in `TOKEN`, `SECRET`,
-`PASSWORD`, `PASSWD`, `APIKEY`, `ACCESSKEY` or `PRIVATEKEY` — except
-`GIT_CONFIG_KEY_<n>`, which holds a config name (not a value) git needs to start.
-Every other variable is passed on. Name the ones a suite needs, comma-separated:
-`SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN`.
+`PASSWORD`, `PASSWD`, `APIKEY`, `ACCESSKEY` or `PRIVATEKEY`. The env-injected
+git config family — `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`,
+`GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>` — is withheld too: a config name
+can embed a credentialed URL and a value can carry the `http.*.extraheader`
+token. Every other variable is passed on. Name the ones a suite needs,
+comma-separated: `SPECODE_PASS_ENV=GITHUB_TOKEN,NPM_TOKEN`.
 The test command runs in its own process group; when specode is interrupted
 (SIGINT/SIGTERM/SIGHUP) or exits, every group it is still running is killed.
 

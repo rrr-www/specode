@@ -21,9 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of other tools: besides specode's own tokens, every variable named like a
   secret (a `_`-separated part `TOKEN`, `SECRET`, `KEY`, `PASSWORD`, `AUTH`, …,
   e.g. `NPM_TOKEN`, `AWS_SECRET_ACCESS_KEY`) is withheld unless
-  `SPECODE_PASS_ENV` names it. `GIT_CONFIG_KEY_<n>` is exempt: it holds a
-  config name that git needs together with `GIT_CONFIG_COUNT` and
-  `GIT_CONFIG_VALUE_<n>` just to start.
+  `SPECODE_PASS_ENV` names it. The env-injected git config family
+  (`GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_KEY_<n>`,
+  `GIT_CONFIG_VALUE_<n>`) is withheld as one unit as well — a config name can
+  embed a credentialed URL and a value can carry the `http.*.extraheader`
+  token.
 
 ## [0.1.0] — 2026-11-28
 
