@@ -68,6 +68,7 @@ describe('untracked files on the fast path (includeCardData off)', () => {
   beforeAll(() => {
     repo = newRepo('fast', BASE_CONFIG);
     write(repo, 'data/blob.json', `{"blob": "${'x'.repeat(4096)}"}\n`);
+    write(repo, 'data/raw.bin', 'PK\x03\x04\x00binary-payload\n');
     write(repo, 'src/evil.ts', 'export const e = (x: number) => x as any;\n');
     write(repo, 'tests/new.spec.ts', "import { it } from 'vitest';\nit('added-here', () => {});\n");
     mkdirSync(join(repo, 'vendor/x'), { recursive: true });
@@ -102,6 +103,18 @@ describe('untracked files on the fast path (includeCardData off)', () => {
     expect(p.addedTestNames).toContain('added-here');
     const stats = p.specWeakening?.files.find((f) => f.file === 'tests/new.spec.ts');
     expect(stats).toBeDefined();
+  });
+
+  it('a NUL-bearing skipped file keeps the binary flag the guarded read set', async () => {
+    // The skipped path reads no content, but `isBinary` used to come from
+    // neutralizeBinaryContent's NUL check; a prefix sniff keeps the flag
+    // honest without reading the whole file.
+    const p = await runPipeline({ cwd: repo, includeCardData: false });
+    expect(p.diff.files.find((x) => x.path === 'data/raw.bin')).toMatchObject({
+      status: 'added',
+      isBinary: true,
+      addedLines: [],
+    });
   });
 
   it('an untracked embedded repository is still not a file entry', async () => {
