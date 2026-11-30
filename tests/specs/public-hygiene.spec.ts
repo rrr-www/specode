@@ -509,6 +509,17 @@ describe('public hygiene range scan', () => {
     expect(violations(onTop.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_COMMIT_EMAIL')).toBe(true);
   });
 
+  it('falls back to a full-history scan when a triple-dot range has no common ancestor', () => {
+    const repo = makeRepo();
+    execFileSync('git', ['checkout', '--orphan', 'orphan'], { cwd: repo, shell: false });
+    writeFileSync(join(repo, 'leak.txt'), `token=ghp_${'o'.repeat(40)}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: unrelated root leak'], { cwd: repo, shell: false });
+    const result = scan(['--range', 'main...orphan'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
   it('detects a non-allowlisted annotated tagger email', () => {
     const repo = makeRepo();
     execFileSync('git', ['tag', '-a', 'v1', '-m', 'release v1'], {

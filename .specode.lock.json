@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:24:33.133Z",
-  "reason": "hygiene scanner spec: a merged push skips commits already on the fallback base but still scans new commits on top",
+  "lockedAt": "2026-11-30T07:26:02.333Z",
+  "reason": "hygiene scanner spec: a triple-dot range without a common ancestor degrades to the full-history scan",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -656,9 +656,9 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "991f4a4858b31089fd1f33165ba58ad7956043935b53795a872930aa259e9055",
-      "lines": 537,
-      "testCount": 37
+      "sha256": "223a04c5d4aca843fd53a38c0d95d840231af64398a8789ab2af782a1443ac7b",
+      "lines": 548,
+      "testCount": 38
     },
     "tests/specs/public-release-export.spec.ts": {
       "sha256": "915eedcfff2052a1c30a7d6e9cdc5cdc3ef4c6f9916a9537c1085edcac6a1b6a",
