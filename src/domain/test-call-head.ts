@@ -128,13 +128,16 @@ export function paramAnnotation(code: string, open: number, close: number): bool
  * argument — and tracks the ternary pairing at this level: each `:` is
  * claimed by the next unclaimed `?` to its left, so a `?` that already owns
  * a conditional type or an inner ternary's `:` cannot reach the colon after
- * `)`; an unclaimed `?` can. An unclosed `(`/`[`/`{`, a `;`, or the start of
- * the text ends it.
+ * `)`; an unclaimed `?` can. A `:` that introduces an arrow's return type
+ * (`(): T =>`) never joins that pairing — it is spotted by the `=>` already
+ * passed on this level. An unclosed `(`/`[`/`{`, a `;`, or the start of the
+ * text ends it.
  */
 export function returnType(code: string, close: number, head: number): boolean {
   if (code.charAt(skipWs(code, close + 1)) !== ':') return false;
   let depth = 0;
   let pending = 0;
+  let arrow = false;
   for (let k = head - 1; k >= 0; k -= 1) {
     const c = code.charAt(k);
     if (c === ')' || c === ']' || c === '}') depth += 1;
@@ -143,7 +146,9 @@ export function returnType(code: string, close: number, head: number): boolean {
       depth -= 1;
     } else if (depth === 0) {
       if (c === ';') break;
-      if (c === ':') pending += 1;
+      if (c === ':' && !arrow) pending += 1;
+      else if (c === ':') arrow = false;
+      else if (c === '>' && code.charAt(k - 1) === '=') arrow = true;
       else if (c === '?') {
         const next = code.charAt(skipWs(code, k + 1));
         if (next !== '.' && next !== '?' && next !== ':' && code.charAt(k - 1) !== '?') {
