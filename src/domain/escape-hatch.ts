@@ -57,6 +57,13 @@ function hintMask(text: string, hints: readonly string[]): number {
   return mask;
 }
 
+const REGEX_META = /[.*+?^${}()|[\]\\]/g;
+/** One regex for the first cheap negative answer; exact bits still come from `hintMask`. */
+function hintRegex(hints: readonly string[]): RegExp | undefined {
+  if (hints.length === 0) return undefined;
+  return new RegExp(hints.map((h) => h.replace(REGEX_META, '\\$&')).join('|'));
+}
+
 function patternsFor(dialect: SourceDialect, enabled: ReadonlySet<EscapeHatchRule>): PatternDef[] {
   const all = dialect === 'python' ? PY_PATTERNS : TS_PATTERNS;
   return all.filter((p) => enabled.has(p.rule) && !(dialect === 'js' && p.tsOnly === true));
@@ -94,12 +101,30 @@ interface MaskedLine {
   readonly code: string;
 }
 
+const TS_MASK_TRIGGER = /['"`/\\]/;
+const JSX_MASK_TRIGGER = /['"`/\\<]/;
+
 /**
  * Mask every added line in order. Lexer state never survives a gap: the
  * unseen lines may open or close any literal or comment, and deleting `prev`
  * restarts the TS masker (paren stack, JSX frames and alternative readings).
+ * A TS/JS file whose added lines contain no quote, slash, backtick,
+ * backslash (escaped identifiers), or JSX opener needs no masking at all:
+ * none of those lines can open a literal or comment, so the lexer output is
+ * byte-for-byte the input.
  */
 function maskAdded(file: ChangedFile, dialect: SourceDialect, path: PosixPath): MaskedLine[] {
+  if (dialect !== 'python') {
+    const trigger = isJsxPath(path) ? JSX_MASK_TRIGGER : TS_MASK_TRIGGER;
+    if (!file.addedLines.some((l) => trigger.test(l.content))) {
+      return file.addedLines.map(({ lineNumber, content: raw }) => ({
+        lineNumber,
+        raw,
+        parts: { code: raw, comments: '' },
+        code: raw,
+      }));
+    }
+  }
   const ts: TsState = { inBlockComment: false, jsx: isJsxPath(path) };
   const py: PyState = { inTriple: null, inTripleF: false, fDepth: 0 };
   let prevLine = -10;
@@ -139,6 +164,16 @@ function lookahead(lines: readonly MaskedLine[], i: number): { code: string; raw
 function scanFile(file: ChangedFile, dialect: SourceDialect, patterns: readonly PatternDef[]): Located[] {
   const out: Located[] = [];
   const path: PosixPath = toPosixPath(file.path);
+  // Patterns share few distinct hints: look each one up once per line, as a bit.
+  const hints = [...new Set(patterns.flatMap((p) => (p.comment ? [] : p.hint)))];
+  const anyHint = hintRegex(hints);
+  if (dialect !== 'python' && anyHint !== undefined) {
+    const trigger = isJsxPath(path) ? JSX_MASK_TRIGGER : TS_MASK_TRIGGER;
+    // Plain generated/ordinary lines dominate large diffs: with neither a
+    // lexical trigger nor any signature hint there is no literal, comment,
+    // uncertainty, or hatch to find, so the per-line scan can be skipped.
+    if (!file.addedLines.some((l) => trigger.test(l.content) || anyHint.test(l.content))) return out;
+  }
   const lines = maskAdded(file, dialect, path);
   /**
    * Window of the added lines before the current one that held code. No
@@ -152,8 +187,6 @@ function scanFile(file: ChangedFile, dialect: SourceDialect, patterns: readonly 
     seam.raw.length = 0;
     seam.hints.length = 0;
   };
-  // Patterns share few distinct hints: look each one up once per line, as a bit.
-  const hints = [...new Set(patterns.flatMap((p) => (p.comment ? [] : p.hint)))];
   const needs = patterns.map((p) => p.hint.reduce((mask, h) => mask | (1 << hints.indexOf(h)), 0));
   let bridged = false;
   let prevLine = -10;
@@ -165,7 +198,7 @@ function scanFile(file: ChangedFile, dialect: SourceDialect, patterns: readonly 
       out.push({ code: 'ESCAPE_HATCH', file: path, line: lineNumber, snippet: raw.trim(), message, why, fix });
     };
     if (parts.uncertain === true) report(`Line too complex to verify for escape hatches in ${path}`, UNVERIFIABLE_WHY, UNVERIFIABLE_FIX);
-    const lineHints = hintMask(code, hints);
+    const lineHints = anyHint !== undefined && !anyHint.test(code) ? 0 : hintMask(code, hints);
     const present = seam.hints.reduce((all, h) => all | h, lineHints);
     let region: { code: string; raw: string; from: number } | undefined;
     for (const [i, p] of patterns.entries()) {

@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TEXT_PATHS_PER_CALL } from '../../src/adapters/git.js';
@@ -15,6 +15,7 @@ import { gitPath } from '../../src/domain/diff-parser.js';
 import type { ChangedFile, ParsedDiff } from '../../src/domain/diff-parser.js';
 import { pathsNeedingText, textPathBatches } from '../../src/domain/diff-text.js';
 import { runPipeline } from '../../src/cli/pipeline.js';
+import { rmDirRetry } from './rm-retry.js';
 
 const hidden = (path: string, oldPath?: string): ChangedFile => ({
   path: gitPath(path),
@@ -94,8 +95,8 @@ describe('collectDiff: a renamed hidden source file across the batch boundary', 
     for (let i = 0; i < TEXT_PATHS_PER_CALL; i++) writeFileSync(join(repo, 'src', `m${String(i).padStart(3, '0')}.ts`), `export const m = ${i + 1};\n`);
     git(['add', '-A']);
     git(['commit', '-qm', 'rename + edits']);
-  });
-  afterAll(() => rmSync(repo, { recursive: true, force: true }));
+  }, 30_000);
+  afterAll(() => rmDirRetry(repo));
 
   it('the rename keeps its source', async () => {
     const p = await runPipeline({ cwd: repo, baseRef: 'base' });

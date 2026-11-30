@@ -81,8 +81,8 @@ OS の言語設定が英語になっている可能性があります。次の�
 
 ### Q. 一部のメッセージが英語のままです
 
-いま日本語で表示されるのは、`init`、`lock`、`check`、`card`、`ci`、ヘルプ、`check` が報告する違反、
-設定・git・コマンドの使い方のエラーです。`mutate`、`evidence`、`audit`、`remediate`、`learn`、`gc` のメッセージは、まだ英語で表示されます。
+日本語で表示されるのは、`init`、`lock`、`check`、`card`、`ci`、ヘルプ、`check` が報告する違反、
+設定・git・コマンドの使い方のエラーです。`mutate`、`evidence`、`audit`、`remediate`、`learn`、`gc` のメッセージも日本語で表示されます。
 違反のコード（`ESCAPE_HATCH` など）と `--json` の出力は、機械で読み取るためのものなので、日本語にはなりません。
 
 ### Q. 合格したのに、さっき書いた `any` が検出されません

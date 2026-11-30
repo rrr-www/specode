@@ -113,7 +113,7 @@ const NEEDS_ESCAPE = /[^\x20-\x7e\u00a0-\ud7ff\ue000-\ufefe\uff00-\ufffd]/;
  * double-quoted scalar would read as an escape or as its end; and a JSON
  * string (a valid double-quoted scalar) when it carries control characters.
  */
-function yamlQuote(glob: string): string {
+export function yamlQuote(glob: string): string {
   if (NEEDS_ESCAPE.test(glob)) return JSON.stringify(glob);
   return /[\\"]/.test(glob) ? `'${glob.replace(/'/g, "''")}'` : `"${glob}"`;
 }

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { rmDirRetry } from './rm-retry.js';
 import {
   evaluateEvidence,
   parseEvidenceFile,
@@ -471,7 +472,7 @@ describe('cmdEvidence refusals (nothing runs, file stays parseable)', () => {
       const res = await cmdEvidence({ cwd: plain, kind: 'smoke' }, ['true']);
       expect(res.code).toBe('EVIDENCE_NO_GIT');
     } finally {
-      rmSync(plain, { recursive: true, force: true });
+      await rmDirRetry(plain);
     }
   });
 });

@@ -218,7 +218,7 @@ export async function runPipeline(opts: PipelineOptions): Promise<PipelineResult
   // lock certifies the working tree, not the commit).
   const current =
     manifestState.status === 'ok'
-      ? await buildSpecEntries(root, specFiles, collected.postImage === 'worktree' ? specTexts : undefined)
+      ? await buildSpecEntries(root, specFiles, collected.postImage === 'worktree' ? specTexts : undefined, manifestState.manifest)
       : [];
   const specLock = specLockFor(manifestState, current, governance, ack);
 

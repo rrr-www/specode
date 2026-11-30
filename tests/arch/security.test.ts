@@ -90,6 +90,22 @@ function shellFalseViolations(src: SourceText): string[] {
   return out;
 }
 
+/** Every direct `execFile*('git'…)` / `spawn*('git'…)` call needs `shell: false`. */
+function gitShellFalseViolations(src: SourceText): string[] {
+  const out: string[] = [];
+  const re = /(?<![\w$.])(execFile\w*|spawn\w*)\s*\(\s*['"]git['"]/g;
+  for (const m of src.content.matchAll(re)) {
+    const fn = m[1];
+    if (fn === undefined || src.code.slice(m.index, m.index + fn.length) !== fn) continue;
+    const open = m.index + m[0].indexOf('(');
+    const args = callArgs(src.code, open);
+    if (args === null || !/(?<![\w$])shell\s*:\s*false\b/.test(args)) {
+      out.push(`${src.rel}:${src.content.slice(0, m.index).split('\n').length} ${fn} without shell: false`);
+    }
+  }
+  return out;
+}
+
 const ESCAPE_HATCH_TOKENS: readonly { re: RegExp; label: string }[] = [
   { re: /:\s*any\b/, label: ': any' },
   { re: /\bas\s+any\b/, label: 'as any' },
@@ -170,6 +186,10 @@ describe('security audit: tests/', () => {
   });
   it('no test is skipped or focused and no type/lint bypass is used (strings and comments masked)', () => {
     const hits = testFiles.flatMap(escapeHatchesIn).map((v) => `${v.file}:${v.line} ${v.message}`);
+    expect(hits).toEqual([]);
+  });
+  it('every direct git exec call in tests passes shell: false explicitly', () => {
+    const hits = testFiles.flatMap(gitShellFalseViolations);
     expect(hits).toEqual([]);
   });
 });

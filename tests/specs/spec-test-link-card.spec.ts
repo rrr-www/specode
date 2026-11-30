@@ -108,7 +108,7 @@ describe('specode card — deleted and commented tests are not linked', () => {
     const { writeFileSync } = await import('node:fs');
     writeFileSync(join(repo, 'tests', 'a.spec.ts'), "import { it } from 'vitest';\nit('x', () => {});\n// it('commented out', () => {});\n");
     const { execFileSync } = await import('node:child_process');
-    execFileSync('git', ['add', '-A'], { cwd: repo });
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
     const { result } = await cmdCard({ cwd: repo, base: 'main' }, ENV);
     expect(badge(result?.markdown ?? '', 'commented test name')).toContain('`[⚠️ test not found]`');
   });

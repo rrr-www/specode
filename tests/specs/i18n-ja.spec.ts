@@ -17,7 +17,8 @@ import { checkBoundaries } from '../../src/domain/boundary.js';
 import { verifyShaDiscipline, parseCommitSha } from '../../src/domain/sha-discipline.js';
 import type { CommitSha } from '../../src/domain/sha-discipline.js';
 import { evaluateEvidence, parseEvidenceFileDetailed, rejectedEvidenceViolations } from '../../src/domain/evidence.js';
-import { parseYamlObject, validateConfigObject } from '../../src/domain/config.js';
+import { collectEntropy } from '../../src/domain/gc.js';
+import { parseConfig, parseYamlObject, validateConfigObject } from '../../src/domain/config.js';
 import { toPosixPath } from '../../src/domain/types.js';
 import type { Violation } from '../../src/domain/types.js';
 
@@ -151,6 +152,48 @@ describe('boundaries, SHA discipline and evidence', () => {
     const parsed = parseEvidenceFileDetailed(JSON.stringify({ version: 1, records: [{ kind: 'x' }] }));
     const [v] = rejectedEvidenceViolations(parsed.rejected, toPosixPath('.specode/evidence.json'));
     expectJapanese(v as Violation);
+  });
+});
+
+describe('gc findings', () => {
+  it('every finding kind is fully Japanese, including dead-glob Why and Fix', () => {
+    const parsed = parseConfig('version: 1\nspecPaths: ["tests/**", "schemas/**"]\nriskTiers:\n  tier2: ["legacy/**"]\nevidence:\n  required: ["smoke"]\n');
+    if (!parsed.ok) throw new Error(parsed.error.message);
+    const oldSha = 'b'.repeat(40);
+    const findings = collectEntropy({
+      config: parsed.value,
+      files: [toPosixPath('tests/a.spec.ts')],
+      manifest: {
+        version: 1,
+        lockedAt: 't',
+        reason: '',
+        files: { 'docs/spec.md': { sha256: 'f'.repeat(64), lines: 3 } },
+      },
+      state: {
+        mutation: { version: 1, sha: oldSha, recordedAt: 't', score: 1, killed: 1, survived: 0, timeouts: 0, survivors: [] },
+        audit: { version: 1, sha: oldSha, source: 'deterministic', findings: [] },
+        evidence: {
+          version: 1,
+          records: [{ version: 1, kind: 'orphan', sha: sha('b'), recordedAt: 't', command: ['npm', 'test'], exitCode: 0, durationMs: 1 }],
+        },
+        remediation: { version: 1, attempts: [{ sha: oldSha, signature: 'sig', outcome: 'stuck', at: 't' }] },
+        learn: { version: 1, sha: oldSha, recordedAt: 't', scanned: 1, incidents: [], proposals: [] },
+      },
+      headSha: 'a'.repeat(40),
+      unsafeState: [{ path: '.specode/evidence.json', reason: 'symlink' }],
+    });
+    const missingLock = collectEntropy({
+      config: parsed.value,
+      files: [toPosixPath('tests/a.spec.ts')],
+      manifest: null,
+      state: { mutation: null, audit: null, evidence: null, remediation: null, learn: null },
+      headSha: 'a'.repeat(40),
+    });
+    const all = [...findings, ...missingLock];
+    expect(new Set(all.map((f) => f.kind))).toEqual(new Set(['dead_glob', 'missing_lock', 'stale_lock_entry', 'stale_state', 'orphan_evidence']));
+    for (const v of all) expectJapanese(v);
+    const dead = findings.find((f) => f.kind === 'dead_glob' && f.subject === 'schemas/**');
+    expect(localizeViolation(dead as Violation, 'ja').message).toContain('schemas/**');
   });
 });
 

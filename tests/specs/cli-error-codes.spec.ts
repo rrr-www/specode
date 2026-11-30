@@ -8,11 +8,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { errorOutcome, failureFromError, toFailure } from '../../src/cli/errors.js';
 import { renderFailure } from '../../src/cli/dispatch.js';
+import { rmDirRetry } from './rm-retry.js';
 import { PipelineError } from '../../src/cli/pipeline.js';
 import { cmdCheck } from '../../src/cli/commands/check.js';
 import { cmdLock } from '../../src/cli/commands/lock.js';
@@ -23,8 +24,8 @@ import { cmdGc } from '../../src/cli/commands/gc.js';
 const YAML = 'version: 1\nspecPaths: ["tests/**"]\nriskTiers:\n  tier2: ["src/**"]\n';
 
 const dirs: string[] = [];
-afterEach(() => {
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+afterEach(async () => {
+  for (const d of dirs.splice(0)) await rmDirRetry(d);
 });
 
 function repo(): string {

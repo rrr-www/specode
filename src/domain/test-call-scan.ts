@@ -9,6 +9,7 @@
  */
 
 import { at } from './types.js';
+import { angleScan, callOpen, paramAnnotation, returnType } from './test-call-head.js';
 import { arrowFollows, optionObjectStart, readObject, skipWs } from './test-option-object.js';
 import type { OptionHit } from './test-option-object.js';
 
@@ -38,7 +39,7 @@ export interface TestCallScan {
   readonly orphans: readonly OptionHit[];
 }
 
-const HEAD_RE = /(?<![\w$.#])(it|test|describe|suite|context|bench|xit|xtest|xdescribe)((?:\s*\.\s*[\w$]+)*)\s*(`[^`]*`\s*)?\(/g;
+const HEAD_RE = /(?<![\w$.#])(it|test|describe|suite|context|bench|xit|xtest|xdescribe)((?:\s*\.\s*[\w$]+)*)(?=\s*(?:[<(`]))/g;
 /** Names that are also ordinary function names: their options need extra evidence. */
 const GENERIC = new Set(['suite', 'context', 'bench']);
 /** Members whose first call takes a table or a condition; the test call is the chained one. */
@@ -51,6 +52,8 @@ const BODY_RE = /[ \t]*(?::[ \t]*[\w$.<>[\], |]+?)?[ \t]*\{/y;
 
 interface Frame {
   readonly call: TestCall | null;
+  /** Offset of the `(` that opened this frame. */
+  readonly at: number;
   /** Arguments of this paren may be test options. */
   readonly options: boolean;
   readonly literalTitle: boolean;
@@ -67,15 +70,19 @@ const accepted = (f: Frame, h: OptionHit): boolean => !GENERIC.has(f.call?.name 
 
 function collectHeads(code: string): Map<number, { call: TestCall; curried: boolean }> {
   const heads = new Map<number, { call: TestCall; curried: boolean }>();
+  let scan: Int32Array | null = null;
   for (const m of code.matchAll(HEAD_RE)) {
     if (DECL_BEFORE.test(code.slice(Math.max(0, m.index - 16), m.index))) continue;
     const mods = at(m, 2)
       .split('.')
       .map((s) => s.trim())
       .filter((s) => s !== '');
-    const open = m.index + m[0].length - 1;
-    const call: TestCall = { name: at(m, 1), mods, head: m.index, open, end: code.length, decl: false, hits: [] };
-    heads.set(open, { call, curried: m[3] === undefined && CURRIED.has(mods[mods.length - 1] ?? '') });
+    const after = m.index + m[0].length;
+    if (code.charAt(after) === '<' && scan === null) scan = angleScan(code);
+    const head = callOpen(code, after, scan);
+    if (head === undefined) continue;
+    const call: TestCall = { name: at(m, 1), mods, head: m.index, open: head.open, end: code.length, decl: false, hits: [] };
+    heads.set(head.open, { call, curried: !head.tagged && CURRIED.has(mods[mods.length - 1] ?? '') });
   }
   return heads;
 }
@@ -103,9 +110,9 @@ export function scanTestCalls(code: string, raw: string): TestCallScan {
       const call = head?.call ?? (chain !== null && chain.open === k ? chain.call : null);
       if (call !== null) call.end = code.length;
       const first = code.charAt(skipWs(code, k + 1));
-      stack.push({ call, options: call !== null && head?.curried !== true, literalTitle: first === "'" || first === '"' || first === '`' });
+      stack.push({ call, at: k, options: call !== null && head?.curried !== true, literalTitle: first === "'" || first === '"' || first === '`' });
     } else if (c === '[' || c === '{') {
-      stack.push({ call: null, options: false, literalTitle: false });
+      stack.push({ call: null, at: k, options: false, literalTitle: false });
     } else if (c === ')' || c === ']' || c === '}') {
       const f = stack.pop();
       if (f === undefined || f.call === null || c !== ')') continue;
@@ -114,7 +121,7 @@ export function scanTestCalls(code: string, raw: string): TestCallScan {
       const next = CHAIN_RE.exec(code);
       chain = next === null ? null : { open: k + next[0].length, call: f.call };
       BODY_RE.lastIndex = k + 1;
-      if (next === null && BODY_RE.test(code)) f.call.decl = true;
+      if (next === null && (BODY_RE.test(code) || paramAnnotation(code, f.at, k) || returnType(code, k, f.call.head))) f.call.decl = true;
     } else if (c === ',') {
       const f = stack[stack.length - 1];
       if (f === undefined) {

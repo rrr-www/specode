@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T01:59:05.831Z",
-  "reason": "merge main: relock merged spec set",
+  "lockedAt": "2026-11-30T02:29:30.298Z",
+  "reason": "fix: arrow flag is claimed by its own param list",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -13,14 +13,14 @@
       "testCount": 11
     },
     "tests/arch/charter.test.ts": {
-      "sha256": "1d14c1c83f64cf9ff24d947db954821791757bba36d4e627d66db16febecca92",
+      "sha256": "076ebcbe4277b02844d9f2a3bb4ec105227a193cc4248cfe3cfcd3adbff17549",
       "lines": 93,
       "testCount": 7
     },
     "tests/arch/security.test.ts": {
-      "sha256": "5289c60bec8f9a4054947d0013e20189893e8a1e6b229bd2c41cbec5fa16433b",
-      "lines": 248,
-      "testCount": 9
+      "sha256": "0e98c04c5e24ad5c1b250026b57eb29f0a9afabc1a9d6f2498b568ce5d3f8ebb",
+      "lines": 268,
+      "testCount": 10
     },
     "tests/arch/source-scan.ts": {
       "sha256": "a1d502935e5ce9f6cb1b426615f4d34177b7ad6cd56c7bb28eae5b5ea1d5d221",
@@ -33,9 +33,14 @@
       "testCount": 11
     },
     "tests/e2e/cli.e2e.test.ts": {
-      "sha256": "3100785c55c8400f63d65ff974e3c425fd3abfcf3c9ca89df8eb39c188f5e9a2",
-      "lines": 642,
+      "sha256": "e82e45700f2ddfa53b42fce01b97113a242fc4d80f9bf7ef627388b73aa61c97",
+      "lines": 640,
       "testCount": 46
+    },
+    "tests/e2e/global-setup.ts": {
+      "sha256": "dcaafab2c4785f83ef7be10107e1ef8101a170f4cd4360db21db1f79c3a25e2a",
+      "lines": 45,
+      "testCount": 0
     },
     "tests/e2e/hook.e2e.test.ts": {
       "sha256": "5e426d1a61a5f3ebb4c122a277b68254f7175cefbfefe5b52c5996e37ee01f28",
@@ -223,7 +228,7 @@
     "tests/specs/card-publish-hardening.spec.ts": {
       "sha256": "8c406057ae008378fa4c9686e7cb20293ac7aab976ed22d320046fa314e4ad20",
       "lines": 280,
-      "testCount": 23
+      "testCount": 24
     },
     "tests/specs/card-publish.spec.ts": {
       "sha256": "141eac19ad8a9e1cd30644c6cb7e7326f84a37171d251a5ff1d014b115dd7b81",
@@ -253,7 +258,7 @@
     "tests/specs/ci-merge-queue.spec.ts": {
       "sha256": "4cb2095790e2b6dcad3fcc49aa89fb4f6192a76a87534d022df5d223adf39598",
       "lines": 255,
-      "testCount": 14
+      "testCount": 15
     },
     "tests/specs/ci-sha-mismatch-card.spec.ts": {
       "sha256": "663d366b5f235dc042cde40dcd15e51e4a36caeafe2485e1934e0c49401cc225",
@@ -281,8 +286,8 @@
       "testCount": 8
     },
     "tests/specs/cli-error-codes.spec.ts": {
-      "sha256": "87bde7e6e8a62ac42e59b2906010c43c487a499d52480b3afb033e919daaf65c",
-      "lines": 212,
+      "sha256": "78e3465aba08a6367ac9fcfcd95292a6b978cecde525a94b8f3303e815f7604b",
+      "lines": 213,
       "testCount": 15
     },
     "tests/specs/cli-ja.spec.ts": {
@@ -294,6 +299,11 @@
       "sha256": "7d8a6503f810ccde001c8a26b9eb0f360f819ee09b2ebc3307a3be716c44d901",
       "lines": 68,
       "testCount": 6
+    },
+    "tests/specs/cli-text-catalogs.spec.ts": {
+      "sha256": "43fdfccefefc4bcc0e9b0ce68b06421c85f327dcbc266135af5773fecf7ee6fb",
+      "lines": 222,
+      "testCount": 7
     },
     "tests/specs/cli-usage.spec.ts": {
       "sha256": "7c4d451ea81c87b6fa6e5d156313462078bf4de5623d8f71265e86d85c8c80cf",
@@ -345,6 +355,11 @@
       "lines": 109,
       "testCount": 4
     },
+    "tests/specs/deep-path-ja.spec.ts": {
+      "sha256": "23854f3e39d7fc758b15ac2c9417dfad2d893517a1a738f3762852ea93704375",
+      "lines": 175,
+      "testCount": 5
+    },
     "tests/specs/deep-path-root.spec.ts": {
       "sha256": "679d1de8056de84331b5959e46895279fd1702e85676a7676978511f91735946",
       "lines": 207,
@@ -356,7 +371,7 @@
       "testCount": 15
     },
     "tests/specs/diff-binary.spec.ts": {
-      "sha256": "958126f05daa428dccd19fe4e17a94e2ede95510223c2a6e8606e66f79ff0725",
+      "sha256": "268a373ee3a65eb49ea278a26e3e76253d35026fd26b98d47bf79b064b540545",
       "lines": 222,
       "testCount": 15
     },
@@ -376,9 +391,14 @@
       "testCount": 9
     },
     "tests/specs/diff-text-batches.spec.ts": {
-      "sha256": "874788a65274b3e93deb8ff7793dab71bb97c5597f7837ec717eb6af8bd9cdb5",
-      "lines": 106,
+      "sha256": "71d648b2f7404eb57063a3615585ea88657905b817868ce9b82a80f1f7b6124c",
+      "lines": 107,
       "testCount": 5
+    },
+    "tests/specs/e2e-global-setup.spec.ts": {
+      "sha256": "db5badb8b5c68f6626cb19ddadc72a1dc6a91bf0ecba37eb7166da029ad92e3f",
+      "lines": 58,
+      "testCount": 2
     },
     "tests/specs/escape-hatch-evasion.spec.ts": {
       "sha256": "09c5b50d226c161da72f64ef38e606f651cba2400b6c60959ee354e44fe1fd8c",
@@ -446,8 +466,8 @@
       "testCount": 6
     },
     "tests/specs/evidence.spec.ts": {
-      "sha256": "995aad818aa8decb80d6f229c2348c6739b6d51fad4094b8db7b9a4a73b37a3b",
-      "lines": 477,
+      "sha256": "781897d60d8694e6f8723d6c576f39c9afe554d4923ce7d8d9cb5c56e5cd6988",
+      "lines": 478,
       "testCount": 36
     },
     "tests/specs/factory.spec.ts": {
@@ -466,8 +486,8 @@
       "testCount": 8
     },
     "tests/specs/fs-adapter.spec.ts": {
-      "sha256": "9c715d60a197cd0c65f3965fc5f9c5862fe40e1ab71b83d94854b0ce1854356d",
-      "lines": 76,
+      "sha256": "d9e9d5bf8675751edf196230935301af3a3a6ac500467f63d92e4650c1d975f8",
+      "lines": 79,
       "testCount": 7
     },
     "tests/specs/gc.spec.ts": {
@@ -481,9 +501,9 @@
       "testCount": 6
     },
     "tests/specs/git-adapter.spec.ts": {
-      "sha256": "af280e4092eaea550225d19ecb3841f0bae2dc9c414d7576fad703e9d011fe88",
-      "lines": 273,
-      "testCount": 21
+      "sha256": "2df99ae39acf971058e4f2956d15020b22e4ac48677ac9345c1558e2d169b48f",
+      "lines": 283,
+      "testCount": 22
     },
     "tests/specs/github-adapter-reliability.spec.ts": {
       "sha256": "cca0639fcf6316d359486ada003382e002138f3c43129fdebacd340a8a1ae731",
@@ -506,9 +526,9 @@
       "testCount": 15
     },
     "tests/specs/i18n-ja.spec.ts": {
-      "sha256": "af43fda8eeee04e3b82535d94b24a64fb5ed937a05b76209511288397c4ca87f",
-      "lines": 231,
-      "testCount": 16
+      "sha256": "7ed24fc46eeea0563145e9592bd380a8080045d15549415f7837ce3e0dbe86b9",
+      "lines": 274,
+      "testCount": 17
     },
     "tests/specs/init-hooks.spec.ts": {
       "sha256": "b50b592e07b5a02ab969ddbe0de5645d3cb6cba0447b2c32eae64ae107725db8",
@@ -610,8 +630,13 @@
       "lines": 425,
       "testCount": 29
     },
+    "tests/specs/pipeline-io.spec.ts": {
+      "sha256": "ee60ee921cb3c62acfc5ec5118b9f8020efc2581fe2846272ae38f999b9daf70",
+      "lines": 61,
+      "testCount": 2
+    },
     "tests/specs/pipeline-paths.spec.ts": {
-      "sha256": "22c1ed5a60ad52c2c1b59c3a95382c66689ce729545dcd0c1a101dfe4923ed7f",
+      "sha256": "5e05fba7f7d2ee38e58e847ed315083c21a00abed1536f3f4fcfb189bf5ba521",
       "lines": 464,
       "testCount": 22
     },
@@ -640,13 +665,18 @@
       "lines": 117,
       "testCount": 12
     },
+    "tests/specs/release-quality.spec.ts": {
+      "sha256": "11b4f8df852e02eedc4a229c380c7dd7af16c073acaa21d5be5a4921ca875069",
+      "lines": 157,
+      "testCount": 12
+    },
     "tests/specs/remediate-ack-scope.spec.ts": {
       "sha256": "21347d682ae03c972fdfe21cf2f36c1e1a75904a981386f4e6052a84e9f7ca6e",
       "lines": 76,
       "testCount": 1
     },
     "tests/specs/remediate-apply.spec.ts": {
-      "sha256": "9ac2e642f1887f5e55f334997e45575f4f46e84f0f81e2e693a630345644a281",
+      "sha256": "d686a2f0028700606e00c0cea1f61a5c7786921a39e613698641bb337963f767",
       "lines": 187,
       "testCount": 9
     },
@@ -656,14 +686,14 @@
       "testCount": 2
     },
     "tests/specs/remediate-audit.spec.ts": {
-      "sha256": "8e3044fcef747b1d03bbbab5bfc1bbbb4d53b5432c5c8ebe72224605b5b9f777",
+      "sha256": "4d1cc834de356c19eed9dccabc7902e4237b97e286dcd8f704837dd9a23fe772",
       "lines": 159,
       "testCount": 8
     },
     "tests/specs/remediate-halt-budget.spec.ts": {
       "sha256": "26ca55caa64b696f32ce34d4c1a5dff977cfb0e262ce6f259eb1c24d5a69c0e3",
       "lines": 158,
-      "testCount": 3
+      "testCount": 4
     },
     "tests/specs/remediate-halt.spec.ts": {
       "sha256": "62c787a8a5fbaa83a716067d439c25bca3c6520b177d30dd0dd1f0dc53b8d881",
@@ -715,15 +745,20 @@
       "lines": 147,
       "testCount": 14
     },
+    "tests/specs/rm-retry.ts": {
+      "sha256": "932185c70729a4f37cdbe6c35972f79564d8d577772d5c51c9c1fb914c534b41",
+      "lines": 20,
+      "testCount": 0
+    },
     "tests/specs/runner-env.spec.ts": {
-      "sha256": "0e77a5cb24f188b278dd6efcb9d0ee7c9e09b098afd66573f12b5c73266bd280",
+      "sha256": "12fecde0fb212bbb52fbe5d6ac11aae5792a8da2e9d724153a593a30f8c0f05c",
       "lines": 165,
       "testCount": 11
     },
     "tests/specs/runner.spec.ts": {
-      "sha256": "ca4771e52e2c25a8bab5d02fd7a85e3def913e9f310b2a8b76569463d73e917d",
-      "lines": 129,
-      "testCount": 11
+      "sha256": "599e1ff9f327382596dea20f87805f4fc054a5f9bfdad37d7456faeaae20c570",
+      "lines": 138,
+      "testCount": 12
     },
     "tests/specs/scanners.spec.ts": {
       "sha256": "5ed33637bced1ed9a6b94247030a997e55939675958b3878ad20e67c882ac474",
@@ -756,7 +791,7 @@
       "testCount": 29
     },
     "tests/specs/spec-test-link-card.spec.ts": {
-      "sha256": "eecdd8a61264ecb38ddba81516f0bd82b39f1d9dc8fbe638d68e836112268540",
+      "sha256": "6fc49b370cf4994f6e6e49412ca126ea598f42faf06d5673db7786a1329771b6",
       "lines": 127,
       "testCount": 5
     },
@@ -801,9 +836,9 @@
       "testCount": 11
     },
     "tests/specs/test-count-calls.spec.ts": {
-      "sha256": "85724cadf4cfd9565af03b12d4848cb16cd7a13c5e58e3ce884aa4222257ab31",
-      "lines": 117,
-      "testCount": 12
+      "sha256": "89f959da5d7a46746b9811672ae8462ad0655d1ceee22fbb99dd1fef16a7f1ea",
+      "lines": 288,
+      "testCount": 30
     },
     "tests/specs/test-count.spec.ts": {
       "sha256": "15d96f04f0ce4ae0603057753ab12e023350a7ece4638be894cabd97d0a19341",
@@ -811,12 +846,12 @@
       "testCount": 6
     },
     "tests/specs/tier0-gate.spec.ts": {
-      "sha256": "23a176697a17598f8ff9dc040594d94f68b6cca0a2b03155ed4baefb0cb1a606",
-      "lines": 382,
-      "testCount": 22
+      "sha256": "e0fc7557bba4c7a74637ea7c6cce1f83870a0f4f2b74500d3b7d7da880f4b1e3",
+      "lines": 385,
+      "testCount": 23
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
-      "sha256": "06d4a5346feb0bb5c3b650d536378e61134e3f6a3f9b377e89e056259bbd9fc7",
+      "sha256": "cfdf8b4bedbb5d56f9276535b105e1cb42ecb57daada53960d6f8e3080bed4d5",
       "lines": 367,
       "testCount": 32
     },

@@ -273,7 +273,7 @@ describe('scan cost (A-7)', () => {
   // keep an absolute ceiling as well — ~10x over the current ~60-160ms, far
   // enough from machine noise that a trip means a real catastrophe.
   const DEEP_CEILING_MS = 1500;
-  const linearCases: Array<[string, (n: number) => string, boolean, number?]> = [
+  const linearCases: [string, (n: number) => string, boolean, number?][] = [
     ['unclosed character classes', (n) => 'x = [/'.repeat(n), false],
     ['ambiguous slashes before unclosed classes', (n) => '}/['.repeat(n), false],
     ['forks that merge again', (n) => '}/a/;'.repeat(n), false],
@@ -298,7 +298,7 @@ describe('scan cost (A-7)', () => {
     scanTsLine(line, fresh(jsx));
     return performance.now() - t0;
   };
-  it.each(linearCases)('a pathological long line scans in linear time: %s', (_name, makeLine, jsx, ceiling) => {
+  it.each<[string, (n: number) => string, boolean, number?]>(linearCases)('a pathological long line scans in linear time: %s', (_name, makeLine, jsx, ceiling) => {
     timeOnce(makeLine(2000), jsx); // warm up the JIT
     const atN = makeLine(8000);
     const at2N = makeLine(16000);

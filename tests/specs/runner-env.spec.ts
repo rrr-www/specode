@@ -49,7 +49,7 @@ describe('childEnv', () => {
   it('withholds the secrets by default and keeps ordinary variables', () => {
     const env = {
       PATH: '/usr/bin',
-      HOME: '/' + 'home' + '/u',
+      HOME: '/path/to/home',
       CI: 'true',
       NODE_OPTIONS: '--max-old-space-size=512',
       NODE_ENV: 'test',
@@ -63,7 +63,7 @@ describe('childEnv', () => {
     };
     expect(childEnv(env)).toEqual({
       PATH: '/usr/bin',
-      HOME: '/' + 'home' + '/u',
+      HOME: '/path/to/home',
       CI: 'true',
       NODE_OPTIONS: '--max-old-space-size=512',
       NODE_ENV: 'test',

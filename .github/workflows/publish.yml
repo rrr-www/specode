@@ -35,7 +35,7 @@ jobs:
 
       # Trusted publishing requires npm CLI >= 11.5.1; node 22 ships an older one.
       - name: Update npm
-        run: npm install -g npm@latest
+        run: npm install -g npm@11.5.1
 
       - name: Verify tag matches package.json version
         run: |
@@ -66,8 +66,14 @@ jobs:
       - name: Tests with coverage
         run: npm run test:coverage
 
-      - name: Build single-file bundle (enforces < 500KB)
+      - name: Build single-file bundle (enforces < 550KB)
         run: npm run build
+
+      - name: Performance budget benchmark
+        run: npm run bench
+
+      - name: Adversarial detection benchmark
+        run: npm run benchmark
 
       - name: Publish to npm
         run: npm publish --provenance

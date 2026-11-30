@@ -50,7 +50,7 @@ evidence plus a full adversarial release-gate audit.
   `language: en | ja` in `specode.yaml`, else the OS locale (`LC_ALL`,
   `LC_MESSAGES`, `LANG`), else English. Translated: `init`, `lock`, `check`,
   `card`, `ci`, `--help`, every `check` violation, and config, git and usage
-  errors; deep-path messages are still English. Machine codes, paths and all
+  errors, and deep-path command messages. Machine codes, paths and all
   `--json` output are unchanged in every language. The stale relabel
   recognises a notice in either language. The bundle is now built with
   `--charset=utf8`. The README is Japanese by default; the English README moved

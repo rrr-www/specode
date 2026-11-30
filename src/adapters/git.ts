@@ -198,6 +198,29 @@ export async function listUntrackedFiles(cwd: string): Promise<PosixPath[]> {
   return splitNul(await runGit(cwd, ['ls-files', '-z', '--others', '--exclude-standard']));
 }
 
+export interface WorkingFiles {
+  readonly tracked: PosixPath[];
+  readonly untracked: PosixPath[];
+}
+
+/**
+ * Tracked and untracked files in one `ls-files` spawn. `-t` prefixes every
+ * NUL-terminated entry with git's status tag (`H`/`M`/… for the index, `?`
+ * for others), so even a file literally named `H x` keeps its name intact.
+ */
+export async function listWorkingFiles(cwd: string): Promise<WorkingFiles> {
+  const out = await runGit(cwd, ['ls-files', '-z', '-t', '--cached', '--others', '--exclude-standard']);
+  const tracked: PosixPath[] = [];
+  const untracked: PosixPath[] = [];
+  for (const entry of out.split('\0')) {
+    if (entry.length < 2) continue;
+    const path = gitPath(entry.slice(2));
+    if (entry.charAt(0) === '?') untracked.push(path);
+    else tracked.push(path);
+  }
+  return { tracked, untracked };
+}
+
 /**
  * Recent history for the Harness-Gap Loop: `git log --name-only` with \x1f
  * field separators (`\x1f<sha>\x1f<subject>` then file lines per commit).
