@@ -45,8 +45,12 @@ Command options (a value flag may be given once):
 
 Environment (ci): GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_STEP_SUMMARY,
   SPECODE_BOT_LOGIN (card comment author, default github-actions[bot]),
-  GITHUB_OUTPUT (step outputs ok, tier, verdict, violations, automerge are appended),
-  SPECODE_CI_COMMENT=off (no GitHub API call: no card comment, PR labels are not read).
+  GITHUB_OUTPUT (step outputs ok, tier, verdict, violations, automerge are appended;
+  automerge_disarm too when SPECODE_AUTOMERGE_DISARM=on),
+  SPECODE_CI_COMMENT=off (no card comment and no PR label read; the
+  SPECODE_AUTOMERGE_DISARM check still calls the GitHub API when enabled),
+  SPECODE_AUTOMERGE_DISARM=on (disarm a stale tier0 auto-merge reservation for
+  this PR head before the diff is inspected; outcome: autoMergeDisarm).
 Language: SPECODE_LANG=en|ja, else "language: en|ja" in specode.yaml, else the OS locale
   (LC_ALL / LC_MESSAGES / LANG); English otherwise. --json output is never translated.
 Environment (mutate, evidence): SPECODE_PASS_ENV=<NAME,NAME…> lets the test command inherit

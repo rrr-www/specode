@@ -49,7 +49,11 @@ describe('auto-merge is enabled only for the head SHA this run verified', () => 
     for (const s of steps) expect(s.run ?? '').not.toContain('${{');
   });
 
-  it('the gate still decides: the enable condition is unchanged', () => {
-    expect(enable?.if).toBe("steps.gate.outputs.automerge == 'true'");
+  it('the gate still decides: the enable condition requires its output', () => {
+    // The same-repository clause only keeps fork pull requests (read-only
+    // token) from arming; the gate output stays the deciding condition.
+    expect(enable?.if).toBe(
+      "steps.gate.outputs.automerge == 'true' && github.event.pull_request.head.repo.full_name == github.repository",
+    );
   });
 });
