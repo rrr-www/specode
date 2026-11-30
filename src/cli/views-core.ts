@@ -24,6 +24,7 @@ import type { LockResult } from './commands/lock.js';
 import type { CheckResult } from './commands/check.js';
 import type { CardResult } from './commands/card.js';
 import type { CiResult } from './commands/ci.js';
+import type { CompletionResult } from './commands/completion.js';
 
 export const initView: View<InitResult> = {
   json: (r) =>
@@ -187,4 +188,18 @@ export const ciView: View<CiResult> = {
       }) + '\n',
   }),
   exitCode: (r) => r.exitCode,
+};
+
+export const completionView: View<CompletionResult> = {
+  json: (r) =>
+    toJsonText(genericReportSchema, {
+      version: JSON_VERSION,
+      command: 'completion',
+      ok: true,
+      violations: [],
+      shellName: r.shellName,
+      script: r.script,
+    }),
+  text: (r) => ({ stdout: r.script }),
+  exitCode: () => 0,
 };
