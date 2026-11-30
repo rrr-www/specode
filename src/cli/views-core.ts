@@ -169,6 +169,7 @@ export const ciView: View<CiResult> = {
       allowSpecChange: r.allowSpecChange,
       riskTier: r.riskTier,
       autoMerge: r.autoMerge,
+      ...(r.autoMergeDisarm !== undefined ? { autoMergeDisarm: r.autoMergeDisarm } : {}),
       baseRef: r.baseRef,
       certifiedSha: r.certifiedSha,
       warnings: [...r.warnings],

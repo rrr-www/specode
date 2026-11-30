@@ -59,8 +59,12 @@ export const USAGE_JA = `specode — Code as Spec ハーネス（テストや型
 
 環境変数（ci）: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_STEP_SUMMARY,
   SPECODE_BOT_LOGIN（カードを投稿するアカウント。既定は github-actions[bot]）,
-  GITHUB_OUTPUT（ステップ出力 ok, tier, verdict, violations, automerge を追記します）,
-  SPECODE_CI_COMMENT=off（GitHub API を呼ばない。カードのコメントも PR のラベルの読み取りもしません）
+  GITHUB_OUTPUT（ステップ出力 ok, tier, verdict, violations, automerge を追記します。
+  SPECODE_AUTOMERGE_DISARM=on のときは automerge_disarm も追記します）,
+  SPECODE_CI_COMMENT=off（カードのコメントと PR ラベルの読み取りを止めます。
+  SPECODE_AUTOMERGE_DISARM=on の予約確認だけは GitHub API を呼びます）,
+  SPECODE_AUTOMERGE_DISARM=on（差分の検査より先に、この PR の先頭へ残った古い tier0
+  自動マージの予約を解除します。結果は autoMergeDisarm に出ます）
 環境変数（mutate, evidence）: SPECODE_PASS_ENV=<名前,名前…> で、テストのコマンドに渡すシークレットを指定します。
   指定しなければ GITHUB_TOKEN, GH_TOKEN, ACTIONS_RUNTIME_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN,
   SPECODE_LLM_API_KEY は渡しません。名前を _ で区切った部分が TOKEN, SECRET, KEY, PASSWORD などと

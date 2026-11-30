@@ -15,6 +15,7 @@ import type { PrContext } from '../../adapters/github.js';
 type Env = Record<string, string | undefined>;
 
 const shaSchema = z.string().refine((s) => parseCommitSha(s) !== null, 'expected a 40/64-hex commit SHA');
+const isoDateSchema = z.string().refine((s) => !Number.isNaN(Date.parse(s)));
 
 const eventSchema = z
   .object({
@@ -22,7 +23,13 @@ const eventSchema = z
       .object({
         number: z.number().int().positive(),
         base: z.object({ sha: shaSchema }).passthrough(),
-        head: z.object({ sha: shaSchema }).passthrough(),
+        head: z
+          .object({
+            sha: shaSchema,
+            repo: z.object({ full_name: z.string().min(1).optional() }).passthrough().optional(),
+          })
+          .passthrough(),
+        updated_at: isoDateSchema.optional(),
       })
       .passthrough()
       .optional(),
@@ -34,6 +41,15 @@ export interface PrEvent {
   readonly number: number;
   readonly baseSha: CommitSha;
   readonly headSha: CommitSha;
+  /** `pull_request.updated_at`; null when the payload does not carry it. */
+  readonly updatedAt: string | null;
+  /**
+   * `pull_request.head.repo.full_name`, or null when the head repo is gone
+   * (a deleted fork). `head.repo.fork` alone is NOT the fork-PR signal — a PR
+   * inside a repository that is itself a fork reports fork:true on a writable
+   * head — so the discriminator is whether head.repo IS the workflow repo.
+   */
+  readonly headRepoFullName: string | null;
 }
 
 function eventError(code: string, path: string, message: string, fix: string): CliError {
@@ -53,7 +69,14 @@ export async function readPrEvent(env: Env): Promise<PrEvent | null> {
   if (pr === undefined) return null;
   const baseSha = parseCommitSha(pr.base.sha);
   const headSha = parseCommitSha(pr.head.sha);
-  return baseSha === null || headSha === null ? null : { number: pr.number, baseSha, headSha };
+  if (baseSha === null || headSha === null) return null;
+  return {
+    number: pr.number,
+    baseSha,
+    headSha,
+    updatedAt: pr.updated_at ?? null,
+    headRepoFullName: pr.head.repo?.full_name ?? null,
+  };
 }
 
 export interface MergeGroupEvent {

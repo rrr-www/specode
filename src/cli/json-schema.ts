@@ -138,6 +138,10 @@ export const ciReportSchema = z
     /** Risk tier of the diff and the Tier-0 auto-merge gate (the `automerge` step output). */
     riskTier: z.string().optional(),
     autoMerge: z.boolean().optional(),
+    /** Stale-reservation disarm outcome (only when SPECODE_AUTOMERGE_DISARM=on). */
+    autoMergeDisarm: z
+      .enum(['disarmed', 'unarmed', 'head_moved', 'fresh', 'fork', 'skipped', 'forbidden', 'failed'])
+      .optional(),
     allowSpecChange: z.boolean(),
     baseRef: z.string().nullable(),
     certifiedSha: z.string().nullable(),

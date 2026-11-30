@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:26:02.333Z",
-  "reason": "hygiene scanner spec: a triple-dot range without a common ancestor degrades to the full-history scan",
+  "lockedAt": "2026-11-30T07:29:00.174Z",
+  "reason": "merge main (PR #8: tier0 auto-merge disarm): relock over the combined spec set",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -180,6 +180,11 @@
       "lines": 620,
       "testCount": 45
     },
+    "tests/specs/automerge-disarm.spec.ts": {
+      "sha256": "b7b63b349453716f8ac61089d06401e4286f1e2d75aa9cca4f4912a8bdb8618c",
+      "lines": 386,
+      "testCount": 25
+    },
     "tests/specs/bot-threads.spec.ts": {
       "sha256": "5a937b1658041a6fda9ff25df62d511eceed847f598f96b0e37f4fae827d7be7",
       "lines": 50,
@@ -346,9 +351,9 @@
       "testCount": 35
     },
     "tests/specs/deep-path-fixes.spec.ts": {
-      "sha256": "4d954a97c1117c0ad46323a14719ed7aa99356f7166ab4decfc0ebba89686d23",
-      "lines": 318,
-      "testCount": 23
+      "sha256": "bb145e91c61eeb4023551a400f53d64a77f370beffd1939d91e760d1972b01d5",
+      "lines": 321,
+      "testCount": 24
     },
     "tests/specs/deep-path-hardening.spec.ts": {
       "sha256": "168d5e811d1d6e0b4a8ea13ea11504fefc4bc52076fb33b87bf29e84363700f1",
@@ -851,9 +856,9 @@
       "testCount": 6
     },
     "tests/specs/tier0-gate.spec.ts": {
-      "sha256": "e0fc7557bba4c7a74637ea7c6cce1f83870a0f4f2b74500d3b7d7da880f4b1e3",
-      "lines": 385,
-      "testCount": 23
+      "sha256": "25bdaf4e78da8ab109d63f9d50ce8c9a6115114adb9b57e127cdbd8dbbd19b0c",
+      "lines": 444,
+      "testCount": 28
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
       "sha256": "cfdf8b4bedbb5d56f9276535b105e1cb42ecb57daada53960d6f8e3080bed4d5",
@@ -876,8 +881,8 @@
       "testCount": 7
     },
     "tests/specs/workflow-concurrency.spec.ts": {
-      "sha256": "d99737a0cf23e66fbb70d956e1f6388dfca1f329d40fa2b7eac696526ad96826",
-      "lines": 55,
+      "sha256": "c004e5a003cf52b08048930b07eb701a8768df45a64940f2dcd5c813d6f5504c",
+      "lines": 59,
       "testCount": 5
     },
     "tests/specs/workflow-loops.spec.ts": {

@@ -305,28 +305,44 @@ interface Step {
 }
 interface Workflow {
   permissions: Record<string, string>;
-  jobs: Record<string, { steps: Step[] }>;
+  jobs: Record<string, { name?: string; steps: Step[] }>;
 }
 const load = (y: string): Workflow => parseYaml(y) as Workflow;
 const stepsOf = (wf: Workflow): Step[] => Object.values(wf.jobs).flatMap((j) => j.steps);
 
 describe('Tier-0 auto-merge workflow gates on the ci output only', () => {
-  const steps = stepsOf(load(TIER0_AUTOMERGE_YML));
+  const wf = load(TIER0_AUTOMERGE_YML);
+  const steps = stepsOf(wf);
   const gate = steps.find((s) => s.id === 'gate');
   const enable = steps.find((s) => s.run?.includes('--auto') === true);
-  const disable = steps.find((s) => s.run?.includes('--disable-auto') === true);
 
-  it('the gate step runs `specode ci` without commenting and without a token', () => {
+  it('the gate step runs `specode ci` without commenting, with the disarm flag and a token', () => {
     expect(gate?.run).toMatch(/specode ci --no-llm --base "\$\{BASE_SHA\}"/);
-    expect(gate?.env).toEqual({ BASE_SHA: '${{ github.event.pull_request.base.sha }}', SPECODE_CI_COMMENT: 'off' });
+    expect(gate?.env).toEqual({
+      BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+      SPECODE_CI_COMMENT: 'off',
+      SPECODE_AUTOMERGE_DISARM: 'on',
+      GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
+    });
     expect(gate?.run).not.toContain('${{');
     expect(gate?.run).not.toContain('GITHUB_OUTPUT');
   });
 
-  it('enable and disable are exact complements over the single `automerge` output', () => {
-    expect(enable?.if).toBe("steps.gate.outputs.automerge == 'true'");
-    expect(disable?.if).toBe("always() && steps.gate.outputs.automerge != 'true'");
-    expect(steps.indexOf(disable ?? {})).toBeGreaterThan(steps.indexOf(gate ?? {}));
+  it('the job reports the check name the required-check docs instruct', () => {
+    // Branch protection requires a check NAME; without `name:` GitHub reports
+    // the job id `tier0-automerge`, and a required `specode-tier0-automerge`
+    // would wait forever.
+    expect(wf.jobs['tier0-automerge']?.name).toBe('specode-tier0-automerge');
+    expect(TIER0_AUTOMERGE_YML).toContain('`specode-tier0-automerge`');
+    expect(TIER0_AUTOMERGE_YML).toMatch(/required in branch protection/);
+  });
+
+  it('the enable step arms only for same-repository heads when the gate holds', () => {
+    // A fork pull request gets a read-only GITHUB_TOKEN: arming there fails
+    // and would turn this required check red, blocking a manual merge too.
+    expect(enable?.if).toBe(
+      "steps.gate.outputs.automerge == 'true' && github.event.pull_request.head.repo.full_name == github.repository",
+    );
   });
 
   it('the enable step takes the PR through env, not inline expressions', () => {
@@ -337,6 +353,49 @@ describe('Tier-0 auto-merge workflow gates on the ci output only', () => {
       HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
     });
     expect(enable?.run).toBe('gh pr merge "${PR_NUMBER}" --auto --squash --match-head-commit "${HEAD_SHA}"');
+    expect(steps.indexOf(enable ?? {})).toBeGreaterThan(steps.indexOf(gate ?? {}));
+  });
+});
+
+describe('Tier-0 auto-merge workflow disarms inside `specode ci`, never in shell', () => {
+  const steps = stepsOf(load(TIER0_AUTOMERGE_YML));
+
+  it('no step shells out to gh for the disarm — the API answer must be Zod-validated code', () => {
+    // The retired jq/`gh pr view --arg` guard died on `unknown flag: --arg`
+    // before it could ever disarm; the staleness check now lives in `specode ci`.
+    for (const s of steps) {
+      expect(s.run ?? '').not.toContain('--disable-auto');
+      expect(s.run ?? '').not.toContain('--arg');
+      expect(s.run ?? '').not.toContain('autoMergeRequest');
+    }
+  });
+
+  it('the gate step opts the run into the disarm and hands it the API token', () => {
+    const gate = steps.find((s) => s.id === 'gate');
+    expect(gate?.env?.['SPECODE_AUTOMERGE_DISARM']).toBe('on');
+    expect(gate?.env?.['GITHUB_TOKEN']).toBe('${{ secrets.GITHUB_TOKEN }}');
+  });
+
+  it('a same-repository PR fails the required check unless the disarm is confirmed', () => {
+    // The required check is the only thing that can hold the merge, so the
+    // disarm result must be a step output the job itself verifies: confirmed
+    // outcomes pass; 'skipped'/'fork'/'failed'/'forbidden' — and an empty
+    // output left by a crashed gate (`|| true`) — fail the check.
+    const gate = steps.find((s) => s.id === 'gate');
+    const confirm = steps.find((s) => s.env?.['DISARM'] !== undefined);
+    expect(confirm?.if).toBe('github.event.pull_request.head.repo.full_name == github.repository');
+    expect(confirm?.env).toEqual({ DISARM: '${{ steps.gate.outputs.automerge_disarm }}' });
+    expect(confirm?.run).toContain('disarmed|unarmed|head_moved|fresh) exit 0');
+    expect(confirm?.run).toContain('exit 1');
+    expect(steps.indexOf(confirm ?? {})).toBeGreaterThan(steps.indexOf(gate ?? {}));
+  });
+
+  it('the confirmation runs before the enable step — no arming in an unknown state', () => {
+    // `automerge=true` can coincide with a failed disarm; a failed
+    // confirmation aborts the job, so the enable step must come after it.
+    const confirm = steps.find((s) => s.env?.['DISARM'] !== undefined);
+    const enable = steps.find((s) => s.run?.includes('--auto') === true);
+    expect(steps.indexOf(confirm ?? {})).toBeLessThan(steps.indexOf(enable ?? {}));
   });
 });
 

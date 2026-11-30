@@ -184,26 +184,29 @@ describe('Python: `from pkg import name` is checked as `pkg/name`', () => {
 
 describe('Tier-0 auto-merge workflow', () => {
   interface Step { name?: string; if?: string; env?: Record<string, string>; run?: string }
-  const wf = parseYaml(TIER0_AUTOMERGE_YML) as { jobs: Record<string, { steps: Step[] }> };
+  const wf = parseYaml(TIER0_AUTOMERGE_YML) as { jobs: Record<string, { name?: string; steps: Step[] }> };
   const steps = Object.values(wf.jobs)[0]?.steps ?? [];
   const enable = steps.find((s) => s.run?.includes('--auto') === true);
-  const disable = steps.find((s) => s.run?.includes('--disable-auto') === true);
+  const gate = steps.find((s) => s.name === 'gate on tier0');
 
-  it('disables auto-merge whenever the gate does not hold — even when the gate step itself failed', () => {
-    expect(enable?.if).toBe("steps.gate.outputs.automerge == 'true'");
-    expect(disable?.if).toBe("always() && steps.gate.outputs.automerge != 'true'");
-    expect(steps.indexOf(disable!)).toBeGreaterThan(steps.findIndex((s) => s.name === 'gate on tier0'));
+  it('arms auto-merge only when the gate holds and the head is from this repository', () => {
+    expect(enable?.if).toBe(
+      "steps.gate.outputs.automerge == 'true' && github.event.pull_request.head.repo.full_name == github.repository",
+    );
+    expect(steps.indexOf(enable!)).toBeGreaterThan(steps.indexOf(gate!));
   });
 
-  it('does not fail when auto-merge was never enabled, and passes the PR number through env', () => {
-    expect(disable?.env).toEqual({
-      GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
-      GH_REPO: '${{ github.repository }}',
-      PR_NUMBER: '${{ github.event.pull_request.number }}',
-    });
-    expect(disable?.run).not.toContain('${{');
-    expect(disable?.run).toContain('--json autoMergeRequest');
-    expect(disable?.run).toMatch(/if \[ "\$\{enabled\}" = "true" \]; then\s+gh pr merge "\$\{PR_NUMBER\}" --disable-auto/);
+  it('disarms stale reservations inside `specode ci` — no unvalidated shell guard remains', () => {
+    expect(gate?.env?.['SPECODE_AUTOMERGE_DISARM']).toBe('on');
+    expect(gate?.env?.['GITHUB_TOKEN']).toBe('${{ secrets.GITHUB_TOKEN }}');
+    for (const s of steps) {
+      expect(s.run ?? '').not.toContain('--disable-auto');
+      expect(s.run ?? '').not.toContain('--arg');
+    }
+  });
+
+  it('reports the check name the required-check docs instruct', () => {
+    expect(wf.jobs['tier0-automerge']?.name).toBe('specode-tier0-automerge');
   });
 });
 

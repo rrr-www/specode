@@ -32,7 +32,7 @@ const RESOLVE_MUTATION = `mutation($threadId:ID!){
 }`;
 
 /** GraphQL reports failures as HTTP 200 + `errors` — never ignore them. */
-const errorsShape = {
+export const errorsShape = {
   errors: z.array(z.object({ type: z.string().optional(), message: z.string().optional() })).optional(),
 };
 
@@ -73,16 +73,21 @@ const ERROR_KINDS: Readonly<Record<string, GithubErrorKind>> = {
   NOT_FOUND: 'not_found',
 };
 
-/** POST a GraphQL document (safe to re-send) and validate the answer; `errors` throw. */
-async function graphql<S extends z.ZodType<z.infer<z.ZodObject<typeof errorsShape>>>>(
+/**
+ * POST a GraphQL document and validate the answer; `errors` throw.
+ * Documents are re-sent after an ambiguous failure unless `idempotent: false`
+ * (a mutation the server may already have applied is never re-sent blindly).
+ */
+export async function graphql<S extends z.ZodType<z.infer<z.ZodObject<typeof errorsShape>>>>(
   ctx: ThreadCtx,
   document: { readonly query: string; readonly variables: Record<string, unknown> },
   schema: S,
   what: string,
   fetchFn: FetchFn,
+  opts: { readonly idempotent?: boolean } = {},
 ): Promise<z.infer<S>> {
   const res = await ghFetch(ctx, '/graphql', { method: 'POST', body: JSON.stringify(document) }, fetchFn, {
-    idempotent: true,
+    idempotent: opts.idempotent ?? true,
   });
   if (!res.ok) throw await httpErrorOf(res, what);
   const body = await readJson(res, schema, `${what} response`);
