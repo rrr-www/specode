@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T22:54:00.444Z",
-  "reason": "arch exemption: agent-instructions.ts documents forbidden tokens",
+  "lockedAt": "2026-11-30T22:59:58.486Z",
+  "reason": "spec the audit fixes: env forge intent under broken config, guarded-first dedupe, resolve-threads failure code",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -181,9 +181,9 @@
       "testCount": 17
     },
     "tests/specs/agent-settings.spec.ts": {
-      "sha256": "c337219208ce502c302c18261b2e0a0ac5af4e0c9911c064763f340a8c767b75",
-      "lines": 717,
-      "testCount": 51
+      "sha256": "83c47119bd198f148e5164954a1eaec93bb440834e7dca9eded8a7ba8f0e5c97",
+      "lines": 746,
+      "testCount": 52
     },
     "tests/specs/automerge-disarm.spec.ts": {
       "sha256": "b7b63b349453716f8ac61089d06401e4286f1e2d75aa9cca4f4912a8bdb8618c",
@@ -496,9 +496,9 @@
       "testCount": 20
     },
     "tests/specs/forge.spec.ts": {
-      "sha256": "20f508d47b3a34fcd8dd4e33a95b7b9ea2d9fda75a32bebb413a84508e6aedea",
-      "lines": 167,
-      "testCount": 14
+      "sha256": "1e665da87e5fb6f9fd368c1d6736415e804981034e14bc59c56599817f52b925",
+      "lines": 206,
+      "testCount": 15
     },
     "tests/specs/formatter.spec.ts": {
       "sha256": "bfc75122b8c7fad259c3adb2efd7bcc7ff0f519d3c0a9e0497ee6e69e4ac3114",
