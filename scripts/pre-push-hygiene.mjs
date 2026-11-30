@@ -38,11 +38,14 @@ async function scan(args) {
   }
 }
 
-// Environment for remote queries: every git config source is neutralized so
-// url.*.insteadOf and pushInsteadOf rules cannot redirect the history query
-// away from the repository this push actually publishes to. Working-directory
-// config is avoided by running from a directory outside the worktree.
-function remoteQueryEnv() {
+// Environment for remote queries: the repository's effective git config is
+// re-injected minus URL-rewriting rules (url.*.insteadOf / pushInsteadOf) and
+// include directives that could smuggle them back. Credential helpers,
+// http.extraHeader, proxies and everything else pass through so remotes that
+// need authentication still answer.
+const CONFIG_DROP = /^(?:url\..*\.(?:insteadof|pushinsteadof)|include(?:if)?\..*\.path)$/i;
+
+async function remoteQueryEnv() {
   const env = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (/^GIT_(?:CONFIG|DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR)/.test(key)) continue;
@@ -50,22 +53,54 @@ function remoteQueryEnv() {
   }
   env.GIT_CONFIG_NOSYSTEM = '1';
   env.GIT_CONFIG_GLOBAL = devNull;
+  let entries = [];
+  try {
+    const result = await execFileAsync('git', ['config', '--list'], {
+      cwd: process.cwd(),
+      shell: false,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    entries = result.stdout.split('\n').filter(Boolean);
+  } catch {
+    entries = [];
+  }
+  const kept = [];
+  for (const line of entries) {
+    const eq = line.indexOf('=');
+    const key = eq === -1 ? line : line.slice(0, eq);
+    if (!CONFIG_DROP.test(key)) kept.push([key, eq === -1 ? 'true' : line.slice(eq + 1)]);
+  }
+  env.GIT_CONFIG_COUNT = String(kept.length);
+  kept.forEach(([key, value], i) => {
+    env[`GIT_CONFIG_KEY_${i}`] = key;
+    env[`GIT_CONFIG_VALUE_${i}`] = value;
+  });
   return env;
 }
 
 // Resolve what the remote actually advertises. Local tracking refs can be
 // stale after the push target is switched, so they are never trusted as a
 // scan base. Returns null when the remote cannot be queried.
+// Git's own rule: a colon before the first slash means an SSH "host:path"
+// destination (scheme URLs and scp syntax alike), while a lone drive letter
+// like C:\ or C:/ stays a local path. Anything else resolves against the
+// worktree before the query moves to a neutral directory.
+function isRemoteSpecifier(target) {
+  const colon = target.indexOf(':');
+  if (colon === -1) return false;
+  if (colon === 1 && /[\\/]/.test(target.charAt(2))) return false;
+  const slash = target.indexOf('/');
+  return slash === -1 || colon < slash;
+}
+
 async function listRemote(target) {
   let out;
-  // Bare paths resolve against the worktree, so make them absolute before the
-  // query moves to a neutral directory. Scheme and scp-style URLs pass through.
-  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(target) || /^[^/@\s]+@[^/:\s]+:/.test(target);
-  const query = hasScheme ? target : resolve(process.cwd(), target);
+  const query = isRemoteSpecifier(target) ? target : resolve(process.cwd(), target);
   try {
     const result = await execFileAsync('git', ['ls-remote', '--symref', query], {
       cwd: tmpdir(),
-      env: remoteQueryEnv(),
+      env: await remoteQueryEnv(),
       shell: false,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
