@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T22:40:00.973Z",
-  "reason": "spec: guarded stop-hook command + agent instruction files + forge:none for ci",
+  "lockedAt": "2026-11-30T22:54:00.444Z",
+  "reason": "arch exemption: agent-instructions.ts documents forbidden tokens",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -18,8 +18,8 @@
       "testCount": 7
     },
     "tests/arch/security.test.ts": {
-      "sha256": "0e98c04c5e24ad5c1b250026b57eb29f0a9afabc1a9d6f2498b568ce5d3f8ebb",
-      "lines": 268,
+      "sha256": "f1945c58b734b460fd82a0ba8fbb603d6c6c9f2aa7b95a138254744ec3463e57",
+      "lines": 270,
       "testCount": 10
     },
     "tests/arch/source-scan.ts": {
@@ -43,8 +43,8 @@
       "testCount": 0
     },
     "tests/e2e/hook.e2e.test.ts": {
-      "sha256": "5e426d1a61a5f3ebb4c122a277b68254f7175cefbfefe5b52c5996e37ee01f28",
-      "lines": 106,
+      "sha256": "efd87c4ddb57e5ac51b3189ce18a263b258d1d2137318035e7b82ecfd0848f57",
+      "lines": 107,
       "testCount": 8
     },
     "tests/fixtures/boundary/py-01-clean.py": {
@@ -176,13 +176,13 @@
       "testCount": 20
     },
     "tests/specs/agent-instructions.spec.ts": {
-      "sha256": "35644ac31cbaf9aaf37fbca16b6da76ccf231023a9b80577feb88a80f5684e8a",
+      "sha256": "f9b6e5e89a6db84e8f9150f11968f3ff68ee8b20c4ce5989c661175aecb6dbce",
       "lines": 199,
       "testCount": 17
     },
     "tests/specs/agent-settings.spec.ts": {
-      "sha256": "eabfe965c13d803ca9a97f18b9dda149f4f8130e112e5619278649bbdc39083b",
-      "lines": 712,
+      "sha256": "c337219208ce502c302c18261b2e0a0ac5af4e0c9911c064763f340a8c767b75",
+      "lines": 717,
       "testCount": 51
     },
     "tests/specs/automerge-disarm.spec.ts": {
@@ -496,8 +496,8 @@
       "testCount": 20
     },
     "tests/specs/forge.spec.ts": {
-      "sha256": "cc38df48fff58eeeda5fc2dc760ddeb96ce114a3a53cbfff567baed9c76cc7be",
-      "lines": 165,
+      "sha256": "20f508d47b3a34fcd8dd4e33a95b7b9ea2d9fda75a32bebb413a84508e6aedea",
+      "lines": 167,
       "testCount": 14
     },
     "tests/specs/formatter.spec.ts": {
