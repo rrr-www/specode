@@ -48,6 +48,7 @@ import type { CodedIssue } from './coded-error.js';
 import { errorOutcome, invalidFlagValue } from '../errors.js';
 import type { CliFailure } from '../errors.js';
 import { assertStateFileSafe, loadStateText, saveStateJson } from './state-store.js';
+import { secretLikeArgs } from '../../domain/secret-args.js';
 
 export interface EvidenceResult {
   readonly exitCode: 0 | 1;
@@ -159,6 +160,13 @@ export async function cmdEvidence(
     const dirty = dirtyPathsFromPorcelain(status, prefix);
     const dirtyProblem = dirtyWorktreeRefusal(dirty);
     if (dirtyProblem !== null) return refuse(dirtyProblem, `${dirty[0] ?? '.'}:1`);
+
+    const secretArgs = secretLikeArgs(command);
+    if (secretArgs.length > 0) {
+      process.stderr.write(
+        `warning: EVIDENCE_ARG_SECRET: command argument(s) ${secretArgs.map((i) => `#${i}`).join(', ')} look like credential(s) and are stored in ${EVIDENCE_PATH} — Fix: pass the credential via the environment or a file instead of argv.\n`,
+      );
+    }
 
     const res = await runner(command, { cwd: root, timeoutMs: timeoutSec * 1000 });
     const headAfter = await getHeadSha(root).catch(() => null);

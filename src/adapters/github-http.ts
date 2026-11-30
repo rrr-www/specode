@@ -143,6 +143,8 @@ export async function ghFetch(
     try {
       res = await fetchFn(url, {
         ...init,
+        // Never follow a redirect: the bearer token must not leak to a target host.
+        redirect: 'manual',
         signal: init.signal ?? AbortSignal.timeout(TIMEOUT_MS),
         headers: {
           accept: 'application/vnd.github+json',

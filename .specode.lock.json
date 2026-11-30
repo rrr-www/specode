@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T08:47:45.120Z",
-  "reason": "guard newline-path spec cases on Windows (argv cannot carry a newline)",
+  "lockedAt": "2026-11-30T10:22:13.428Z",
+  "reason": "port security-review hardening: secret-arg filtering, rev-injection guards, --ignore-scripts installs",
   "files": {
     "AGENTS.md": {
       "sha256": "d5485a3deb59467d4efab431a461c101e6c23fd760848398743c7728c45d357b",
@@ -475,6 +475,11 @@
       "lines": 181,
       "testCount": 6
     },
+    "tests/specs/evidence-secret-arg.spec.ts": {
+      "sha256": "832175410ef750eefe3dd7f57f9d62641684cdc277d43755855ef5bb40752e9e",
+      "lines": 109,
+      "testCount": 5
+    },
     "tests/specs/evidence.spec.ts": {
       "sha256": "781897d60d8694e6f8723d6c576f39c9afe554d4923ce7d8d9cb5c56e5cd6988",
       "lines": 478,
@@ -526,9 +531,9 @@
       "testCount": 22
     },
     "tests/specs/github-adapter.spec.ts": {
-      "sha256": "14aa2d6fd2211cb4cbb04abe1fe478c01acfda3625174f0a4703e102188c4255",
-      "lines": 317,
-      "testCount": 32
+      "sha256": "e78db81a8dd1ede0dd59f9b2e2ee4d6c7443b3595b038c9519eb01e9f56282e4",
+      "lines": 329,
+      "testCount": 33
     },
     "tests/specs/github-governance.spec.ts": {
       "sha256": "baa9e33fdb0b7cbc2a9aa18a64b2544c8e2ae7f51f86318ceadcb9a6fc90e1ce",
@@ -671,9 +676,9 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "223a04c5d4aca843fd53a38c0d95d840231af64398a8789ab2af782a1443ac7b",
-      "lines": 548,
-      "testCount": 38
+      "sha256": "bcc47f2a2a4a8dbfb849ab028860eeeac73f54d4a7667cc50e098921496d1d88",
+      "lines": 576,
+      "testCount": 41
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",
@@ -681,9 +686,9 @@
       "testCount": 12
     },
     "tests/specs/release-quality.spec.ts": {
-      "sha256": "11b4f8df852e02eedc4a229c380c7dd7af16c073acaa21d5be5a4921ca875069",
-      "lines": 157,
-      "testCount": 12
+      "sha256": "d6774d8c98834e197027f24a117641e5bb3dbbc5e67e7eb4264f9f154e1f32b8",
+      "lines": 175,
+      "testCount": 14
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
       "sha256": "21347d682ae03c972fdfe21cf2f36c1e1a75904a981386f4e6052a84e9f7ca6e",

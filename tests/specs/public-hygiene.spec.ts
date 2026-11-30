@@ -546,3 +546,31 @@ describe('public hygiene range scan', () => {
   });
 
 });
+
+describe('public hygiene rev arguments', () => {
+  // `--opt value` is refused by parseArgs; `--opt=value` reaches the script —
+  // a rev that looks like a git option must still never reach a git call.
+  it('refuses range ends that look like git options instead of running them', () => {
+    const repo = makeRepo();
+    for (const spec of ['--all..HEAD', 'HEAD..--all', '-x..HEAD', 'HEAD..-x', '--output=/tmp/hygiene-pwn...HEAD']) {
+      const result = scan([`--range=${spec}`], repo);
+      expect(result.status, spec).not.toBe(0);
+    }
+  });
+
+  it('refuses a tag ref and a fallback base that look like git options', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    expect(scan(['--tag=--all'], repo).status).not.toBe(0);
+    expect(scan([`--range=${base}..HEAD`, '--fallback-base=--all'], repo).status).not.toBe(0);
+  });
+
+  it('still accepts a normal range and a normal tag', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    execFileSync('git', ['tag', 'v1'], { cwd: repo, shell: false });
+    expect(scan(['--range', `${base}..HEAD`], repo).status).toBe(0);
+    expect(scan(['--tag', 'v1'], repo).status).toBe(0);
+    expect(scan(['--range', `${base}...HEAD`], repo).status).toBe(0);
+  });
+});

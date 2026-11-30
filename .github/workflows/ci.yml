@@ -57,7 +57,7 @@ jobs:
           echo "HYGIENE_SCANNER=/tmp/specode-trusted-hygiene.mjs" >> "$GITHUB_ENV"
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Public hygiene tree scan
         env:
@@ -110,6 +110,8 @@ jobs:
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         env:
           SPECODE_CI_COMMENT: 'off'
+          # PRs build this very CLI: only non-PR runs get the LLM key.
+          SPECODE_LLM_API_KEY: ${{ github.event_name != 'pull_request' && secrets.SPECODE_LLM_API_KEY || '' }}
           BASE_REF: ${{ github.base_ref }}
         run: |
           set +e
@@ -152,14 +154,15 @@ jobs:
       - name: Build trusted specode
         working-directory: trusted
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run build
 
       - name: specode ci (trusted gate)
         working-directory: subject
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SPECODE_LLM_API_KEY: ${{ secrets.SPECODE_LLM_API_KEY }}
+          # PRs build this very CLI: only non-PR runs get the LLM key.
+          SPECODE_LLM_API_KEY: ${{ github.event_name != 'pull_request' && secrets.SPECODE_LLM_API_KEY || '' }}
           SPECODE_LLM_MODEL: ${{ vars.SPECODE_LLM_MODEL }}
           SPECODE_LLM_BASE_URL: ${{ vars.SPECODE_LLM_BASE_URL }}
           BASE_REF: ${{ github.base_ref }}
@@ -185,7 +188,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Typecheck
         run: npm run typecheck

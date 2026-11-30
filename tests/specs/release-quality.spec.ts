@@ -133,6 +133,24 @@ describe('release quality gates', () => {
     expect(runs).toContain('npm run build');
   });
 
+  it('the dogfood step withholds the LLM key from pull_request runs (it executes PR-built code)', () => {
+    const verify = ci.jobs['verify'] as { steps?: { run?: string; env?: Record<string, unknown> }[] } | undefined;
+    const dogfood = (verify?.steps ?? []).find((s) => (s.run ?? '').includes('cli.js ci'));
+    expect(dogfood, 'specode ci dogfood step').toBeDefined();
+    const key = String(dogfood?.env?.['SPECODE_LLM_API_KEY'] ?? '');
+    expect(key).toContain('pull_request');
+    expect(key).toContain('secrets.SPECODE_LLM_API_KEY');
+  });
+
+  it('dependency installs never run package scripts in CI (the lockfile is PR-controlled input)', () => {
+    const ciRuns = Object.values(ci.jobs).flatMap((j) => (j.steps ?? []).map((s) => s.run ?? ''));
+    const pubRuns = Object.values(publish.jobs).flatMap((j) => (j.steps ?? []).map((s) => s.run ?? ''));
+    for (const runs of [ciRuns, pubRuns]) {
+      expect(runs).toContain('npm ci --ignore-scripts');
+      expect(runs).not.toContain('npm ci');
+    }
+  });
+
   it('coverage measures the implementation apart from the process bootstrap while keeping the pure domain at the strict bar', () => {
     expect(coverage?.include).toEqual(['src/**']);
     expect(coverage?.exclude).toEqual(['src/index.ts']);

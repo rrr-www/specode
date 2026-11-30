@@ -51,6 +51,19 @@ const LOCAL_PATH_RULES = [
 const execFileAsync = promisify(execFile);
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g;
 const ZERO_SHA = /^0{40}$/;
+const SAFE_REV = /^[A-Za-z0-9._/@~^{}-]+$/;
+
+/**
+ * A ref that reaches a git call must never be read as an option: `--tag=--all`
+ * and `--range=--x...HEAD` bypass the parseArgs check on spaced values, and
+ * `--end-of-options` only guards the commands that support it.
+ */
+function checkRev(what, rev) {
+  if (rev.startsWith('-') || rev.includes('..') || !SAFE_REV.test(rev)) {
+    throw new Error(`invalid ${what} '${rev.slice(0, 60)}'; expected a git ref, not an option`);
+  }
+  return rev;
+}
 
 function usage() {
   return `Usage: node scripts/check-public-hygiene.mjs (--tree | --range <base..head> | --tag <ref>) [--cwd <dir>] [--dev] [--fallback-base <ref>] [--json]\n`;
@@ -240,16 +253,18 @@ async function splitRange(spec, cwd) {
   if (triple.length === 2 && triple[0] && triple[1]) {
     // No common ancestor (unrelated histories) degrades to the full-history
     // scan — a missing merge-base must widen coverage, never skip it.
+    const rangeBase = checkRev('range base', triple[0]);
+    const head = checkRev('range head', triple[1]);
     let base;
     try {
-      base = (await git(cwd, ['merge-base', triple[0], triple[1]])).trim();
+      base = (await git(cwd, ['merge-base', '--end-of-options', rangeBase, head])).trim();
     } catch {
       base = ZERO_SHA;
     }
-    return { base, head: triple[1] };
+    return { base, head };
   }
-  if (double.length === 2 && double[0] && double[1]) return { base: double[0], head: double[1] };
-  throw new Error(`invalid range '${spec}'; expected base..head or base...head`);
+  if (double.length === 2 && double[0] && double[1]) return { base: checkRev('range base', double[0]), head: checkRev('range head', double[1]) };
+  throw new Error(`invalid range '${spec.slice(0, 60)}'; expected base..head or base...head`);
 }
 
 async function metadataViolations(cwd, sha, dev = false) {
@@ -436,7 +451,7 @@ async function scanChangedBlobs(cwd, sha, parents, scannedPaths, opaquePaths, de
 
 async function commitExists(cwd, rev) {
   try {
-    await git(cwd, ['cat-file', '-e', `${rev}^{commit}`]);
+    await git(cwd, ['cat-file', '-e', '--end-of-options', `${checkRev('base', rev)}^{commit}`]);
     return true;
   } catch {
     return false;
@@ -447,7 +462,7 @@ async function resolveBase(cwd, base, headSha, fallbackBase) {
   if (!ZERO_SHA.test(base) && (await commitExists(cwd, base))) return base;
   if (fallbackBase && (await commitExists(cwd, fallbackBase))) {
     try {
-      return (await git(cwd, ['merge-base', fallbackBase, headSha])).trim();
+      return (await git(cwd, ['merge-base', '--end-of-options', fallbackBase, headSha])).trim();
     } catch {
       return '0'.repeat(40);
     }
@@ -462,11 +477,11 @@ async function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = n
   // are excluded from the range regardless of where the base resolved.
   const excluded =
     fallbackBase !== null && !ZERO_SHA.test(fallbackBase) && fallbackBase !== resolvedBase && (await commitExists(cwd, fallbackBase))
-      ? ['--not', fallbackBase]
+      ? [`^${fallbackBase}`]
       : [];
   const commits = ZERO_SHA.test(resolvedBase)
-    ? (await git(cwd, ['rev-list', '--reverse', headSha, ...excluded])).trim().split('\n').filter(Boolean)
-    : (await git(cwd, ['rev-list', '--reverse', `${resolvedBase}..${headSha}`, ...excluded])).trim().split('\n').filter(Boolean);
+    ? (await git(cwd, ['rev-list', '--reverse', '--end-of-options', headSha, ...excluded])).trim().split('\n').filter(Boolean)
+    : (await git(cwd, ['rev-list', '--reverse', '--end-of-options', `${resolvedBase}..${headSha}`, ...excluded])).trim().split('\n').filter(Boolean);
   const out = [];
   for (const sha of commits) {
     out.push(...(await metadataViolations(cwd, sha, dev)).out);
@@ -478,18 +493,19 @@ async function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = n
 }
 
 async function scanRange(cwd, spec, dev = false, fallbackBase = null) {
+  if (fallbackBase !== null) checkRev('fallback base', fallbackBase);
   const { base, head } = await splitRange(spec, cwd);
-  const headSha = (await git(cwd, ['rev-parse', '--verify', `${head}^{}`])).trim();
+  const headSha = (await git(cwd, ['rev-parse', '--verify', '--end-of-options', `${head}^{}`])).trim();
   return await scanCommitRange(cwd, base, headSha, dev, fallbackBase);
 }
 
 async function scanTag(cwd, ref, dev = false, base = '0'.repeat(40)) {
-  const sha = (await git(cwd, ['rev-parse', '--verify', ref])).trim();
-  const type = (await git(cwd, ['cat-file', '-t', sha])).trim();
-  const target = (await git(cwd, ['rev-parse', '--verify', `${sha}^{}`])).trim();
+  const sha = (await git(cwd, ['rev-parse', '--verify', '--end-of-options', checkRev('tag', ref)])).trim();
+  const type = (await git(cwd, ['cat-file', '-t', '--end-of-options', sha])).trim();
+  const target = (await git(cwd, ['rev-parse', '--verify', '--end-of-options', `${sha}^{}`])).trim();
   const out = [];
   if (type === 'tag') {
-    const raw = await git(cwd, ['cat-file', '-p', sha]);
+    const raw = await git(cwd, ['cat-file', '-p', '--end-of-options', sha]);
     const file = `tag:${sha}`;
     for (const match of dev ? [] : raw.matchAll(EMAIL_RE)) {
       const domain = match[1].toLowerCase();
