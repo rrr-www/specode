@@ -139,7 +139,9 @@ export const ciReportSchema = z
     riskTier: z.string().optional(),
     autoMerge: z.boolean().optional(),
     /** Stale-reservation disarm outcome (only when SPECODE_AUTOMERGE_DISARM=on). */
-    autoMergeDisarm: z.enum(['disarmed', 'unarmed', 'head_moved', 'fresh', 'skipped', 'forbidden', 'failed']).optional(),
+    autoMergeDisarm: z
+      .enum(['disarmed', 'unarmed', 'head_moved', 'fresh', 'fork', 'skipped', 'forbidden', 'failed'])
+      .optional(),
     allowSpecChange: z.boolean(),
     baseRef: z.string().nullable(),
     certifiedSha: z.string().nullable(),

@@ -4,7 +4,8 @@
  * Silence Until Ready: the comment is created (which notifies) only when the
  * card turns `ready` or `needs_human`; while auto-remediation is in progress
  * an existing card is edited in place and no new one is posted.
- * Step outputs (`$GITHUB_OUTPUT`): ok, tier, verdict, violations, automerge.
+ * Step outputs (`$GITHUB_OUTPUT`): ok, tier, verdict, violations, automerge —
+ * plus automerge_disarm when SPECODE_AUTOMERGE_DISARM=on.
  * On a `merge_group` event it certifies the queue commit, posts no comment and
  * honors the queued PR's `spec-change-approved` label (see ci-queue.ts).
  * The verdict and exit code always come from the pipeline: every GitHub or
@@ -154,6 +155,15 @@ interface CiRun {
 /** check → card → comment → outputs → commit status; throws before the status on any failure. */
 async function verifyAndPublish(r: CiRun): Promise<CiResult> {
   const { options, cwd, env, w, pr, ctx, scan, baseRef, certifiedSha, allowSpecChange, commentOff } = r;
+  // A stale auto-merge reservation is cleared first — before the pipeline can
+  // fail early and skip it — inside the required job, so a merge can never
+  // outrun the disarm. factory.tier0AutoMerge only gates NEW reservations; the
+  // disarm flag alone decides whether an old one is checked and cleared.
+  const autoMergeDisarm = autoMergeDisarmEnabled(env)
+    ? pr !== null
+      ? await disarmStaleAutoMerge({ env, pr, w, fetchFn: r.fetchFn })
+      : 'skipped'
+    : undefined;
   let pipeline = await runPipeline({
     cwd,
     configPath: optString(options, 'config'),
@@ -162,13 +172,6 @@ async function verifyAndPublish(r: CiRun): Promise<CiResult> {
     boundaryAll: options['all'] === true,
   });
   warnQueueApproval(r.queued, pipeline.specLock?.violations ?? [], w);
-  // A stale auto-merge reservation is cleared before the new head is trusted —
-  // inside the required job, so a merge can never outrun the disarm.
-  const autoMergeDisarm = autoMergeDisarmEnabled(env)
-    ? pr !== null && pipeline.config.factory.tier0AutoMerge
-      ? await disarmStaleAutoMerge({ env, pr, w, fetchFn: r.fetchFn })
-      : 'skipped'
-    : undefined;
   // Same violation set `specode remediate` fingerprints (before the CI-only SHA swap).
   const loopSignature = violationSignature(pipeline.violations.filter((v) => v.acknowledged !== true));
   if (certifiedSha !== null && pipeline.headSha !== null) {
@@ -230,7 +233,16 @@ async function verifyAndPublish(r: CiRun): Promise<CiResult> {
     filesOutsideRoot: pipeline.outsideRootPaths.length,
     certified: input.certifiedSha !== null,
   });
-  const outputs = { ok: exitCode === 0, tier: pipeline.risk.tier, verdict, violations: pipeline.violations.length, automerge: autoMerge };
+  const outputs = {
+    ok: exitCode === 0,
+    tier: pipeline.risk.tier,
+    verdict,
+    violations: pipeline.violations.length,
+    automerge: autoMerge,
+    // The disarm result is a step output too: the workflow's required check
+    // fails a same-repository PR when this is missing or not a confirmed state.
+    ...(autoMergeDisarm !== undefined ? { automerge_disarm: autoMergeDisarm } : {}),
+  };
   await writeOutputs(env, outputs, w);
   if (r.queueWithoutContext && pipeline.config.ci.commitStatus && (env['SPECODE_CI_STATUS'] ?? env['CODESPEC_CI_STATUS']) !== 'off') {
     w.add('STATUS_SKIPPED', 'cannot post the `specode/verify` status on the merge-queue commit: GITHUB_TOKEN or GITHUB_REPOSITORY is missing', 'A required `specode/verify` check waits for this status; without it the queue entry stays pending.', 'Pass `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` in the step env of the merge-queue workflow.');

@@ -1,11 +1,16 @@
 /**
- * Tier-0 auto-merge disarm inside `specode ci` (SPECODE_AUTOMERGE_DISARM=on,
- * factory.tier0AutoMerge: true). The reservation state is read through the
- * Zod-validated adapter, a pure domain rule decides whether it is stale for
- * this run, and only then is the disable mutation sent. Every API failure is
- * a coded warning plus a machine-readable outcome — never hidden — but it
- * never changes the verdict. Fork pull requests (read-only GITHUB_TOKEN) make
- * no auto-merge API call at all.
+ * Tier-0 auto-merge disarm inside `specode ci` (SPECODE_AUTOMERGE_DISARM=on —
+ * independent of factory.tier0AutoMerge, which only gates NEW reservations;
+ * a stale one must be cleared even after the feature is switched off).
+ * The reservation state is read through the Zod-validated adapter, a pure
+ * domain rule decides whether it is stale for this run, and only then is the
+ * disable mutation sent. Every API failure is a coded warning plus a
+ * machine-readable outcome — never hidden — but it never changes the verdict.
+ * A pull request whose head repository is another repository gets a read-only
+ * GITHUB_TOKEN and is skipped as 'fork' — a distinguishable outcome, not a
+ * silent 'skipped'. The discriminator is `head.repo.full_name` against the
+ * workflow repo (the same comparison the enable step's `if` uses): a PR
+ * inside a repository that is itself a fork still gets a writable token.
  */
 
 import { autoMergeDisarmDecision } from '../../domain/automerge-disarm.js';
@@ -23,6 +28,7 @@ export type AutoMergeDisarmOutcome =
   | 'unarmed'
   | 'head_moved'
   | 'fresh'
+  | 'fork'
   | 'skipped'
   | 'forbidden'
   | 'failed';
@@ -44,9 +50,6 @@ export async function disarmStaleAutoMerge(input: {
   readonly fetchFn: FetchFn | undefined;
 }): Promise<AutoMergeDisarmOutcome> {
   const { env, pr, w, fetchFn } = input;
-  // A fork pull request gets a read-only GITHUB_TOKEN: no auto-merge API call
-  // at all, so this required check can never go red on a 403 there.
-  if (pr.fork) return 'skipped';
   const repo = repoTarget(env);
   if (repo === null) {
     w.add(
@@ -57,6 +60,12 @@ export async function disarmStaleAutoMerge(input: {
     );
     return 'skipped';
   }
+  // A pull request from another repository gets a read-only GITHUB_TOKEN: no
+  // auto-merge API call at all, so this required check can never go red on a
+  // 403 there. Same comparison as the enable step's `if`: head.repo's
+  // full_name against this repo — NOT head.repo.fork, which is also true for
+  // a PR inside a repository that is itself a fork (writable token there).
+  if (pr.headRepoFullName !== `${repo.owner}/${repo.repo}`) return 'fork';
   if (pr.updatedAt === null) {
     w.add(
       'AUTOMERGE_EVENT_INCOMPLETE',

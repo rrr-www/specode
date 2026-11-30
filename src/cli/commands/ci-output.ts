@@ -21,6 +21,8 @@ export interface CiOutputs {
   readonly verdict: string;
   readonly violations: number;
   readonly automerge: boolean;
+  /** SPECODE_AUTOMERGE_DISARM=on: the disarm outcome the workflow confirms. */
+  readonly automerge_disarm?: string;
 }
 
 /** Append `name=value` lines to `$GITHUB_OUTPUT`; a failure degrades to a warning. */

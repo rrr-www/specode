@@ -126,13 +126,16 @@ jobs:
  * stale auto-merge reservation — one the API reports while the PR head is
  * still the head this run was started for and that predates the event —
  * through a validated GraphQL call, so re-running an old run cannot clear a
- * reservation a newer one armed. A push can therefore never merge on an old
- * reservation once this run finishes, whatever the gate's outcome. Requires
- * repo setting "Allow auto-merge" and both \`specode\` and
- * \`specode-tier0-automerge\` marked required in branch protection: the
- * \`specode\` check is independent of this job and passes on non-tier0
- * diffs, so only a required \`specode-tier0-automerge\` keeps the merge
- * waiting until the disarm inside this job has run.
+ * reservation a newer one armed. The disarm happens once, inside `specode ci`
+ * before the diff is inspected (not as a separate before-checkout step), and
+ * the result is the `automerge_disarm` step output; a dedicated step then
+ * fails the job unless a same-repository PR reached a confirmed state, so a
+ * push can never merge on an old reservation once this run finishes,
+ * whatever the gate's outcome. Requires repo setting "Allow auto-merge" and
+ * both \`specode\` and \`specode-tier0-automerge\` marked required in branch
+ * protection: the \`specode\` check is independent of this job and passes on
+ * non-tier0 diffs, so only a required \`specode-tier0-automerge\` keeps the
+ * merge waiting until the disarm inside this job has run.
  */
 export const TIER0_AUTOMERGE_YML = `name: specode-tier0-automerge
 
@@ -176,9 +179,10 @@ jobs:
       - name: install specode
         run: npm i -g specode@latest
       # specode ci writes the outputs itself (ok, tier, verdict, violations,
-      # automerge). SPECODE_CI_COMMENT=off: the specode workflow owns the
-      # Decision Card; this run only computes the gate. A run that fails
-      # before writing leaves automerge empty, which keeps the gate closed.
+      # automerge, automerge_disarm). SPECODE_CI_COMMENT=off: the specode
+      # workflow owns the Decision Card; the disarm's API check still runs.
+      # A run that fails before writing keeps the gate closed and fails the
+      # disarm confirmation below.
       # SPECODE_AUTOMERGE_DISARM=on: the run first clears a stale auto-merge
       # reservation (head still this event's, arm predating the event), so a
       # push cannot merge on an older head's arm.
@@ -201,4 +205,16 @@ jobs:
           PR_NUMBER: \${{ github.event.pull_request.number }}
           HEAD_SHA: \${{ github.event.pull_request.head.sha }}
         run: gh pr merge "\${PR_NUMBER}" --auto --squash --match-head-commit "\${HEAD_SHA}"
+      # The automerge_disarm output must show a confirmed state for a
+      # same-repository PR; an empty value (a gate that crashed under \`|| true\`)
+      # or a failure fails this check instead of merging on a stale reservation.
+      - name: confirm the stale-reservation disarm
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          DISARM: \${{ steps.gate.outputs.automerge_disarm }}
+        run: |
+          case "\${DISARM}" in
+            disarmed|unarmed|head_moved|fresh) exit 0 ;;
+            *) echo "auto-merge disarm was not confirmed: \${DISARM:-no output}" >&2; exit 1 ;;
+          esac
 `;
