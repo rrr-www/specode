@@ -95,8 +95,21 @@ describe('readFilesAtHead', () => {
     write(repo, 'src/a.ts', 'export const a = 1;\r\nexport const b = 2;\r\n');
     write(repo, 'src/empty.ts', '');
     write(repo, 'src/dir/inner.ts', 'export const inner = 1;\n');
-    write(repo, 'bad\nname.ts', 'export const nl = 1;\n');
     git(repo, ['add', '-A']);
+    // Windows rejects '\n' in filenames at the filesystem layer, so the odd
+    // path is injected straight into the index — the batch-parser fallback is
+    // exercised identically on every platform.
+    const nlBlob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+      cwd: repo,
+      shell: false,
+      encoding: 'utf8',
+      input: 'export const nl = 1;\n',
+    }).trim();
+    execFileSync('git', ['update-index', '-z', '--index-info'], {
+      cwd: repo,
+      shell: false,
+      input: `100644 ${nlBlob}\tbad\nname.ts\0`,
+    });
     git(repo, ['commit', '-qm', 'init']);
     // A tracked blob whose HEAD content differs from the worktree.
     write(repo, 'src/a.ts', 'export const a = 99;\n');

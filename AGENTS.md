@@ -57,10 +57,8 @@
 - 対象外: コード、コマンド、ログ出力、作業の報告と変更の説明、日本語以外の文章（英語など）、推敲不要と明示された文章。
 - フックによる強制（ローカル開発環境のみ）: 日本語を含む `.md` / `.txt` の書き込みは自動で lint され、指摘が返されることがある。`git commit` メッセージと `gh` の投稿本文の日本語は、lint の指摘が解消されるまでコマンドがブロックされることがある（意図的に残した語は、同一内容での再試行で通る）。
 
-## 8. 開発用 Git と公開用 Git の分離
-- 開発用 Git（private）には内部メモや検討中の資料を置いてよいが、APIキー、トークン、秘密鍵、`.env`、証明書は置かない。
-- 公開用 Git（public）には `private/`、`.claude/`、`docs/plan.md`、`docs/check.md`、`.devin/config.local.json`、`.yomiyasu/`、`node_modules`、ローカル絶対パス、個人メールアドレスを入れない。
-- 公開用 Git への反映は `scripts/export-public-release.mjs` で作ったフィルタ済みスナップショットだけを使う。`git push --mirror`、`git push --all`、開発履歴の直接 push は禁止する。
-- 公開用 remote は `release` または `public` と名付ける。別名を使う場合は `PUBLIC_HYGIENE_PUBLIC_REMOTES` に remote 名か URL 断片を設定し、pre-push で厳格モードを有効にする。
-- pre-push 検査は `npm run hooks:install` で有効化する。private remote への push でも認証情報は拒否される。`--no-verify` で検査を回避しない。
-- 公開前には `npm run check:public-hygiene` と release export を実行し、違反がゼロであることを確認する。
+## 8. 公開リポジトリにおける秘密情報の衛生
+このリポジトリは公開されており、唯一の開発リポジトリである。
+- APIキー、トークン、秘密鍵、`.env`、証明書、ローカル絶対パス、個人メールアドレスは絶対にコミットしない。
+- 内部メモや検討中の資料は gitignore 済みのローカル領域（`private/`、`.claude/`、`.devin/config.local.json`、`.yomiyasu/`）に置き、コミット対象に含めない。
+- 混入は CI の verify ジョブが `scripts/check-public-hygiene.mjs` で自動検査する（ツリー・プルリクエスト・push・タグの各スキャン）。違反があるとマージをブロックするため、PR を出す前に `npm run check:public-hygiene` で違反がゼロであることを確認する。
