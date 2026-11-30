@@ -99,6 +99,13 @@ describe('countLiveTests: only test cases count', () => {
   it('still counts a call whose argument is a ternary', () => {
     expect(count("test(cond ? 'a' : 'b', () => {});", "it.pick(cond ? x : y)('c', () => {});")).toBe(2);
   });
+  it('still counts a call whose callback declares a return type', () => {
+    expect(count("test('works', (): void => {});", 'it(\'b\', (a: A): R => f(a));')).toBe(2);
+    expect(count(`describe.${SKIP}('disabled', (): void => {`, "  it('child', () => {});", '});')).toBe(0);
+  });
+  it('counts tests in every branch of a nested conditional', () => {
+    expect(count("isCI ? isWindows ? test('windows', () => {}) : test('linux', () => {}) : test('local', () => {});")).toBe(3);
+  });
   it('keeps counting members that run a test, including ones it does not know', () => {
     expect(count("it.each([1, 2])('n %i', (n) => {});", "it.concurrent('a', async () => {});", "test.sequential('b', () => {});")).toBe(3);
     expect(count("it.each<[number]>([1])('n %i', (n) => {});", "it.each<[string, (n: number) => string, boolean, number?]>(rows)('x', () => {});")).toBe(2);
@@ -190,6 +197,17 @@ describe('countLiveTests: type-argument lists on the callee', () => {
     const start = performance.now();
     const n = count(src);
     expect(performance.now() - start).toBeLessThan(1000);
+    expect(n).toBe(1);
+  });
+  it('scans comparisons whose angle pairs with a later comparison in linear time', () => {
+    const src = [
+      ...Array.from({ length: 8000 }, () => 'expect(test<limit).toBe(true)'),
+      ...Array.from({ length: 8000 }, () => 'expect(a > b).toBe(true)'),
+      "it('real', () => {})",
+    ].join('\n');
+    const start = performance.now();
+    const n = count(src);
+    expect(performance.now() - start).toBeLessThan(1500);
     expect(n).toBe(1);
   });
 });
