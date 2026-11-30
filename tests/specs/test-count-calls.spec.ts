@@ -221,26 +221,50 @@ describe('countLiveTests: type-argument lists on the callee', () => {
     expect(n).toBe(1);
   });
   it('scans comparisons whose angle pairs with a later comparison in linear time', () => {
-    const src = [
-      ...Array.from({ length: 8000 }, () => 'expect(test<limit).toBe(true)'),
-      ...Array.from({ length: 8000 }, () => 'expect(a > b).toBe(true)'),
+    // The ratio check bounds growth, not cost; the absolute ceiling only
+    // guards a real catastrophe, far enough from machine noise.
+    const make = (n: number): string => [
+      ...Array.from({ length: n }, () => 'expect(test<limit).toBe(true)'),
+      ...Array.from({ length: n }, () => 'expect(a > b).toBe(true)'),
       "it('real', () => {})",
     ].join('\n');
-    const start = performance.now();
-    const n = count(src);
-    expect(performance.now() - start).toBeLessThan(1500);
-    expect(n).toBe(1);
+    const timed = (src: string): number => {
+      const start = performance.now();
+      count(src);
+      return performance.now() - start;
+    };
+    timed(make(2000)); // warm up the JIT
+    let single = Number.POSITIVE_INFINITY;
+    let double = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 3; i += 1) {
+      single = Math.min(single, timed(make(4000)));
+      double = Math.min(double, timed(make(8000)));
+    }
+    expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(3 * single + 30);
+    expect(double).toBeLessThan(4000);
+    expect(count(make(4000))).toBe(1);
   });
   it('scans comparisons closed by a call-shaped angle across separators in linear time', () => {
-    const src = [
-      ...Array.from({ length: 24000 }, () => 'expect(test<a).toBe(true)'),
+    const make = (n: number): string => [
+      ...Array.from({ length: n }, () => 'expect(test<a).toBe(true)'),
       'f();',
-      ...Array.from({ length: 24000 }, () => 'a > (b); f(); g();'),
+      ...Array.from({ length: n }, () => 'a > (b); f(); g();'),
       "it('real', () => {})",
     ].join('\n');
-    const start = performance.now();
-    const n = count(src);
-    expect(performance.now() - start).toBeLessThan(1500);
-    expect(n).toBe(1);
+    const timed = (src: string): number => {
+      const start = performance.now();
+      count(src);
+      return performance.now() - start;
+    };
+    timed(make(4000)); // warm up the JIT
+    let single = Number.POSITIVE_INFINITY;
+    let double = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 3; i += 1) {
+      single = Math.min(single, timed(make(8000)));
+      double = Math.min(double, timed(make(16000)));
+    }
+    expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(3 * single + 30);
+    expect(double).toBeLessThan(4000);
+    expect(count(make(8000))).toBe(1);
   });
 });
