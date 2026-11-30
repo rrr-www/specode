@@ -238,7 +238,14 @@ async function splitRange(spec, cwd) {
   const triple = spec.split('...');
   const double = spec.split('..');
   if (triple.length === 2 && triple[0] && triple[1]) {
-    const base = (await git(cwd, ['merge-base', triple[0], triple[1]])).trim();
+    // No common ancestor (unrelated histories) degrades to the full-history
+    // scan — a missing merge-base must widen coverage, never skip it.
+    let base;
+    try {
+      base = (await git(cwd, ['merge-base', triple[0], triple[1]])).trim();
+    } catch {
+      base = ZERO_SHA;
+    }
     return { base, head: triple[1] };
   }
   if (double.length === 2 && double[0] && double[1]) return { base: double[0], head: double[1] };
