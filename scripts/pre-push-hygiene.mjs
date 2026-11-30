@@ -91,9 +91,11 @@ async function main() {
     console.error('PUBLIC_HYGIENE_SCAN_ERROR scripts/check-public-hygiene.mjs is not available in this worktree');
     process.exit(2);
   }
-  const dev = !isPublicRemote(remoteName, remoteUrl);
-  const mode = dev ? ['--dev'] : [];
   const targets = await remoteTargets(remoteName, remoteUrl);
+  // Git hands the hook the first push URL only; a second pushurl can still
+  // publish this push, so any public target forces strict mode.
+  const dev = !isPublicRemote(remoteName, remoteUrl) && !targets.some((t) => isPublicRemote(remoteName, t));
+  const mode = dev ? ['--dev'] : [];
   const remotes = [];
   for (const target of targets) remotes.push(await listRemote(target));
   let status = 0;
