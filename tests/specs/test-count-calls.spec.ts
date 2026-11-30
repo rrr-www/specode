@@ -112,6 +112,7 @@ describe('countLiveTests: only test cases count', () => {
       'test.use({ locale: "en" });',
       'function test(a) { return a; }',
       'const o = { it(a) { return a; } };',
+      'interface R { test(o: { a: string }): void; }',
       "test.describe.configure({ mode: 'serial' });",
     );
     fc.assert(
