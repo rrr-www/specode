@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T08:42:19.119Z",
-  "reason": "perf specs: head-blob batch reads, untracked content gating",
+  "lockedAt": "2026-11-30T08:42:28.344Z",
+  "reason": "fix spec: batch spawn failure degrades per-file",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -511,9 +511,9 @@
       "testCount": 22
     },
     "tests/specs/git-head-blobs.spec.ts": {
-      "sha256": "9e4db547f6a75133c1e5107891c44b80cb5666fe6c050f80110fa8ad5ad369ba",
-      "lines": 181,
-      "testCount": 7
+      "sha256": "372c4cbbaf11e2d2dc241406a38ff9d7b189361a736c730e4bc54117c784ccbc",
+      "lines": 208,
+      "testCount": 8
     },
     "tests/specs/github-adapter-reliability.spec.ts": {
       "sha256": "cca0639fcf6316d359486ada003382e002138f3c43129fdebacd340a8a1ae731",
