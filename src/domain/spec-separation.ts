@@ -79,8 +79,8 @@ export function specChangeSets(
 //
 // GitHub reads these paths as repository metadata, never as code: the file
 // forms it treats as templates inside each `.github/` template directory
-// (direct children only — YAML issue/discussion forms, markdown issue and
-// pull-request templates, the chooser config), and single metadata files
+// (direct children only — YAML issue/discussion forms, markdown/text
+// templates, the chooser config), and single metadata files
 // at the root, `docs/` or `.github/` (license/readme family, community-
 // health files, sponsorship links, citation info). A preset may rate
 // `.github/**` tier2 — they stay high-risk for the auto-merge gate — but
@@ -106,6 +106,7 @@ const GITHUB_META_FILES = new Set([
   'license.md',
   'license.txt',
   'pull_request_template.md',
+  'pull_request_template.txt',
   'readme',
   'readme.md',
   'readme.rst',
@@ -122,7 +123,7 @@ const GITHUB_META_FILES = new Set([
 const GITHUB_TEMPLATE_DIRS: Record<string, readonly string[]> = {
   '.github/discussion_template/': ['.yml', '.yaml'],
   '.github/issue_template/': ['.md', '.yml', '.yaml'],
-  '.github/pull_request_template/': ['.md'],
+  '.github/pull_request_template/': ['.md', '.txt'],
 };
 
 /** True when a root-relative path is GitHub metadata that can never be implementation code. */
