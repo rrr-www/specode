@@ -9,6 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { STOP_HOOK_COMMAND } from '../../src/domain/agent-settings.js';
 
 const CLI = join(import.meta.dirname, '..', '..', 'dist', 'cli.js');
 const ANY = 'an' + 'y';
@@ -52,7 +53,7 @@ describe('init --with-hooks → hook stop', () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('.claude/settings.json');
     const settings = JSON.parse(readFileSync(join(repo, '.claude', 'settings.json'), 'utf8'));
-    expect(settings.hooks.Stop[0].hooks[0]).toEqual({ type: 'command', command: 'npx --no-install specode hook stop' });
+    expect(settings.hooks.Stop[0].hooks[0]).toEqual({ type: 'command', command: STOP_HOOK_COMMAND });
     git(['add', '-A']);
     git(['commit', '-qm', 'init']);
   });

@@ -316,7 +316,7 @@ describe('mergeStopHook', () => {
     const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: "echo 'codespec hook stop" }] }] } };
     const r = mergeStopHook(JSON.stringify(doc));
     expect(r.kind).toBe('merged');
-    expect(JSON.stringify(content(r))).toContain(STOP_HOOK_COMMAND);
+    expect(JSON.stringify(content(r))).toContain(JSON.stringify(STOP_HOOK_COMMAND).slice(1, -1));
   });
 
   it('`nice` without an adjustment does not swallow the real command', () => {
@@ -331,10 +331,15 @@ describe('mergeStopHook', () => {
       },
     };
     const r = mergeStopHook(JSON.stringify(doc));
-    // the file is left untouched and the command is advised — not dropped,
-    // even though a specode hook is installed next to it
-    expect(r.kind).toBe('present');
-    if (r.kind === 'present') expect(r.advice).toEqual(['nice ./cleanup codespec hook stop']);
+    // the kept command is advised, never rewritten or dropped — and the
+    // sibling's shipped pre-guard command is upgraded in the same merge
+    expect(r.kind).toBe('merged');
+    if (r.kind === 'merged') {
+      expect(r.advice).toEqual(['nice ./cleanup codespec hook stop']);
+      const stop = (content(r) as { hooks: { Stop: { hooks: { command: string }[] }[] } }).hooks.Stop;
+      expect(stop[0]?.hooks[0]?.command).toBe('nice ./cleanup codespec hook stop');
+      expect(stop[1]?.hooks[0]?.command).toBe(STOP_HOOK_COMMAND);
+    }
   });
 
   it('`sh -c --` and bundled `-cx` run the string: specode counts, codespec is advised', () => {
@@ -380,7 +385,7 @@ describe('mergeStopHook', () => {
     const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
     const r = mergeStopHook(JSON.stringify(doc));
     expect(r.kind).toBe('merged');
-    expect(JSON.stringify(content(r))).toContain(STOP_HOOK_COMMAND);
+    expect(JSON.stringify(content(r))).toContain(JSON.stringify(STOP_HOOK_COMMAND).slice(1, -1));
   });
 
   it('`+o`/`+O` shell options consume a value too', () => {
