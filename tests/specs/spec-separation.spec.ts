@@ -87,6 +87,8 @@ describe('checkSpecSeparation (pure)', () => {
       '.github/PULL_REQUEST_TEMPLATE.md',
       '.github/PULL_REQUEST_TEMPLATE/bugfix.txt',
       '.github/pull_request_template/security.md',
+      'pull_request_template/release.md',
+      'docs/pull_request_template/hotfix.txt',
       '.github/ISSUE_TEMPLATE/bug.md',
       '.github/ISSUE_TEMPLATE/config.yml',
       '.github/ISSUE_TEMPLATE/form.yaml',
@@ -125,6 +127,7 @@ describe('checkSpecSeparation (pure)', () => {
       '.github/pull_request_template/merge.py',
       '.github/DISCUSSION_TEMPLATE/notes.md',
       '.github/ISSUE_TEMPLATE/nested/deep.md',
+      'docs/pull_request_template/helper.sh',
     ];
     for (const file of notMeta) {
       const v = checkSpecSeparation({

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T06:08:40.689Z",
-  "reason": "spec: pull_request_template accepts .txt forms like GitHub does",
+  "lockedAt": "2026-11-30T06:31:10.229Z",
+  "reason": "spec: PULL_REQUEST_TEMPLATE/ also lives at root and docs/",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -791,8 +791,8 @@
       "testCount": 52
     },
     "tests/specs/spec-separation.spec.ts": {
-      "sha256": "3ccfcc71cd74b90890761671ae10d787343d0cdd686c6b79d2eab912443e5556",
-      "lines": 547,
+      "sha256": "5226cb27daceee94f5517bca463d08ea61749474887237b1316045925956acf3",
+      "lines": 550,
       "testCount": 33
     },
     "tests/specs/spec-test-link-card.spec.ts": {
