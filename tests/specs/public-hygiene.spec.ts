@@ -490,6 +490,63 @@ describe('public hygiene range scan', () => {
     expect(violations(full.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
   });
 
+  it('skips commits reachable from an excluded ref inside a merged push, but still scans new ones on top', () => {
+    const repo = makeRepo();
+    // main's tip would fail metadata scan — but it is already public.
+    execFileSync('git', ['commit', '-qm', 'chore: published\n\nCo-authored-by: Person <' + 'person@' + 'example.invalid' + '>', '--allow-empty'], { cwd: repo, shell: false });
+    // feature branched before it and was already pushed once.
+    execFileSync('git', ['checkout', '-qb', 'feature', 'main~1'], { cwd: repo, shell: false });
+    writeFileSync(join(repo, 'feature.txt'), 'feature work\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: feature work'], { cwd: repo, shell: false });
+    const pushedTip = execFileSync('git', ['rev-parse', 'feature'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    execFileSync('git', ['merge', '-qm', 'merge main into feature', 'main'], { cwd: repo, shell: false });
+    const merged = scan(['--range', `${pushedTip}..feature`, '--exclude', 'main'], repo);
+    expect(merged.status).toBe(0);
+    execFileSync('git', ['commit', '-qm', 'chore: new trailer\n\nCo-authored-by: Fresh <' + 'fresh@' + 'example.invalid' + '>', '--allow-empty'], { cwd: repo, shell: false });
+    const onTop = scan(['--range', `${pushedTip}..feature`, '--exclude', 'main'], repo);
+    expect(onTop.status).toBe(1);
+    expect(violations(onTop.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_COMMIT_EMAIL')).toBe(true);
+  });
+
+  it('the fallback base never excludes — a post-push ref must not hide the commits under scan', () => {
+    const repo = makeRepo();
+    execFileSync('git', ['commit', '-qm', 'chore: published\n\nCo-authored-by: Person <' + 'person@' + 'example.invalid' + '>', '--allow-empty'], { cwd: repo, shell: false });
+    execFileSync('git', ['checkout', '-qb', 'feature', 'main~1'], { cwd: repo, shell: false });
+    writeFileSync(join(repo, 'feature.txt'), 'feature work\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: feature work'], { cwd: repo, shell: false });
+    const pushedTip = execFileSync('git', ['rev-parse', 'feature'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    execFileSync('git', ['merge', '-qm', 'merge main into feature', 'main'], { cwd: repo, shell: false });
+    // --fallback-base only anchors the baseline; the merged commit stays in
+    // the range and is scanned like the new work.
+    const merged = scan(['--range', `${pushedTip}..feature`, '--fallback-base', 'main'], repo);
+    expect(merged.status).toBe(1);
+    expect(violations(merged.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_COMMIT_EMAIL')).toBe(true);
+  });
+
+  it('an excluded ref that is not a local object is ignored rather than failing the scan', () => {
+    const repo = makeRepo();
+    const base = execFileSync('git', ['rev-parse', 'HEAD~0'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    execFileSync('git', ['checkout', '-qb', 'feature'], { cwd: repo, shell: false });
+    writeFileSync(join(repo, 'feature.txt'), 'feature work\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: feature work'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..feature`, '--exclude', '9'.repeat(40)], repo);
+    expect(result.status).toBe(0);
+  });
+
+  it('falls back to a full-history scan when a triple-dot range has no common ancestor', () => {
+    const repo = makeRepo();
+    execFileSync('git', ['checkout', '--orphan', 'orphan'], { cwd: repo, shell: false });
+    writeFileSync(join(repo, 'leak.txt'), `token=ghp_${'o'.repeat(40)}\n`);
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: unrelated root leak'], { cwd: repo, shell: false });
+    const result = scan(['--range', 'main...orphan'], repo);
+    expect(result.status).toBe(1);
+    expect(violations(result.stdout).some((v) => v.code === 'PUBLIC_HYGIENE_SECRET')).toBe(true);
+  });
+
   it('detects a non-allowlisted annotated tagger email', () => {
     const repo = makeRepo();
     execFileSync('git', ['tag', '-a', 'v1', '-m', 'release v1'], {

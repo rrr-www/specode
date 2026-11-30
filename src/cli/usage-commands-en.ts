@@ -67,7 +67,7 @@ Mutates changed tier2 source files only — never spec or test files — and
 judges survivors with mutation.testCommand (or mutation.specCommand when
 mutation.judge is "spec").
 
-Exit codes: 0 mutation score ≥ mutation.threshold · 1 score below it · 2 error
+Exit codes: 0 mutation score ≥ mutation.minScore · 1 score below it · 2 error
 
 Examples:
   specode mutate                 weak-test check on uncommitted changes
@@ -85,7 +85,7 @@ Usage: specode evidence --kind <name> [--timeout <sec>] -- <command...>
 A record certifies the HEAD commit: the worktree must be clean, and if the
 tree changes while the command runs nothing is recorded.
 
-Exit codes: 0 command recorded (or listed) · 2 error
+Exit codes: 0 command recorded and passed (or listed) · 1 recorded command failed · 2 error
 
 Examples:
   specode evidence --kind tests -- npm test     record the suite for this SHA
@@ -113,7 +113,7 @@ Usage: specode remediate [--base <git-ref>] [--allow-spec-change]
   --base <git-ref>        remediate violations in the PR diff, not only the worktree
   --allow-spec-change     acknowledge an intended spec change for this run
 
-Retries at most llm.maxRemediationAttempts times, stops early on a repeated
+Retries at most remediation.maxAttempts times, stops early on a repeated
 violation signature, and never edits spec files, governance files or
 .specode/ state — those always need a human.
 
@@ -201,7 +201,7 @@ files missing from the lock, locked entries outside specPaths, spec-looking
 files specPaths does not cover, and .specode/* state bound to old SHAs.
 Read-only: it reports the fix, it never deletes anything.
 
-Exit codes: 0 clean · 1 findings exist (enforce mode) · 2 error
+Exit codes: 0 clean or advisory findings only · 1 blocking findings (enforce mode) · 2 error
 
 Examples:
   specode gc          after editing specode.yaml or moving spec files`,
@@ -211,7 +211,7 @@ Examples:
 Usage: specode stats [--since <git date>] [--max <n>]
 
   --since <git date>   only read lock commits after this date (e.g. "2026-01-01")
-  --max <n>            lock commits to read (default 200, max 200)
+  --max <n>            lock commits to read (default 200, max 5000)
 
 Summarizes the .specode.lock.json history (relocks, empty reasons, test
 totals that went down) and counts the .specode/ state files.

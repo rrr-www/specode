@@ -101,12 +101,24 @@ describe('public release export', () => {
     const source = makeSource(false);
     writeFileSync(join(source, 'blob.txt'), 'evil\n');
     const blob = git(source, ['hash-object', '-w', 'blob.txt']).trim();
-    git(source, ['update-index', '--add', '--cacheinfo', `100644,${blob},dir\\..\\outside.txt`]);
-    git(source, ['commit', '-qm', 'chore: add windows traversal path']);
+    // `update-index --cacheinfo` refuses `\` traversal paths on Windows git, so
+    // the evil tree is written raw — a tree can still arrive from elsewhere.
+    const entry = Buffer.concat([Buffer.from('100644 dir\\..\\outside.txt\0'), Buffer.from(blob, 'hex')]);
+    const tree = execFileSync('git', ['hash-object', '-w', '-t', 'tree', '--stdin'], {
+      cwd: source,
+      shell: false,
+      input: entry,
+    })
+      .toString('utf8')
+      .trim();
+    const commit = git(source, ['commit-tree', tree, '-m', 'chore: add windows traversal path']).trim();
+    git(source, ['update-ref', 'HEAD', commit]);
     const output = join(mkdtempSync(join(tmpdir(), 'specode-export-parent-')), 'out');
     const result = exportRelease(source, output);
     expect(result.status).toBe(1);
     expect(result.stderr + result.stdout).toContain('unsafe git path');
+    // --json output escapes the backslash — the cited path must be the evil one
+    expect(result.stderr + result.stdout).toContain('dir\\\\..\\\\outside.txt');
   });
 
   it('resolves a relative release remote from the source repository', () => {
@@ -386,6 +398,99 @@ describe('pre-push hygiene hook', () => {
     writeFileSync(join(source, 'clean.txt'), 'clean\n');
     git(source, ['add', '-A']);
     git(source, ['commit', '-qm', 'chore: clean work']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
+    const result = runHook(source, input);
+    expect(result.status).toBe(0);
+  });
+
+  it('does not rescan history that already sits on the remote default branch when main is merged into a pushed branch', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    // A trailer that would fail the scan — but the commit is already public on main.
+    git(seed, ['commit', '-qm', 'chore: published trailer', '--allow-empty', '-m', 'Co-authored-by: legacy <' + 'a@' + 'example.invalid' + '>']);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    git(source, ['remote', 'rename', 'origin', 'release']);
+    // feature branched before the flagged commit, published once, then merges main.
+    git(source, ['checkout', '-qb', 'feature', 'HEAD~1']);
+    writeFileSync(join(source, 'feature.txt'), 'feature work\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: feature work']);
+    const first = git(source, ['rev-parse', 'HEAD']).trim();
+    git(source, ['push', '-q', 'release', 'feature']);
+    git(source, ['merge', '-qm', 'merge release/main into feature', 'release/main']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${first}\n`;
+    const result = runHook(source, input);
+    expect(result.status).toBe(0);
+  });
+
+  it('still rejects a new offending commit pushed on top of a merge of remote history', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    git(seed, ['commit', '-qm', 'chore: published trailer', '--allow-empty', '-m', 'Co-authored-by: legacy <' + 'a@' + 'example.invalid' + '>']);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    git(source, ['remote', 'rename', 'origin', 'release']);
+    git(source, ['checkout', '-qb', 'feature', 'HEAD~1']);
+    writeFileSync(join(source, 'feature.txt'), 'feature work\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: feature work']);
+    const first = git(source, ['rev-parse', 'HEAD']).trim();
+    git(source, ['push', '-q', 'release', 'feature']);
+    git(source, ['merge', '-qm', 'merge release/main into feature', 'release/main']);
+    // A bad commit on top of the merge must still fail — the baseline skips
+    // only what the remote already has, never what the push newly adds.
+    git(source, ['commit', '-qm', 'chore: leak on top', '--allow-empty', '-m', 'Co-authored-by: leak <' + 'b@' + 'example.invalid' + '>']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${first}\n`;
+    const result = runHook(source, input);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('PUBLIC_HYGIENE_EMAIL');
+  });
+
+  it('does not rescan public history when the advertised default tip is not a local object', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    git(source, ['remote', 'rename', 'origin', 'release']);
+
+    // Public history that would fail the metadata scan gets merged into the
+    // pushed feature; the remote then advances one more commit, so its
+    // advertised default tip is not a local object until the hook fetches it.
+    git(seed, ['commit', '-qm', 'chore: published trailer', '--allow-empty', '-m', 'Co-authored-by: legacy <' + 'a@' + 'example.invalid' + '>']);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    git(source, ['fetch', '-q', 'release']);
+    git(source, ['checkout', '-qb', 'feature']);
+    writeFileSync(join(source, 'feature.txt'), 'feature work\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: feature work']);
+    git(source, ['merge', '-qm', 'merge release/main into feature', 'release/main']);
+
+    git(seed, ['commit', '-qm', 'chore: remote advances', '--allow-empty']);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
     const head = git(source, ['rev-parse', 'HEAD']).trim();
     const input = `refs/heads/feature ${head} refs/heads/feature ${'0'.repeat(40)}\n`;
     const result = runHook(source, input);

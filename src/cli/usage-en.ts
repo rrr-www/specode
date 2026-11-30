@@ -59,5 +59,10 @@ Language: SPECODE_LANG=en|ja, else "language: en|ja" in specode.yaml, else the O
   (LC_ALL / LC_MESSAGES / LANG); English otherwise. --json output is never translated.
 Environment (mutate, evidence): SPECODE_PASS_ENV=<NAME,NAME…> lets the test command inherit
   the named secrets. By default it does not inherit GITHUB_TOKEN, GH_TOKEN,
-  ACTIONS_RUNTIME_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN or SPECODE_LLM_API_KEY.
+  ACTIONS_RUNTIME_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN, SPECODE_LLM_API_KEY or any variable
+  named like a secret (a TOKEN / SECRET / KEY / PASSWORD / … whole word between underscores,
+  or a name ending in TOKEN / SECRET / PASSWORD / …: NPM_TOKEN, AWS_SECRET_ACCESS_KEY;
+  TOKENIZER_MODE still passes through). The env-injected git config family
+  (GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n>)
+  is withheld too — its names and values can carry credentials.
 `;

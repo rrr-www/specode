@@ -93,6 +93,8 @@ export const checkReportSchema = z
       })
       .strict(),
     specWeakening: specWeakeningJsonSchema.optional(),
+    /** Spec-looking paths added/renamed in the diff that specPaths does not cover (only when detected). */
+    uncoveredSpecFiles: z.array(z.string()).optional(),
   })
   .strict();
 

@@ -6,6 +6,7 @@
 import { runPipeline, LOCK_FILE } from '../pipeline.js';
 import { optString } from '../args.js';
 import { errorOutcome } from '../errors.js';
+import { sanitize } from '../formatter.js';
 import type { CliIssue } from '../errors.js';
 import type { PipelineResult } from '../pipeline.js';
 import type { SpecodeConfig } from '../../domain/config.js';
@@ -61,7 +62,7 @@ export async function cmdCheck(
     }
     for (const p of pipeline.uncoveredSpecFiles) {
       process.stderr.write(
-        `warning: ${p} looks like a spec file but is not covered by specPaths — cover it in specode.yaml or move it under a covered path.\n`,
+        `warning: ${sanitize(p)} looks like a spec file but is not covered by specPaths — cover it in specode.yaml or move it under a covered path.\n`,
       );
     }
     printUnsafeState(pipeline.unsafeStateFiles);

@@ -53,7 +53,7 @@ const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g;
 const ZERO_SHA = /^0{40}$/;
 
 function usage() {
-  return `Usage: node scripts/check-public-hygiene.mjs (--tree | --range <base..head> | --tag <ref>) [--cwd <dir>] [--dev] [--fallback-base <ref>] [--json]\n`;
+  return `Usage: node scripts/check-public-hygiene.mjs (--tree | --range <base..head> | --tag <ref>) [--cwd <dir>] [--dev] [--fallback-base <ref>] [--exclude <ref>] [--json]\n`;
 }
 
 async function git(cwd, args, options = {}) {
@@ -238,7 +238,14 @@ async function splitRange(spec, cwd) {
   const triple = spec.split('...');
   const double = spec.split('..');
   if (triple.length === 2 && triple[0] && triple[1]) {
-    const base = (await git(cwd, ['merge-base', triple[0], triple[1]])).trim();
+    // No common ancestor (unrelated histories) degrades to the full-history
+    // scan — a missing merge-base must widen coverage, never skip it.
+    let base;
+    try {
+      base = (await git(cwd, ['merge-base', triple[0], triple[1]])).trim();
+    } catch {
+      base = ZERO_SHA;
+    }
     return { base, head: triple[1] };
   }
   if (double.length === 2 && double[0] && double[1]) return { base: double[0], head: double[1] };
@@ -448,11 +455,19 @@ async function resolveBase(cwd, base, headSha, fallbackBase) {
   return '0'.repeat(40);
 }
 
-async function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = null) {
+async function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = null, excludes = []) {
   const resolvedBase = await resolveBase(cwd, base, headSha, fallbackBase);
+  // Commits already reachable from an excluded ref are public content: a
+  // merge of the default branch must not rescan them. Only refs the caller
+  // verified may exclude — the baseline fallback stays a merge-base anchor
+  // only, since a CI checkout may point it at the post-push tip.
+  const excluded = [];
+  for (const ref of excludes) {
+    if (!ZERO_SHA.test(ref) && (await commitExists(cwd, ref))) excluded.push('--not', ref);
+  }
   const commits = ZERO_SHA.test(resolvedBase)
-    ? (await git(cwd, ['rev-list', '--reverse', headSha])).trim().split('\n').filter(Boolean)
-    : (await git(cwd, ['rev-list', '--reverse', `${resolvedBase}..${headSha}`])).trim().split('\n').filter(Boolean);
+    ? (await git(cwd, ['rev-list', '--reverse', headSha, ...excluded])).trim().split('\n').filter(Boolean)
+    : (await git(cwd, ['rev-list', '--reverse', `${resolvedBase}..${headSha}`, ...excluded])).trim().split('\n').filter(Boolean);
   const out = [];
   for (const sha of commits) {
     out.push(...(await metadataViolations(cwd, sha, dev)).out);
@@ -463,10 +478,10 @@ async function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = n
   return out;
 }
 
-async function scanRange(cwd, spec, dev = false, fallbackBase = null) {
+async function scanRange(cwd, spec, dev = false, fallbackBase = null, excludes = []) {
   const { base, head } = await splitRange(spec, cwd);
   const headSha = (await git(cwd, ['rev-parse', '--verify', `${head}^{}`])).trim();
-  return await scanCommitRange(cwd, base, headSha, dev, fallbackBase);
+  return await scanCommitRange(cwd, base, headSha, dev, fallbackBase, excludes);
 }
 
 async function scanTag(cwd, ref, dev = false, base = '0'.repeat(40)) {
@@ -517,6 +532,7 @@ async function main() {
         range: { type: 'string' },
         tag: { type: 'string' },
         'fallback-base': { type: 'string' },
+        exclude: { type: 'string', multiple: true },
         cwd: { type: 'string', default: process.cwd() },
         json: { type: 'boolean' },
         dev: { type: 'boolean' },
@@ -539,7 +555,7 @@ async function main() {
   try {
     if (args.values.tree) violations = await scanTree(cwd, args.values.dev);
     else if (args.values.tag) violations = await scanTag(cwd, args.values.tag, args.values.dev);
-    else violations = await scanRange(cwd, args.values.range, args.values.dev, args.values['fallback-base']);
+    else violations = await scanRange(cwd, args.values.range, args.values.dev, args.values['fallback-base'], args.values['exclude'] ?? []);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (args.values.json) console.log(JSON.stringify({ ok: false, code: 'PUBLIC_HYGIENE_SCAN_ERROR', error: message }, null, 2));

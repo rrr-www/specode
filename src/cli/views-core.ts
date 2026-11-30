@@ -108,6 +108,7 @@ export const checkView: View<CheckResult> = {
       ...(p.specWeakening !== null && p.specWeakening !== undefined
         ? { specWeakening: { findings: [...p.specWeakening.findings], files: [...p.specWeakening.files] } }
         : {}),
+      ...(p.uncoveredSpecFiles.length > 0 ? { uncoveredSpecFiles: [...p.uncoveredSpecFiles] } : {}),
     });
   },
   text: (r, color, locale) => {

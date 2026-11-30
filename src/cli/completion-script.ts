@@ -4,16 +4,19 @@
  * the parser. `help` completes command names; `completion` completes shells.
  */
 
-import { COMMAND_OPTIONS, COMPLETION_SHELLS, COMMANDS } from './args.js';
-import type { CompletionShell } from './args.js';
+import { COMMAND_OPTIONS, COMPLETION_SHELLS, COMMANDS, GLOBAL_OPTIONS } from './args.js';
+import type { CompletionShell, OptionSpec } from './args.js';
 
 export { COMPLETION_SHELLS, isCompletionShell } from './args.js';
 export type { CompletionShell } from './args.js';
 
-const GLOBAL_FLAGS = ['--json', '--config', '--cwd', '--help', '--version'];
+// Long and short names from the same spec the parser uses (`short` fields).
+const flagNames = (opts: Record<string, OptionSpec>): string[] =>
+  Object.entries(opts).flatMap(([n, s]) => (s.short !== undefined ? [`--${n}`, `-${s.short}`] : [`--${n}`]));
 
-const flagsFor = (cmd: string): string[] =>
-  [...GLOBAL_FLAGS, ...Object.keys(COMMAND_OPTIONS[cmd] ?? {}).map((o) => `--${o}`)];
+const GLOBAL_FLAGS = flagNames(GLOBAL_OPTIONS);
+
+const flagsFor = (cmd: string): string[] => [...GLOBAL_FLAGS, ...flagNames(COMMAND_OPTIONS[cmd] ?? {})];
 
 const wordList = (cmd: string): string => (cmd === 'help' ? [...COMMANDS] : cmd === 'completion' ? [...COMPLETION_SHELLS] : flagsFor(cmd)).join(' ');
 
@@ -30,7 +33,9 @@ _specode() {
   for (( i = 1; i < COMP_CWORD; i++ )); do
     w="\${COMP_WORDS[i]}"
     case "$w" in
-      --config|--cwd) (( i++ )) ;;
+      # With \`=\` in COMP_WORDBREAKS \`--cwd=repo\` arrives as three words
+      # (--cwd, =, repo): skip the \`=\` and the value that follows it.
+      --config|--cwd) (( i++ )); [[ "\${COMP_WORDS[i]-}" == "=" ]] && (( i++ )) ;;
       -*) ;;
       *) cmd="$w"; break ;;
     esac
@@ -61,13 +66,15 @@ _specode() {
   # is not a flag and not a flag's value.
   for (( i = 2; i < CURRENT; i++ )); do
     case "\${words[i]}" in
-      --config|--cwd) (( i++ )) ;;
+      --config|--cwd) (( i++ )); [[ "\${words[i]-}" == "=" ]] && (( i++ )) ;;
       -*) ;;
       *) cmd="\${words[i]}"; break ;;
     esac
   done
   if [[ -z "$cmd" ]]; then
     _describe -t commands 'specode command' commands
+    opts=(${GLOBAL_FLAGS.join(' ')})
+    _describe -t options 'specode option' opts
     return
   fi
   case "$cmd" in
@@ -85,13 +92,13 @@ function fishScript(): string {
     `# specode completion for fish — install: specode completion fish > ~/.config/fish/completions/specode.fish`,
     `complete -c specode -n '__fish_use_subcommand' -a '${COMMANDS.join(' ')}'`,
   ];
-  for (const f of GLOBAL_FLAGS) {
-    lines.push(`complete -c specode -l ${f.slice(2)}`);
+  for (const [name, spec] of Object.entries(GLOBAL_OPTIONS)) {
+    lines.push(`complete -c specode${spec.short !== undefined ? ` -s ${spec.short}` : ''} -l ${name}`);
   }
   for (const c of COMMANDS) {
     if (c === 'help' || c === 'completion') continue;
-    for (const o of Object.keys(COMMAND_OPTIONS[c] ?? {})) {
-      lines.push(`complete -c specode -n '__fish_seen_subcommand_from ${c}' -l ${o}`);
+    for (const [o, spec] of Object.entries(COMMAND_OPTIONS[c] ?? {})) {
+      lines.push(`complete -c specode -n '__fish_seen_subcommand_from ${c}'${spec.short !== undefined ? ` -s ${spec.short}` : ''} -l ${o}`);
     }
   }
   lines.push(`complete -c specode -n '__fish_seen_subcommand_from help' -a '${COMMANDS.join(' ')}'`);

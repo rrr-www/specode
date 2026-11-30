@@ -3,8 +3,9 @@
  * (`*.test.ts`, `*.spec.ts`, `test_*.py`, `conftest.py`, …) but is not covered
  * by specPaths is never spec-locked — silent edits to it are invisible.
  * `check` warns (advisory, never a violation) when such a file is added or
- * renamed in the diff; `gc` reports a single `spec_uncovered` finding across
- * the whole tree.
+ * renamed in the diff, and `check --json` carries the paths; `gc` reports a
+ * single `spec_uncovered` finding across the whole tree — advisory there
+ * too, so it never fails enforce mode on its own.
  */
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
@@ -18,6 +19,10 @@ import type { SpecodeConfig } from '../../src/domain/config.js';
 import { toPosixPath } from '../../src/domain/types.js';
 import type { CommitSha } from '../../src/domain/sha-discipline.js';
 import { cmdCheck } from '../../src/cli/commands/check.js';
+import { cmdGc } from '../../src/cli/commands/gc.js';
+import { cmdLock } from '../../src/cli/commands/lock.js';
+import { checkView } from '../../src/cli/views-core.js';
+import { checkReportSchema } from '../../src/cli/json-schema.js';
 
 const SHA = 'a'.repeat(40) as CommitSha;
 const EMPTY_STATE: GcState = { mutation: null, audit: null, evidence: null, remediation: null, learn: null };
@@ -135,5 +140,74 @@ describe('check: uncovered spec candidate warning', () => {
     const r = out.result;
     if (r === undefined) throw new Error(out.error ?? 'check failed');
     expect(r.pipeline.uncoveredSpecFiles).toEqual(['src/newname.spec.ts']);
+  });
+
+  it('check --json carries the uncovered paths, only when detected', async () => {
+    const d = repo('"tests/**"');
+    mkdirSync(join(d, 'tools'));
+    writeFileSync(join(d, 'tools', 'helper.spec.ts'), 'export const x = 1;\n');
+    const out = await cmdCheck({ cwd: d });
+    const r = out.result;
+    if (r === undefined) throw new Error(out.error ?? 'check failed');
+    const doc = checkReportSchema.parse(JSON.parse(checkView.json(r)));
+    expect(doc.uncoveredSpecFiles).toEqual(['tools/helper.spec.ts']);
+
+    const clean = repo('"tests/**"');
+    const cleanOut = await cmdCheck({ cwd: clean });
+    const cleanR = cleanOut.result;
+    if (cleanR === undefined) throw new Error(cleanOut.error ?? 'check failed');
+    expect(JSON.parse(checkView.json(cleanR))).not.toHaveProperty('uncoveredSpecFiles');
+  });
+});
+
+// POSIX filenames may contain control bytes (Windows forbids them): the
+// warning must sanitise before the name reaches a terminal.
+if (process.platform !== 'win32')
+  it('strips control bytes from the warned path', async () => {
+    const d = repo('"tests/**"');
+    mkdirSync(join(d, 'tools'));
+    writeFileSync(join(d, 'tools', 'evil\x1b[2K.spec.ts'), 'export const x = 1;\n');
+    const spy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const out = await cmdCheck({ cwd: d });
+    const warnings = spy.mock.calls.map((c) => String(c[0])).join('');
+    spy.mockRestore();
+    const r = out.result;
+    if (r === undefined) throw new Error(out.error ?? 'check failed');
+    expect(r.pipeline.uncoveredSpecFiles).toEqual(['tools/evil\x1b[2K.spec.ts']);
+    expect(warnings).toContain('evil[2K.spec.ts');
+    expect(warnings).not.toContain('\x1b');
+  });
+
+describe('gc: spec_uncovered is advisory', () => {
+  it('a spec_uncovered finding alone does not fail enforce mode', async () => {
+    const d = repo('"tests/**"');
+    mkdirSync(join(d, 'tests'));
+    writeFileSync(join(d, 'tests', 'a.spec.ts'), 'it("a", () => {});\n');
+    mkdirSync(join(d, 'tools'));
+    writeFileSync(join(d, 'tools', 'helper.spec.ts'), 'export const x = 1;\n');
+    git(d, ['add', '-A']);
+    git(d, ['commit', '-qm', 'add spec and uncovered helper']);
+    await cmdLock({ cwd: d });
+    const { result, error } = await cmdGc({ cwd: d });
+    expect(error).toBeUndefined();
+    expect(result!.findings.map((f) => f.kind)).toEqual(['spec_uncovered']);
+    expect(result!.exitCode).toBe(0);
+  });
+
+  it('a blocking finding still fails enforce mode alongside spec_uncovered', async () => {
+    const d = repo('"tests/**", "legacy/**"');
+    mkdirSync(join(d, 'tests'));
+    writeFileSync(join(d, 'tests', 'a.spec.ts'), 'it("a", () => {});\n');
+    mkdirSync(join(d, 'tools'));
+    writeFileSync(join(d, 'tools', 'helper.spec.ts'), 'export const x = 1;\n');
+    git(d, ['add', '-A']);
+    git(d, ['commit', '-qm', 'add spec and uncovered helper']);
+    await cmdLock({ cwd: d });
+    const { result, error } = await cmdGc({ cwd: d });
+    expect(error).toBeUndefined();
+    const kinds = result!.findings.map((f) => f.kind);
+    expect(kinds).toContain('spec_uncovered');
+    expect(kinds).toContain('dead_glob');
+    expect(result!.exitCode).toBe(1);
   });
 });

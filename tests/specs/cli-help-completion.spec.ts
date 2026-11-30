@@ -88,6 +88,21 @@ describe('per-command help text', () => {
     expect(commandUsageText('bogus', 'en')).toBe(USAGE);
     expect(commandUsageText('bogus', 'ja')).toContain('使い方');
   });
+
+  it('help text documents the real exit codes, config names and limits', () => {
+    // evidence exits 1 when the recorded command itself failed.
+    expect(commandUsageText('evidence', 'en')).toMatch(/Exit codes?:[^\n]*\b1\b[^\n]*fail/i);
+    expect(commandUsageText('evidence', 'ja')).toMatch(/終了コード:[^\n]*\b1\b/);
+    // The mutation pass gate is mutation.minScore, not a "threshold" key.
+    expect(commandUsageText('mutate', 'en')).toContain('mutation.minScore');
+    expect(commandUsageText('mutate', 'ja')).toContain('mutation.minScore');
+    // The retry cap is remediation.maxAttempts, not an llm.* key.
+    expect(commandUsageText('remediate', 'en')).toContain('remediation.maxAttempts');
+    expect(commandUsageText('remediate', 'ja')).toContain('remediation.maxAttempts');
+    // `stats --max` accepts up to STATS_MAX_LIMIT (5000), not 200.
+    expect(commandUsageText('stats', 'en')).toContain('5000');
+    expect(commandUsageText('stats', 'ja')).toContain('5000');
+  });
 });
 
 describe('completion script generation', () => {
@@ -109,6 +124,20 @@ describe('completion script generation', () => {
     const flag = (name: string): string => (shell === 'fish' ? `-l ${name}` : `--${name}`);
     for (const [cmd, opts] of Object.entries(COMMAND_OPTIONS)) {
       for (const o of Object.keys(opts)) expect(script, `${cmd} --${o}`).toContain(flag(o));
+    }
+  });
+
+  it.each(COMPLETION_SHELLS)('%s: short flags appear next to their long names', (shell) => {
+    const script = completionScript(shell);
+    // `-h`/`--help` and `-v`/`--version` are global; `card -o`/`--output` is command-scoped.
+    if (shell === 'fish') {
+      expect(script).toContain('-s h');
+      expect(script).toContain('-s v');
+      expect(script).toContain('-s o');
+    } else {
+      expect(script).toMatch(/\s-h\b/);
+      expect(script).toMatch(/\s-v\b/);
+      expect(script).toMatch(/\s-o\b/);
     }
   });
 
@@ -178,6 +207,22 @@ if (has('bash') && has('zsh')) describe('completion at runtime: global flags may
     ['zsh', zshCompletions],
   ] as const)('%s: no command yet completes command names', (_s, complete) => {
     expect(complete(['specode', '--json', 'ch'])).toContain('check');
+  });
+
+  // Default COMP_WORDBREAKS splits `--cwd=repo` into three words; the parser
+  // still treats them as one option-value pair.
+  it.each([
+    ['bash', bashCompletions],
+    ['zsh', zshCompletions],
+  ] as const)('%s: a `--flag=value` pair does not hide the real command', (_s, complete) => {
+    expect(complete(['specode', '--cwd', '=', 'repo', 'check', '--b'])).toContain('--base');
+  });
+
+  it.each([
+    ['bash', bashCompletions],
+    ['zsh', zshCompletions],
+  ] as const)('%s: global flags complete before the command', (_s, complete) => {
+    expect(complete(['specode', '--co'])).toContain('--config');
   });
 });
 
