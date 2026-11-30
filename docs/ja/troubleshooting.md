@@ -28,9 +28,10 @@ flowchart TD
   code -->|0| ok["合格 — そのまま進める"]
   code -->|1| vio{"違反の種類は?"}
   code -->|2| env["使い方・設定・git の問題<br/>「動かせないとき」へ"]
-  vio -->|"SPEC_LOCK_VIOLATION"| lock["仕様ファイルが変わった<br/>意図的なら lock --reason"]
+  vio -->|"SPEC_LOCK_VIOLATION"| lock["仕様ファイルが変わった<br/>意図的なら lock --reason<br/>+ PR で承認"]
   vio -->|"ESCAPE_HATCH など"| hatch["追加したコードの抜け道<br/>指摘された行を直す"]
   vio -->|"SHA_MISMATCH"| sha["認定したコミットと違う<br/>最新の変更で ci を回し直す"]
+  vio -->|"そのほか"| table["下の表でコードを探す"]
 ```
 
 ## エラーコード別の直し方
