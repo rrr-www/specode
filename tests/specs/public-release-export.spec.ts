@@ -302,6 +302,8 @@ describe('git hook installer', () => {
 
 
 describe('pre-push hygiene hook', () => {
+  const shQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+
   function runHook(cwd: string, input: string, remoteName = 'release'): { status: number; output: string } {
     try {
       const stdout = execFileSync(process.execPath, [PRE_PUSH, remoteName, 'https://example.invalid/specode.git'], {
@@ -524,7 +526,7 @@ describe('pre-push hygiene hook', () => {
     git(source, ['remote', 'set-url', '--push', '--add', 'origin', publicRemote]);
 
     const hook = join(source, '.git', 'hooks', 'pre-push');
-    writeFileSync(hook, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(PRE_PUSH)} "$@"\n`);
+    writeFileSync(hook, `#!/bin/sh\nexec ${shQuote(process.execPath)} ${shQuote(PRE_PUSH)} "$@"\n`);
     execFileSync('chmod', ['+x', hook], { shell: false });
 
     let pushOutput = '';

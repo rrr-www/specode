@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T00:58:35.602Z",
-  "reason": "spec: added-lines-only range scan, real multi-URL push coverage",
+  "lockedAt": "2026-11-30T01:33:28.641Z",
+  "reason": "spec: inserted-position duplicate lines, quoted hook paths, recount",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -223,7 +223,7 @@
     "tests/specs/card-publish-hardening.spec.ts": {
       "sha256": "8c406057ae008378fa4c9686e7cb20293ac7aab976ed22d320046fa314e4ad20",
       "lines": 280,
-      "testCount": 24
+      "testCount": 23
     },
     "tests/specs/card-publish.spec.ts": {
       "sha256": "141eac19ad8a9e1cd30644c6cb7e7326f84a37171d251a5ff1d014b115dd7b81",
@@ -253,7 +253,7 @@
     "tests/specs/ci-merge-queue.spec.ts": {
       "sha256": "4cb2095790e2b6dcad3fcc49aa89fb4f6192a76a87534d022df5d223adf39598",
       "lines": 255,
-      "testCount": 15
+      "testCount": 14
     },
     "tests/specs/ci-sha-mismatch-card.spec.ts": {
       "sha256": "663d366b5f235dc042cde40dcd15e51e4a36caeafe2485e1934e0c49401cc225",
@@ -626,13 +626,13 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "2b6bfa66c1c20a041eb50fabe4320ceae65f5faf9f3909119f39ade7735cae5e",
-      "lines": 466,
-      "testCount": 33
+      "sha256": "3326feb91a395bba1426ad7e84fc0f53bc7a23bf73b5a759ae485416a6248d6a",
+      "lines": 483,
+      "testCount": 34
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "0374b34e38291435c06d3676833aef88dc0b0a733f5f9eac02fea558ba175221",
-      "lines": 558,
+      "sha256": "ea96481d41c16456d398d42384497b1c5c5e5f27de5c49017161d58598ef1aeb",
+      "lines": 560,
       "testCount": 27
     },
     "tests/specs/publish-workflow.spec.ts": {
@@ -663,7 +663,7 @@
     "tests/specs/remediate-halt-budget.spec.ts": {
       "sha256": "26ca55caa64b696f32ce34d4c1a5dff977cfb0e262ce6f259eb1c24d5a69c0e3",
       "lines": 158,
-      "testCount": 4
+      "testCount": 3
     },
     "tests/specs/remediate-halt.spec.ts": {
       "sha256": "62c787a8a5fbaa83a716067d439c25bca3c6520b177d30dd0dd1f0dc53b8d881",
@@ -813,7 +813,7 @@
     "tests/specs/tier0-gate.spec.ts": {
       "sha256": "23a176697a17598f8ff9dc040594d94f68b6cca0a2b03155ed4baefb0cb1a606",
       "lines": 382,
-      "testCount": 23
+      "testCount": 22
     },
     "tests/specs/ts-lexer-regressions.spec.ts": {
       "sha256": "06d4a5346feb0bb5c3b650d536378e61134e3f6a3f9b377e89e056259bbd9fc7",

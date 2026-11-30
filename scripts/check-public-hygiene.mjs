@@ -347,15 +347,28 @@ async function changedPaths(cwd, sha, parents) {
   return (await git(cwd, ['-c', 'core.quotePath=false', ...args])).split('\n').filter(Boolean);
 }
 
-function addedLines(baseText, text) {
-  const remaining = new Map();
-  for (const line of baseText.split('\n')) remaining.set(line, (remaining.get(line) ?? 0) + 1);
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+async function addedLineNumbers(cwd, sha, parents, path) {
+  const base = parents.length > 0 ? parents[0] : EMPTY_TREE;
+  const patch = await git(cwd, ['-c', 'core.quotePath=false', 'diff', '--text', '--unified=0', '--no-renames', '--no-ext-diff', base, sha, '--', path]);
   const added = [];
-  const lines = text.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    const count = remaining.get(lines[i]);
-    if (count) remaining.set(lines[i], count - 1);
-    else added.push({ line: lines[i], lineNo: i + 1 });
+  let lineNo = 0;
+  let inHunk = false;
+  for (const line of patch.split('\n')) {
+    const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (hunk) {
+      lineNo = Number(hunk[1]);
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk) continue;
+    if (line.startsWith('+')) {
+      added.push(lineNo);
+      lineNo += 1;
+    } else if (!line.startsWith('-') && !line.startsWith('\\')) {
+      lineNo += 1;
+    }
   }
   return added;
 }
@@ -374,15 +387,10 @@ async function scanChangedBlobs(cwd, sha, parents, scannedPaths, opaquePaths, de
     if (buf.length > 64 * 1024 * 1024) continue;
     const text = decodeTextBuffer(buf);
     if (text === null) continue;
-    let baseText = '';
-    if (parents.length > 0) {
-      try {
-        baseText = decodeTextBuffer(await git(cwd, ['show', `${parents[0]}:${path}`], { encoding: 'buffer' })) ?? '';
-      } catch {
-        baseText = '';
-      }
-    }
-    for (const { line, lineNo } of addedLines(baseText, text)) {
+    const lines = text.split('\n');
+    for (const lineNo of await addedLineNumbers(cwd, sha, parents, path)) {
+      const line = lines[lineNo - 1];
+      if (line === undefined) continue;
       out.push(...scanText(path, line, dev).map((v) => ({ ...v, line: lineNo })));
     }
   }

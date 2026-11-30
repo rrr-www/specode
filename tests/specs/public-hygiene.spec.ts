@@ -387,6 +387,23 @@ describe('public hygiene range scan', () => {
     expect(new Set(secrets.map((v) => v.line))).toEqual(new Set([4]));
   });
 
+  it('reports the inserted position when a pushed commit duplicates a secret line', () => {
+    const repo = makeRepo();
+    const token = `ghp_${'d'.repeat(40)}`;
+    const utf16 = (text: string) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+    writeFileSync(join(repo, 'dup.txt'), utf16(`token=${token}\nx=1\ntoken=${token}\n`));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: publish utf16 config'], { cwd: repo, shell: false });
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
+    writeFileSync(join(repo, 'dup.txt'), utf16(`token=${token}\ntoken=${token}\nx=1\ntoken=${token}\n`));
+    execFileSync('git', ['add', '-A'], { cwd: repo, shell: false });
+    execFileSync('git', ['commit', '-qm', 'chore: duplicate token line'], { cwd: repo, shell: false });
+    const result = scan(['--range', `${base}..HEAD`], repo);
+    expect(result.status).toBe(1);
+    const secrets = violations(result.stdout).filter((v) => v.code === 'PUBLIC_HYGIENE_SECRET' && v.file === 'dup.txt');
+    expect(new Set(secrets.map((v) => v.line))).toEqual(new Set([2]));
+  });
+
   it('detects secrets added while resolving a merge commit', () => {
     const repo = makeRepo();
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, shell: false, encoding: 'utf8' }).trim();
