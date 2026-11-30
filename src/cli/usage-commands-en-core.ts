@@ -81,9 +81,17 @@ Usage: specode ci [--base <git-ref>] [--all] [--no-llm] [--allow-spec-change]
                         (normally derived from the spec-change-approved label)
 
 Posts at most one Decision Card comment; writes the job summary when no
-comment is posted. Environment: GITHUB_TOKEN, GITHUB_REPOSITORY,
-GITHUB_EVENT_PATH, GITHUB_STEP_SUMMARY, SPECODE_BOT_LOGIN, GITHUB_OUTPUT,
-SPECODE_CI_COMMENT=off.
+comment is posted.
+
+Environment: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH,
+GITHUB_STEP_SUMMARY, SPECODE_BOT_LOGIN (card comment author, default
+github-actions[bot]), GITHUB_OUTPUT (step outputs ok, tier, verdict,
+violations, automerge are appended; automerge_disarm too when
+SPECODE_AUTOMERGE_DISARM=on), SPECODE_CI_COMMENT=off (no card comment and
+no PR label read; the SPECODE_AUTOMERGE_DISARM check still calls the
+GitHub API when enabled), SPECODE_AUTOMERGE_DISARM=on (disarm a stale
+tier0 auto-merge reservation for this PR head before the diff is
+inspected; outcome: autoMergeDisarm).
 
 Exit codes: 0 pass · 1 violations · 2 error
 

@@ -3,6 +3,17 @@
  * usage-commands-ja.ts でコア側とマージする。
  */
 
+/** テストコマンドを起動するコマンド共通の、シークレット受け渡しの説明。 */
+const RUNNER_ENV_JA = `環境変数: SPECODE_PASS_ENV=<名前,名前…> で、起動するコマンドに渡す
+シークレットを指定します。指定しなければ GITHUB_TOKEN, GH_TOKEN,
+ACTIONS_RUNTIME_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN, SPECODE_LLM_API_KEY
+は渡しません。名前を _ で区切った部分が TOKEN, SECRET, KEY, PASSWORD などと
+一致する変数や、TOKEN, SECRET, PASSWORD などで終わる名前の変数
+（NPM_TOKEN, AWS_SECRET_ACCESS_KEY など）も渡しません。環境変数で git に
+設定を注入する名前（GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS,
+GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n>）も、設定の名前や値にトークンが
+入ることがあるため渡しません。`;
+
 export const USAGE_DEEP_JA: Record<string, string> = {
   mutate: `specode mutate — 変更した範囲だけのミューテーションテスト（重い検証）
 
@@ -14,6 +25,8 @@ export const USAGE_DEEP_JA: Record<string, string> = {
 変更した tier2 のソースファイルだけを対象にし、仕様・テストファイルは
 触りません。生き残ったミュータントは mutation.testCommand
 （mutation.judge が "spec" のときは mutation.specCommand）で判定します。
+
+${RUNNER_ENV_JA}
 
 終了コード: 0 スコアが mutation.minScore 以上 · 1 未満 · 2 エラー
 
@@ -32,6 +45,8 @@ export const USAGE_DEEP_JA: Record<string, string> = {
 
 記録は HEAD コミットに結び付きます。作業ツリーがきれいな必要があり、
 実行中にツリーが変わると何も記録されません。
+
+${RUNNER_ENV_JA}
 
 終了コード: 0 記録して成功（または一覧した） · 1 記録したコマンドが失敗 · 2 エラー
 

@@ -69,6 +69,12 @@ export function isMissingHistory(message: string): boolean {
   return /no merge base|unknown revision|bad object|bad revision|invalid object name|ambiguous argument|shallow/i.test(message);
 }
 
+/** The quoted name git rejected ('nope...HEAD' → 'nope'), or undefined. */
+function refFromMessage(message: string): string | undefined {
+  const ref = /'([^'\n]+)'/.exec(message)?.[1]?.replace(/\.{2,3}HEAD$|^HEAD\.{2,3}/, '');
+  return ref !== undefined && ref !== '' ? ref : undefined;
+}
+
 export function gitFailure(code: string, message: string, inCi = false): CliFailure {
   if (inCi && (code === 'REF_NOT_FOUND' || isMissingHistory(message))) {
     return {
@@ -80,9 +86,15 @@ export function gitFailure(code: string, message: string, inCi = false): CliFail
   }
   const hint = GIT_HINTS[code] ?? GIT_HINTS['GIT_FAILED'];
   const shallow = code === 'GIT_FAILED' && isMissingHistory(message);
+  // Raw git stderr leads with jargon ("fatal: ambiguous argument …"), so a
+  // plain-language summary of what went wrong goes first for REF_NOT_FOUND.
+  const summary =
+    code === 'REF_NOT_FOUND'
+      ? `${refFromMessage(message) !== undefined ? `base ref ${JSON.stringify(refFromMessage(message))} not found` : 'the base ref could not be resolved'} — `
+      : '';
   return {
     code,
-    message,
+    message: `${summary}${message}`,
     why: hint?.why ?? '',
     fix: shallow ? 'Fetch full history (`git fetch --unshallow`, or `fetch-depth: 0` in CI) and retry.' : (hint?.fix ?? ''),
   };
@@ -214,12 +226,13 @@ export function failureFromError(e: unknown, inCi = false): CliFailure | null {
   return null;
 }
 
-export function formatFailure(f: CliFailure, color: boolean, locale: Locale = 'en'): string {
+/** The coded block (AGENTS.md §4): marker + code + location, then Detected / Why / Fix and issues. */
+function formatBlock(marker: string, f: CliFailure, color: boolean, locale: Locale): string {
   const t = (s: string): string => translateCli(s, locale);
   const L = LABELS[locale];
   const loc = f.file !== undefined ? `  ${paint(color, 'cyan', `${f.file}${f.line !== undefined ? `:${f.line}` : ''}`)}` : '';
   const lines = [
-    `${paint(color, 'red', '✖')} ${paint(color, 'bold', f.code)}${loc}`,
+    `${marker} ${paint(color, 'bold', f.code)}${loc}`,
     `  ${L.detected}: ${sanitize(t(f.message))}`,
     `  ${L.why}: ${t(f.why)}`,
     `  ${L.fix}: ${t(f.fix)}`,
@@ -231,4 +244,13 @@ export function formatFailure(f: CliFailure, color: boolean, locale: Locale = 'e
     if (i.fix !== f.fix) lines.push(`    ${L.fix}: ${sanitize(t(i.fix))}`);
   }
   return `${lines.join('\n')}\n`;
+}
+
+export function formatFailure(f: CliFailure, color: boolean, locale: Locale = 'en'): string {
+  return formatBlock(paint(color, 'red', '✖'), f, color, locale);
+}
+
+/** A warning keeps the coded block but reads ⚠, not ✖ — the command still succeeded. */
+export function formatWarning(f: CliFailure, color: boolean, locale: Locale = 'en'): string {
+  return formatBlock(paint(color, 'yellow', '⚠'), f, color, locale);
 }

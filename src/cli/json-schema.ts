@@ -52,7 +52,7 @@ export const errorReportSchema = z
   })
   .strict();
 
-/** Advisory spec-weakening signals (`check --json`, only when a spec file changed). */
+/** Advisory spec-weakening signals (`check --json`; empty arrays when a spec file changed nothing). */
 export const specWeakeningJsonSchema = z
   .object({
     findings: z.array(
@@ -92,7 +92,7 @@ export const checkReportSchema = z
         durationMs: z.number(),
       })
       .strict(),
-    specWeakening: specWeakeningJsonSchema.optional(),
+    specWeakening: specWeakeningJsonSchema,
     /** Spec-looking paths added/renamed in the diff that specPaths does not cover (only when detected). */
     uncoveredSpecFiles: z.array(z.string()).optional(),
   })

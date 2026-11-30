@@ -81,9 +81,17 @@ export const USAGE_CORE_JA: Record<string, string> = {
                         （ふつうは spec-change-approved ラベルから決まる）
 
 Decision Card のコメントは最大1件で、コメントしないときはジョブサマリーに
-書きます。環境変数: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH,
-GITHUB_STEP_SUMMARY, SPECODE_BOT_LOGIN, GITHUB_OUTPUT,
-SPECODE_CI_COMMENT=off。
+書きます。
+
+環境変数: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH,
+GITHUB_STEP_SUMMARY, SPECODE_BOT_LOGIN（カードを投稿するアカウント。
+既定は github-actions[bot]）, GITHUB_OUTPUT（ステップ出力 ok, tier,
+verdict, violations, automerge を追記します。SPECODE_AUTOMERGE_DISARM=on
+のときは automerge_disarm も追記します）, SPECODE_CI_COMMENT=off（カードの
+コメントと PR ラベルの読み取りを止めます。SPECODE_AUTOMERGE_DISARM=on の
+予約確認だけは GitHub API を呼びます）, SPECODE_AUTOMERGE_DISARM=on（差分の
+検査より先に、この PR の先頭へ残った古い tier0 自動マージの予約を解除
+します。結果は autoMergeDisarm に出ます）。
 
 終了コード: 0 合格 · 1 違反あり · 2 エラー
 

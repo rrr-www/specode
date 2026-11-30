@@ -3,6 +3,18 @@
  * commands. Merged with the core topics in usage-commands-en.ts.
  */
 
+/** Secret pass-through for commands that spawn a user test command. */
+const RUNNER_ENV_EN = `Environment: SPECODE_PASS_ENV=<NAME,NAME…> lets the spawned command
+inherit the named secrets. By default it does not inherit GITHUB_TOKEN,
+GH_TOKEN, ACTIONS_RUNTIME_TOKEN, ACTIONS_ID_TOKEN_REQUEST_TOKEN,
+SPECODE_LLM_API_KEY or any variable named like a secret (a TOKEN / SECRET /
+KEY / PASSWORD / … whole word between underscores, or a name ending in
+TOKEN / SECRET / PASSWORD / …: NPM_TOKEN, AWS_SECRET_ACCESS_KEY;
+TOKENIZER_MODE still passes through). The env-injected git config family
+(GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_KEY_<n>,
+GIT_CONFIG_VALUE_<n>) is withheld too — its names and values can carry
+credentials.`;
+
 export const USAGE_DEEP_EN: Record<string, string> = {
   mutate: `specode mutate — diff-scoped mutation testing (deep path)
 
@@ -14,6 +26,8 @@ Usage: specode mutate [--base <git-ref>] [--dry-run]
 Mutates changed tier2 source files only — never spec or test files — and
 judges survivors with mutation.testCommand (or mutation.specCommand when
 mutation.judge is "spec").
+
+${RUNNER_ENV_EN}
 
 Exit codes: 0 mutation score ≥ mutation.minScore · 1 score below it · 2 error
 
@@ -32,6 +46,8 @@ Usage: specode evidence --kind <name> [--timeout <sec>] -- <command...>
 
 A record certifies the HEAD commit: the worktree must be clean, and if the
 tree changes while the command runs nothing is recorded.
+
+${RUNNER_ENV_EN}
 
 Exit codes: 0 command recorded and passed (or listed) · 1 recorded command failed · 2 error
 

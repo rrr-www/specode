@@ -4,7 +4,7 @@
  */
 
 import { formatViolations, paint } from './formatter.js';
-import { formatFailure } from './errors.js';
+import { formatWarning } from './errors.js';
 import { hookText } from './hook-text.js';
 import { coreText } from './views-text.js';
 import { weakeningNotice } from './views-weakening.js';
@@ -48,7 +48,7 @@ export const initView: View<InitResult> = {
         r.written.map((w) => `  + ${w}`).join('\n') +
         (r.skipped.length > 0 ? `\n  ${T.skipped}: ${r.skipped.join(', ')}` : '') +
         `\n\n${T.next}: ${next}\n`,
-      stderr: r.warnings.map((w) => formatFailure({ code: w.code, file: w.file, ...hookText(locale).settingsWarning(w) }, color, locale)).join(''),
+      stderr: r.warnings.map((w) => formatWarning({ code: w.code, file: w.file, ...hookText(locale).settingsWarning(w) }, color, locale)).join(''),
     };
   },
   exitCode: () => 0,
@@ -105,9 +105,9 @@ export const checkView: View<CheckResult> = {
         ...(p.config.specSeparation !== undefined ? { specSeparationViolations: p.specSeparationViolations.length } : {}),
         durationMs: p.durationMs,
       },
-      ...(p.specWeakening !== null && p.specWeakening !== undefined
-        ? { specWeakening: { findings: [...p.specWeakening.findings], files: [...p.specWeakening.files] } }
-        : {}),
+      // Always emitted (empty when clean): consumers branch on content,
+      // never on whether the key exists.
+      specWeakening: { findings: [...(p.specWeakening?.findings ?? [])], files: [...(p.specWeakening?.files ?? [])] },
       ...(p.uncoveredSpecFiles.length > 0 ? { uncoveredSpecFiles: [...p.uncoveredSpecFiles] } : {}),
     });
   },
