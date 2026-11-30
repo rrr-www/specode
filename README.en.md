@@ -305,8 +305,9 @@ verified, while auto-merge would merge the whole pull request); and
 `factory.tier0AutoMerge` is `true` in `specode.yaml`. The workflow cannot
 tell an auto-merge it armed from one a person enabled by hand, so with this
 workflow installed, merge non-tier0 PRs yourself instead of arming auto-merge
-on them. Setting `factory.tier0AutoMerge: false` switches the workflow off
-without deleting it.
+on them. Setting `factory.tier0AutoMerge: false` stops new reservations — a
+stale one is still disarmed, since the disarm flag is independent of that
+config gate.
 The workflow runs one at a time per PR (`concurrency`) and arms auto-merge with
 `--match-head-commit <checked head SHA>`, so a commit pushed after the gate ran is not
 merged on the strength of the earlier check. GitHub keeps an armed auto-merge when
@@ -315,10 +316,14 @@ someone with write access pushes, so the same `specode ci` run also clears it
 read through a validated API call and disabled only when it is stale — the PR
 head still matches the head the run was started for *and* the reservation
 predates the event — so re-running an old run cannot clear a reservation a
-newer one armed. The disarm runs on every event, whatever the gate's outcome;
-a failed or refused API call surfaces as a coded warning
-(`AUTOMERGE_STATE_FAILED`, `AUTOMERGE_DISARM_FORBIDDEN`, `AUTOMERGE_DISARM_FAILED`)
-and `ci --json` reports `autoMergeDisarm`, but the verdict is unchanged.
+newer one armed. The disarm happens once, inside `specode ci` before the diff
+is inspected — not as a separate before-checkout step; the required check is
+what makes that ordering hold, since the job must finish before any merge can
+land — and it runs on every event, whatever the gate's outcome. The result is
+the `automerge_disarm` step output (and `autoMergeDisarm` in `ci --json`); a
+follow-up step fails this required check unless a same-repository PR reaches
+a confirmed state (`disarmed`, `unarmed`, `head_moved`, `fresh`), so a crashed
+run or a refused API call can never let a merge land on a stale reservation.
 **Prerequisite:** mark both
 checks required in branch protection — `specode` (the job of the `specode` workflow,
 or `specode/verify` with `ci.commitStatus: true`) *and* `specode-tier0-automerge`
@@ -327,8 +332,11 @@ check is independent of this job and passes on non-tier0 diffs, so a
 green `specode` alone would let the merge fire while a stale reservation still
 stands; only a required `specode-tier0-automerge` waits for the disarm.
 On a fork pull request the `GITHUB_TOKEN` is read-only: the run makes no
-auto-merge API call there and the enable step is skipped, so the required
-check stays green and never blocks a manual merge. With a
+auto-merge API call there (the `automerge_disarm` output is `fork`), the
+enable step and the disarm confirmation are skipped, so the required
+check stays green and never blocks a manual merge. The discriminator is
+`head.repo.full_name` against the workflow repository, so a pull request
+inside a repository that is itself a fork is still treated as writable. With a
 merge queue neither job runs on the queued commit (`merge_group` events are served
 by the `specode-merge-queue` workflow): make `specode/verify` the required context
 instead — it is posted on pull-request heads and on queue commits alike, with
@@ -459,7 +467,7 @@ Numbers depend on the machine, so they are measured rather than quoted here:
 | Metric | How to measure | Budget |
 | --- | --- | --- |
 | `specode check` latency (p50 / p95) | `npm run bench` — synthetic repo, 100 changed files / ~10,000 added lines, 40 runs after a warm-up, nearest-rank percentiles | p95 < 200ms |
-| `dist/cli.js` bundle size | `npm run build` (prints the size; fails above the budget) | < 550KB |
+| `dist/cli.js` bundle size | `npm run build` (prints the size; fails above the budget) | < 560KB |
 | `src/domain/` line / branch coverage | `npm run test:coverage` (fails below the threshold) | ≥ 95% |
 | Adversarial scenarios detected | `npm run benchmark` (exits non-zero on any miss) | 13/13 |
 
