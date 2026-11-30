@@ -76,7 +76,7 @@ const COMMAND_USAGE_JA: Record<string, string> = {
 触りません。生き残ったミュータントは mutation.testCommand
 （mutation.judge が "spec" のときは mutation.specCommand）で判定します。
 
-終了コード: 0 スコアが mutation.threshold 以上 · 1 未満 · 2 エラー
+終了コード: 0 スコアが mutation.minScore 以上 · 1 未満 · 2 エラー
 
 例:
   specode mutate                        未コミットの変更でテストの強さを確かめる
@@ -94,7 +94,7 @@ const COMMAND_USAGE_JA: Record<string, string> = {
 記録は HEAD コミットに結び付きます。作業ツリーがきれいな必要があり、
 実行中にツリーが変わると何も記録されません。
 
-終了コード: 0 記録した（または一覧した） · 2 エラー
+終了コード: 0 記録して成功（または一覧した） · 1 記録したコマンドが失敗 · 2 エラー
 
 例:
   specode evidence --kind tests -- npm test     この SHA でテストを記録する
@@ -122,7 +122,7 @@ const COMMAND_USAGE_JA: Record<string, string> = {
   --base <git-ref>        作業ツリーだけでなく PR の差分の違反を直す
   --allow-spec-change     意図した仕様変更としてこの実行を通す
 
-llm.maxRemediationAttempts 回まで繰り返し、同じ違反署名が続くと早めに
+remediation.maxAttempts 回まで繰り返し、同じ違反署名が続くと早めに
 止まります。仕様ファイル・ガバナンスファイル・.specode/ の状態は
 絶対に編集しません。それらは常に人間が対応します。
 
@@ -210,7 +210,7 @@ riskTiers の glob、ロックにない仕様ファイル、specPaths から外�
 古い SHA に結び付いた .specode/* の状態。
 読むだけで、削除はしません。直し方を案内します。
 
-終了コード: 0 きれい · 1 見つかった（enforce モード） · 2 エラー
+終了コード: 0 きれい、または参考の指摘だけ · 1 ブロックする指摘がある（enforce モード） · 2 エラー
 
 例:
   specode gc          specode.yaml を変えたり仕様ファイルを動かしたあとに`,
@@ -220,7 +220,7 @@ riskTiers の glob、ロックにない仕様ファイル、specPaths から外�
 使い方: specode stats [--since <git の日付>] [--max <数>]
 
   --since <git の日付>   この日付以降のロックコミットだけ読む（例: "2026-01-01"）
-  --max <数>            読み込むロックのコミット数（既定 200、最大 200）
+  --max <数>            読み込むロックのコミット数（既定 200、最大 5000）
 
 .specode.lock.json の履歴（再ロック、空の理由、減ったテスト数）と
 .specode/ の状態ファイルの件数をまとめます。
