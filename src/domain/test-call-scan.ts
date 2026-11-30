@@ -9,6 +9,7 @@
  */
 
 import { at } from './types.js';
+import { angleClose, callOpen, paramAnnotation, returnType } from './test-call-head.js';
 import { arrowFollows, optionObjectStart, readObject, skipWs } from './test-option-object.js';
 import type { OptionHit } from './test-option-object.js';
 
@@ -51,6 +52,8 @@ const BODY_RE = /[ \t]*(?::[ \t]*[\w$.<>[\], |]+?)?[ \t]*\{/y;
 
 interface Frame {
   readonly call: TestCall | null;
+  /** Offset of the `(` that opened this frame. */
+  readonly at: number;
   /** Arguments of this paren may be test options. */
   readonly options: boolean;
   readonly literalTitle: boolean;
@@ -65,67 +68,18 @@ const strictValue = (h: OptionHit): boolean => h.value === 'true' || (h.value ==
  */
 const accepted = (f: Frame, h: OptionHit): boolean => !GENERIC.has(f.call?.name ?? '') || f.literalTitle || strictValue(h);
 
-/**
- * End just past a type-argument list opening at `from` (the `<`), or -1 when
- * the span is not a plausible type-argument list. The walk is one linear pass
- * bounded by the text itself, so a long or multi-line type is never cut off.
- * Logical operators (`||`, `&&`, `??`) never appear inside type arguments, so
- * a comparison like `test<min || test>(x)` is rejected; `=>` of a function
- * type is allowed and its `>` does not close the list. Inside the list the
- * `{…}` / `[…]` / `(…)` groups and the angle depth are tracked: `;` separates
- * members of an object type and `=` starts a default inside a group or a
- * nested type-parameter list, so they only reject at the top level, where
- * they mean the `<` was a comparison.
- */
-function typeArgsEnd(code: string, from: number): number {
-  let depth = 0;
-  let group = 0;
-  for (let k = from; k < code.length; k += 1) {
-    const c = code.charAt(k);
-    if (c === '=' && code.charAt(k + 1) === '>') {
-      k += 1; // `=>` inside a function type is not an angle bracket.
-    } else if (c === '<') depth += 1;
-    else if (c === '>') {
-      depth -= 1;
-      if (depth === 0) return k + 1;
-    } else if ((c === '|' || c === '&' || c === '?') && code.charAt(k + 1) === c) return -1;
-    else if (c === '{' || c === '[' || c === '(') group += 1;
-    else if (c === '}' || c === ']' || c === ')') group = Math.max(0, group - 1);
-    else if ((c === '=' || c === ';') && group === 0 && depth === 1) return -1;
-  }
-  return -1;
-}
-
-/** Opening `(` of a call after optional type arguments or a tagged-table template. */
-function callOpen(code: string, from: number): { open: number; tagged: boolean } | undefined {
-  let tagged = false;
-  let atOpen = from;
-  if (code.charAt(atOpen) === '<') {
-    // Type arguments sit adjacent to the callee: a space before `<` is a comparison.
-    atOpen = typeArgsEnd(code, atOpen);
-    if (atOpen < 0) return undefined;
-    atOpen = skipWs(code, atOpen);
-  } else {
-    atOpen = skipWs(code, atOpen);
-  }
-  if (code.charAt(atOpen) === '`') {
-    const end = code.indexOf('`', atOpen + 1);
-    if (end < 0) return undefined;
-    tagged = true;
-    atOpen = skipWs(code, end + 1);
-  }
-  return code.charAt(atOpen) === '(' ? { open: atOpen, tagged } : undefined;
-}
-
 function collectHeads(code: string): Map<number, { call: TestCall; curried: boolean }> {
   const heads = new Map<number, { call: TestCall; curried: boolean }>();
+  let close: Int32Array | null = null;
   for (const m of code.matchAll(HEAD_RE)) {
     if (DECL_BEFORE.test(code.slice(Math.max(0, m.index - 16), m.index))) continue;
     const mods = at(m, 2)
       .split('.')
       .map((s) => s.trim())
       .filter((s) => s !== '');
-    const head = callOpen(code, m.index + m[0].length);
+    const after = m.index + m[0].length;
+    if (code.charAt(after) === '<' && close === null) close = angleClose(code);
+    const head = callOpen(code, after, close);
     if (head === undefined) continue;
     const call: TestCall = { name: at(m, 1), mods, head: m.index, open: head.open, end: code.length, decl: false, hits: [] };
     heads.set(head.open, { call, curried: !head.tagged && CURRIED.has(mods[mods.length - 1] ?? '') });
@@ -156,9 +110,9 @@ export function scanTestCalls(code: string, raw: string): TestCallScan {
       const call = head?.call ?? (chain !== null && chain.open === k ? chain.call : null);
       if (call !== null) call.end = code.length;
       const first = code.charAt(skipWs(code, k + 1));
-      stack.push({ call, options: call !== null && head?.curried !== true, literalTitle: first === "'" || first === '"' || first === '`' });
+      stack.push({ call, at: k, options: call !== null && head?.curried !== true, literalTitle: first === "'" || first === '"' || first === '`' });
     } else if (c === '[' || c === '{') {
-      stack.push({ call: null, options: false, literalTitle: false });
+      stack.push({ call: null, at: k, options: false, literalTitle: false });
     } else if (c === ')' || c === ']' || c === '}') {
       const f = stack.pop();
       if (f === undefined || f.call === null || c !== ')') continue;
@@ -167,7 +121,7 @@ export function scanTestCalls(code: string, raw: string): TestCallScan {
       const next = CHAIN_RE.exec(code);
       chain = next === null ? null : { open: k + next[0].length, call: f.call };
       BODY_RE.lastIndex = k + 1;
-      if (next === null && BODY_RE.test(code)) f.call.decl = true;
+      if (next === null && (BODY_RE.test(code) || paramAnnotation(code, f.at, k) || returnType(code, k, f.call.head))) f.call.decl = true;
     } else if (c === ',') {
       const f = stack[stack.length - 1];
       if (f === undefined) {
