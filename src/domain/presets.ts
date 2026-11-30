@@ -34,9 +34,9 @@ export const BUILTIN_PRESETS: Record<string, PresetFragment> = {
   'node-service': {
     specPaths: ['tests/**', '**/*.spec.ts', '**/*.test.ts'],
     riskTiers: {
-      tier2: ['src/domain/**', 'src/core/**', '**/schemas/**', '**/migrations/**', '**/auth/**'],
+      tier2: ['src/domain/**', 'src/core/**', '**/schemas/**', '**/migrations/**', '**/auth/**', '.github/**'],
       tier1: ['src/**', 'app/**', 'lib/**', 'tests/**'],
-      tier0: ['docs/**', '*.md', '.github/**'],
+      tier0: ['docs/**', '*.md'],
     },
     escapeHatches: { languages: ['typescript'] },
   },

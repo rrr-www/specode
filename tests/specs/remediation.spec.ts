@@ -201,26 +201,29 @@ describe('filterRemediableEdits', () => {
     expect(rejected[0]!.file).toBe('tests/a.spec.ts');
   });
 
-  it('always rejects edits to the spec lock, config, and CI workflows (constitution)', () => {
+  it('always rejects edits to the spec lock, config, CI code, and CODEOWNERS (constitution)', () => {
     const protected_ = [
       'specode.yaml',
       '.specode.lock.json',
       '.github/workflows/specode.yml',
       '.github/workflows/release.yml',
+      '.github/actions/setup/action.yml',
+      'action.yml',
+      '.github/CODEOWNERS',
     ];
     const { allowed, rejected } = filterRemediableEdits(
       [
         ...protected_.map((file) => ({ file, find: 'x', replace: 'y' })),
         { file: 'src/ok.ts', find: 'x', replace: 'y' },
-        { file: '.github/actions/setup/action.yml', find: 'x', replace: 'y' },
+        { file: '.github/PULL_REQUEST_TEMPLATE.md', find: 'x', replace: 'y' },
       ],
       (p) => isSpec(p as string),
     );
     expect(allowed.map((e) => e.file).sort()).toEqual([
-      '.github/actions/setup/action.yml',
+      '.github/PULL_REQUEST_TEMPLATE.md',
       'src/ok.ts',
     ]);
-    expect(rejected).toHaveLength(4);
+    expect(rejected).toHaveLength(protected_.length);
     expect(rejected.every((v) => v.code === 'REMEDIATION_SCOPE_VIOLATION')).toBe(true);
   });
 
@@ -249,7 +252,8 @@ describe('filterRemediableEdits', () => {
   it('isProtectedRemediationPath leaves ordinary sources alone', () => {
     expect(isProtectedRemediationPath(P('src/specode.ts'))).toBe(false);
     expect(isProtectedRemediationPath(P('docs/gitattributes.md'))).toBe(false);
-    expect(isProtectedRemediationPath(P('.github/actions/setup/action.yml'))).toBe(false);
+    expect(isProtectedRemediationPath(P('.github/PULL_REQUEST_TEMPLATE.md'))).toBe(false);
+    expect(isProtectedRemediationPath(P('src/action.yml'))).toBe(false);
   });
 });
 

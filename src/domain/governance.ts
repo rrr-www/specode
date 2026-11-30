@@ -8,7 +8,7 @@ import type { SpecLockViolation } from './spec-lock.js';
 
 // ---------- governance files ----------
 //
-// `specode.yaml`, the lock manifest, and CI workflows are the harness's own
+// `specode.yaml`, the lock manifest, CI code, and CODEOWNERS are the harness's own
 // contract: if a diff can edit them freely, every other check is forgeable.
 // They cannot be covered by sha256 self-locking (the manifest cannot hash
 // itself), so a change to any of them is a violation by itself — the
@@ -17,16 +17,26 @@ import type { SpecLockViolation } from './spec-lock.js';
 // Legacy names stay protected: a mid-migration repo still answers to them,
 // and their edit or deletion is the same kind of contract change.
 const GOVERNANCE_FILES = new Set(['specode.yaml', '.specode.lock.json', 'codespec.yaml', '.codespec.lock.json']);
-const WORKFLOWS = '.github/workflows/';
 const GITATTRIBUTES = '.gitattributes';
+// CI code (workflows, composite actions, a root action) and the code-owner
+// rules that decide who must review: editing them changes what runs with the
+// repository's secrets and who signs off on every other change.
+const CI_DIRS = ['.github/workflows/', '.github/actions/'];
+const CI_FILES = new Set(['action.yml', 'action.yaml', 'codeowners', '.github/codeowners', 'docs/codeowners']);
+
+function isCiPath(s: string): boolean {
+  return CI_FILES.has(s) || CI_DIRS.some((d) => s.startsWith(d));
+}
 
 /**
  * True when a specode-root-relative path is part of the harness contract:
- * specode.yaml, the lock, workflows and any `.gitattributes` (it can hide
- * files from the diff), and `extraPaths` (a custom config file name and the
- * config's local preset files). Paths climbing out of the root (`../`) only
- * count for ancestor `.gitattributes` and workflows — the ones that still
- * govern this root.
+ * specode.yaml, the lock, CI code (`.github/workflows/**`,
+ * `.github/actions/**`, a root `action.yml`/`action.yaml`), CODEOWNERS
+ * (`CODEOWNERS`, `.github/CODEOWNERS`, `docs/CODEOWNERS`), every
+ * `.gitattributes` (it can hide files from the diff), and `extraPaths` (a
+ * custom config file name and the config's local preset files). Paths
+ * climbing out of the root (`../`) only count for ancestor `.gitattributes`,
+ * CI code and CODEOWNERS — the ones that still govern this root.
  *
  * Letter case is ignored on both sides: on a case-insensitive filesystem
  * (macOS, Windows) `Specode.yaml` IS `specode.yaml`. On a case-sensitive one
@@ -36,17 +46,17 @@ export function isGovernancePath(p: PosixPath, extraPaths: readonly string[] = [
   const s = (p as string).toLowerCase();
   if (extraPaths.some((e) => e.toLowerCase() === s)) return true;
   const rest = s.replace(/^(?:\.\.\/)+/, '');
-  if (rest !== s) return rest === GITATTRIBUTES || rest.startsWith(WORKFLOWS);
+  if (rest !== s) return rest === GITATTRIBUTES || isCiPath(rest);
   return (
     GOVERNANCE_FILES.has(s) ||
-    s.startsWith(WORKFLOWS) ||
+    isCiPath(s) ||
     s === GITATTRIBUTES ||
     s.endsWith(`/${GITATTRIBUTES}`)
   );
 }
 
 const GOV_WHY =
-  'specode.yaml, its preset files, .specode.lock.json, .gitattributes, and CI workflows are the harness contract — a PR that edits, renames or deletes them can silently weaken or forge every other check.';
+  'specode.yaml, its preset files, .specode.lock.json, .gitattributes, CI workflows and actions, and CODEOWNERS are the harness contract — a PR that edits, renames or deletes them can silently weaken or forge every other check.';
 const GOV_FIX =
   'Re-run with `--allow-spec-change` to acknowledge an intended governance change (CI derives the flag from the `spec-change-approved` label after human review).';
 
