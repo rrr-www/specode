@@ -304,6 +304,7 @@ async function scanCommitPatch(cwd, sha, dev = false) {
   const { parents, patch } = await commitPatch(cwd, sha);
   const out = [];
   const scannedPaths = new Set();
+  const opaquePaths = new Set();
   let file = null;
   let lineNo = 0;
   let inHunk = false;
@@ -329,13 +330,14 @@ async function scanCommitPatch(cwd, sha, dev = false) {
     if (!file) continue;
     if (line.startsWith('+')) {
       scannedPaths.add(file);
+      if (line.includes('\0')) opaquePaths.add(file);
       out.push(...scanText(file, line.slice(1), dev).map((v) => ({ ...v, line: lineNo })));
       lineNo += 1;
     } else if (!line.startsWith('-') && !line.startsWith('\\')) {
       lineNo += 1;
     }
   }
-  return { out, parents, scannedPaths };
+  return { out, parents, scannedPaths, opaquePaths };
 }
 
 async function changedPaths(cwd, sha, parents) {
@@ -345,10 +347,24 @@ async function changedPaths(cwd, sha, parents) {
   return (await git(cwd, ['-c', 'core.quotePath=false', ...args])).split('\n').filter(Boolean);
 }
 
-async function scanChangedBlobs(cwd, sha, parents, scannedPaths, dev = false) {
+function addedLines(baseText, text) {
+  const remaining = new Map();
+  for (const line of baseText.split('\n')) remaining.set(line, (remaining.get(line) ?? 0) + 1);
+  const added = [];
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const count = remaining.get(lines[i]);
+    if (count) remaining.set(lines[i], count - 1);
+    else added.push({ line: lines[i], lineNo: i + 1 });
+  }
+  return added;
+}
+
+async function scanChangedBlobs(cwd, sha, parents, scannedPaths, opaquePaths, dev = false) {
   const out = [];
   for (const path of await changedPaths(cwd, sha, parents)) {
     if (!scannedPaths.has(path)) out.push(...pathViolations(path, dev));
+    else if (!opaquePaths.has(path)) continue;
     let buf;
     try {
       buf = await git(cwd, ['show', `${sha}:${path}`], { encoding: 'buffer' });
@@ -358,7 +374,17 @@ async function scanChangedBlobs(cwd, sha, parents, scannedPaths, dev = false) {
     if (buf.length > 64 * 1024 * 1024) continue;
     const text = decodeTextBuffer(buf);
     if (text === null) continue;
-    out.push(...scanText(path, text, dev));
+    let baseText = '';
+    if (parents.length > 0) {
+      try {
+        baseText = decodeTextBuffer(await git(cwd, ['show', `${parents[0]}:${path}`], { encoding: 'buffer' })) ?? '';
+      } catch {
+        baseText = '';
+      }
+    }
+    for (const { line, lineNo } of addedLines(baseText, text)) {
+      out.push(...scanText(path, line, dev).map((v) => ({ ...v, line: lineNo })));
+    }
   }
   return out;
 }
@@ -394,7 +420,7 @@ async function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = n
     out.push(...(await metadataViolations(cwd, sha, dev)).out);
     const patch = await scanCommitPatch(cwd, sha, dev);
     out.push(...patch.out);
-    out.push(...(await scanChangedBlobs(cwd, sha, patch.parents, patch.scannedPaths, dev)));
+    out.push(...(await scanChangedBlobs(cwd, sha, patch.parents, patch.scannedPaths, patch.opaquePaths, dev)));
   }
   return out;
 }

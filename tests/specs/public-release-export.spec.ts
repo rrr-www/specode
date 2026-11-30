@@ -508,6 +508,37 @@ describe('pre-push hygiene hook', () => {
     expect(result.output).toContain('PUBLIC_HYGIENE_SECRET');
   });
 
+  it('keeps every destination ref unchanged when a real multi-URL push hits a public target', () => {
+    const devRemote = makeBareRemote();
+    const publicRemote = mkdtempSync(join(tmpdir(), 'specode-public-'));
+    cleanups.push(publicRemote);
+    git(publicRemote, ['init', '-q', '--bare', '-b', 'main']);
+
+    const source = makeSource(false);
+    mkdirSync(join(source, 'private'));
+    writeFileSync(join(source, 'private', 'note.md'), 'internal notes\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: internal note']);
+    git(source, ['remote', 'add', 'origin', devRemote]);
+    git(source, ['remote', 'set-url', '--push', '--add', 'origin', devRemote]);
+    git(source, ['remote', 'set-url', '--push', '--add', 'origin', publicRemote]);
+
+    const hook = join(source, '.git', 'hooks', 'pre-push');
+    writeFileSync(hook, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(PRE_PUSH)} "$@"\n`);
+    execFileSync('chmod', ['+x', hook], { shell: false });
+
+    let pushOutput = '';
+    try {
+      git(source, ['push', 'origin', 'HEAD:main'], { PUBLIC_HYGIENE_PUBLIC_REMOTES: 'specode-public-' });
+    } catch (error) {
+      const e = error as { stdout?: string | Buffer; stderr?: string | Buffer };
+      pushOutput = String(e.stdout ?? '') + String(e.stderr ?? '');
+    }
+    expect(pushOutput).toContain('PUBLIC_HYGIENE_PATH');
+    expect(() => git(devRemote, ['rev-parse', '--verify', 'refs/heads/main'])).toThrow();
+    expect(() => git(publicRemote, ['rev-parse', '--verify', 'refs/heads/main'])).toThrow();
+  });
+
   it('installs into core.hooksPath and additional git worktrees', () => {
     const source = makeSource();
     git(source, ['config', 'core.hooksPath', '.githooks']);
