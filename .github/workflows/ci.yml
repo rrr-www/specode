@@ -30,13 +30,36 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Select trusted hygiene scanner
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || 'main' }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { execFile } from 'node:child_process';
+          import { copyFileSync, writeFileSync } from 'node:fs';
+          import { promisify } from 'node:util';
+          const execFileAsync = promisify(execFile);
+          const target = '/tmp/specode-trusted-hygiene.mjs';
+          try {
+            const result = await execFileAsync('git', ['show', `origin/${process.env.BASE_REF}:scripts/check-public-hygiene.mjs`], {
+              shell: false,
+              encoding: 'utf8',
+              maxBuffer: 4 * 1024 * 1024,
+            });
+            writeFileSync(target, result.stdout, { mode: 0o755 });
+          } catch {
+            copyFileSync('scripts/check-public-hygiene.mjs', target);
+          }
+          EOF
+          echo "HYGIENE_SCANNER=/tmp/specode-trusted-hygiene.mjs" >> "$GITHUB_ENV"
+
       - name: Install dependencies
         run: npm ci
 
       - name: Public hygiene tree scan
         env:
           HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
-        run: node scripts/check-public-hygiene.mjs --tree ${HYGIENE_MODE}
+        run: node "${HYGIENE_SCANNER}" --tree ${HYGIENE_MODE}
 
       - name: Public hygiene pull request commits
         if: github.event_name == 'pull_request'
@@ -44,14 +67,21 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
-        run: node scripts/check-public-hygiene.mjs --range "origin/${BASE_REF:-main}...${HEAD_SHA:-HEAD}" ${HYGIENE_MODE}
+        run: node "${HYGIENE_SCANNER}" --range "origin/${BASE_REF:-main}...${HEAD_SHA:-HEAD}" ${HYGIENE_MODE}
 
       - name: Public hygiene pushed commits
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
         env:
           BEFORE: ${{ github.event.before }}
           HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
-        run: node scripts/check-public-hygiene.mjs --range "${BEFORE:-0000000000000000000000000000000000000000}..HEAD" --fallback-base origin/main ${HYGIENE_MODE}
+        run: node "${HYGIENE_SCANNER}" --range "${BEFORE:-0000000000000000000000000000000000000000}..HEAD" --fallback-base origin/main ${HYGIENE_MODE}
+
+      - name: Public hygiene pushed tag
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          HYGIENE_MODE: ${{ github.event.repository.private && '--dev' || '' }}
+        run: node "${HYGIENE_SCANNER}" --tag "${TAG_NAME}" ${HYGIENE_MODE}
 
       - name: Typecheck
         run: npm run typecheck

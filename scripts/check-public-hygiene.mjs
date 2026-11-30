@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /** Scan release-bound git content for secrets, private paths, local paths, and personal emails. */
-import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { lstatSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 
 const DEFAULT_EMAIL_DOMAINS = [
   'example.com',
@@ -47,6 +48,7 @@ const LOCAL_PATH_RULES = [
   { kind: 'Linux user path', re: /\/home\/[A-Za-z0-9._-]+/ },
 ];
 
+const execFileAsync = promisify(execFile);
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g;
 const ZERO_SHA = /^0{40}$/;
 
@@ -54,8 +56,8 @@ function usage() {
   return `Usage: node scripts/check-public-hygiene.mjs (--tree | --range <base..head> | --tag <ref>) [--cwd <dir>] [--dev] [--fallback-base <ref>] [--json]\n`;
 }
 
-function git(cwd, args, options = {}) {
-  return execFileSync('git', args, {
+async function git(cwd, args, options = {}) {
+  const result = await execFileAsync('git', args, {
     cwd,
     shell: false,
     encoding: options.buffer ? undefined : 'utf8',
@@ -63,6 +65,7 @@ function git(cwd, args, options = {}) {
     stdio: ['pipe', 'pipe', 'pipe'],
     ...options,
   });
+  return result.stdout;
 }
 
 function allowedEmailDomains() {
@@ -99,7 +102,8 @@ function pathViolations(path, dev = false) {
 }
 
 function looksPlaceholder(value) {
-  return /(?:example|dummy|placeholder|redacted|your[_-]?|xxx+|\*+|<[^>]+>)/i.test(value);
+  const normalized = value.trim().replace(/^(?:password|passwd|api[_-]?key|secret|token)[A-Za-z0-9_-]*\s*[:=]\s*/i, '').replace(/^['"]|['"]$/g, '');
+  return /^(?:(?:example)+|dummy|placeholder|redacted|your[_-]?[A-Za-z0-9_-]*|x{3,}|\*+|<[^>]+>)$/i.test(normalized);
 }
 
 function regexMatches(line, re) {
@@ -194,8 +198,8 @@ function scanText(path, text, dev = false) {
   return out;
 }
 
-function scanTree(cwd, dev = false) {
-  const output = git(cwd, ['ls-files', '-z'], { encoding: 'buffer' });
+async function scanTree(cwd, dev = false) {
+  const output = await git(cwd, ['ls-files', '-z'], { encoding: 'buffer' });
   const paths = output.toString('utf8').split('\0').filter(Boolean).sort();
   const out = [];
   const root = realpathSync(cwd);
@@ -222,7 +226,7 @@ function scanTree(cwd, dev = false) {
       }
       continue;
     }
-    if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
+    if (!st.isFile() || st.size > 64 * 1024 * 1024) continue;
     const text = decodeTextBuffer(readFileSync(full));
     if (text === null) continue;
     out.push(...scanText(path, text, dev));
@@ -230,19 +234,19 @@ function scanTree(cwd, dev = false) {
   return out;
 }
 
-function splitRange(spec, cwd) {
+async function splitRange(spec, cwd) {
   const triple = spec.split('...');
   const double = spec.split('..');
   if (triple.length === 2 && triple[0] && triple[1]) {
-    const base = git(cwd, ['merge-base', triple[0], triple[1]]).trim();
+    const base = (await git(cwd, ['merge-base', triple[0], triple[1]])).trim();
     return { base, head: triple[1] };
   }
   if (double.length === 2 && double[0] && double[1]) return { base: double[0], head: double[1] };
   throw new Error(`invalid range '${spec}'; expected base..head or base...head`);
 }
 
-function metadataViolations(cwd, sha, dev = false) {
-  const raw = git(cwd, ['show', '-s', '--format=%an%x00%ae%x00%cn%x00%ce%x00%B', sha]);
+async function metadataViolations(cwd, sha, dev = false) {
+  const raw = await git(cwd, ['show', '-s', '--format=%an%x00%ae%x00%cn%x00%ce%x00%B', sha]);
   const parts = raw.split('\0');
   const [authorName, authorEmail, committerName, committerEmail, ...messageParts] = parts;
   const message = messageParts.join('\0');
@@ -278,33 +282,41 @@ function metadataViolations(cwd, sha, dev = false) {
   return { out, message };
 }
 
-function commitParents(cwd, sha) {
-  const parents = git(cwd, ['show', '-s', '--format=%P', sha]).trim();
+async function commitParents(cwd, sha) {
+  const parents = (await git(cwd, ['show', '-s', '--format=%P', sha])).trim();
   return parents ? parents.split(/\s+/) : [];
 }
 
-function commitPatch(cwd, sha) {
-  const parents = commitParents(cwd, sha);
+async function commitPatch(cwd, sha) {
+  const parents = await commitParents(cwd, sha);
   if (parents.length > 1) {
     return {
       parents,
-      patch: git(cwd, ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-renames', '--no-ext-diff', parents[0], sha]),
+      patch: await git(cwd, ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-renames', '--no-ext-diff', parents[0], sha]),
     };
   }
   return {
     parents,
-    patch: git(cwd, ['-c', 'core.quotePath=false', 'show', '--format=', '--unified=0', '--no-renames', '--no-ext-diff', sha]),
+    patch: await git(cwd, ['-c', 'core.quotePath=false', 'show', '--format=', '--unified=0', '--no-renames', '--no-ext-diff', sha]),
   };
 }
 
-function scanCommitPatch(cwd, sha, dev = false) {
-  const { parents, patch } = commitPatch(cwd, sha);
+async function scanCommitPatch(cwd, sha, dev = false) {
+  const { parents, patch } = await commitPatch(cwd, sha);
   const out = [];
   const scannedPaths = new Set();
+  const opaquePaths = new Set();
   let file = null;
   let lineNo = 0;
+  let inHunk = false;
   for (const line of patch.split('\n')) {
-    if (line.startsWith('+++ ')) {
+    if (line.startsWith('diff --git ')) {
+      file = null;
+      lineNo = 0;
+      inHunk = false;
+      continue;
+    }
+    if (line.startsWith('+++ ') && !inHunk) {
       const target = line.slice(4).trim();
       file = target === '/dev/null' ? null : target.startsWith('b/') ? target.slice(2) : target;
       if (file) out.push(...pathViolations(file, dev));
@@ -313,60 +325,122 @@ function scanCommitPatch(cwd, sha, dev = false) {
     const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
     if (hunk) {
       lineNo = Number(hunk[1]);
+      inHunk = true;
       continue;
     }
     if (!file) continue;
-    if (line.startsWith('+') && !line.startsWith('+++')) {
+    if (line.startsWith('+')) {
       scannedPaths.add(file);
+      if (line.includes('\0')) opaquePaths.add(file);
       out.push(...scanText(file, line.slice(1), dev).map((v) => ({ ...v, line: lineNo })));
       lineNo += 1;
     } else if (!line.startsWith('-') && !line.startsWith('\\')) {
       lineNo += 1;
     }
   }
-  return { out, parents, scannedPaths };
+  return { out, parents, scannedPaths, opaquePaths };
 }
 
-function changedPaths(cwd, sha, parents) {
+async function changedPaths(cwd, sha, parents) {
   const args = parents.length > 1
     ? ['diff', '--diff-filter=d', '--name-only', parents[0], sha]
     : ['diff-tree', '--root', '--no-commit-id', '--diff-filter=d', '--name-only', '-r', sha];
-  return git(cwd, ['-c', 'core.quotePath=false', ...args]).split('\n').filter(Boolean);
+  return (await git(cwd, ['-c', 'core.quotePath=false', ...args])).split('\n').filter(Boolean);
 }
 
-function scanChangedBlobs(cwd, sha, parents, scannedPaths, dev = false) {
+const BLOB_SIZE_CAP = 64 * 1024 * 1024;
+const DIFF_MAX_BUFFER = 160 * 1024 * 1024;
+
+async function decodedAddedLines(cwd, baseText, text) {
+  const dir = mkdtempSync(join(tmpdir(), 'hygiene-diff-'));
+  try {
+    const before = join(dir, 'before.txt');
+    const after = join(dir, 'after.txt');
+    writeFileSync(before, baseText);
+    writeFileSync(after, text);
+    let patch;
+    try {
+      patch = await git(cwd, ['diff', '--no-index', '--unified=0', '--no-ext-diff', '--', before, after], { maxBuffer: DIFF_MAX_BUFFER });
+    } catch (error) {
+      if (!error || error.code !== 1 || typeof error.stdout !== 'string') return null;
+      patch = error.stdout;
+    }
+    const added = [];
+    let lineNo = 0;
+    let inHunk = false;
+    for (const line of patch.split('\n')) {
+      const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if (hunk) {
+        lineNo = Number(hunk[1]);
+        inHunk = true;
+        continue;
+      }
+      if (!inHunk) continue;
+      if (line.startsWith('+')) {
+        added.push(lineNo);
+        lineNo += 1;
+      } else if (!line.startsWith('-') && !line.startsWith('\\')) {
+        lineNo += 1;
+      }
+    }
+    return added;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function decodedParentText(cwd, parent, path) {
+  let buf;
+  try {
+    buf = await git(cwd, ['show', `${parent}:${path}`], { encoding: 'buffer' });
+  } catch {
+    return '';
+  }
+  if (buf.length > BLOB_SIZE_CAP) return null;
+  return decodeTextBuffer(buf);
+}
+
+async function scanChangedBlobs(cwd, sha, parents, scannedPaths, opaquePaths, dev = false) {
   const out = [];
-  for (const path of changedPaths(cwd, sha, parents)) {
+  for (const path of await changedPaths(cwd, sha, parents)) {
     if (!scannedPaths.has(path)) out.push(...pathViolations(path, dev));
-    if (scannedPaths.has(path)) continue;
+    else if (!opaquePaths.has(path)) continue;
     let buf;
     try {
-      buf = git(cwd, ['show', `${sha}:${path}`], { encoding: 'buffer' });
+      buf = await git(cwd, ['show', `${sha}:${path}`], { encoding: 'buffer' });
     } catch {
       continue;
     }
-    if (buf.length > 2 * 1024 * 1024) continue;
+    if (buf.length > BLOB_SIZE_CAP) continue;
     const text = decodeTextBuffer(buf);
     if (text === null) continue;
-    out.push(...scanText(path, text, dev));
+    const baseText = parents.length > 0 ? await decodedParentText(cwd, parents[0], path) : '';
+    const added = baseText === null ? null : await decodedAddedLines(cwd, baseText, text);
+    const lines = text.split('\n');
+    const lineNumbers = added ?? lines.map((_, i) => i + 1);
+    for (const lineNo of lineNumbers) {
+      const line = lines[lineNo - 1];
+      if (line === undefined) continue;
+      out.push(...scanText(path, line, dev).map((v) => ({ ...v, line: lineNo })));
+    }
   }
   return out;
 }
 
-function commitExists(cwd, rev) {
+async function commitExists(cwd, rev) {
   try {
-    git(cwd, ['cat-file', '-e', `${rev}^{commit}`]);
+    await git(cwd, ['cat-file', '-e', `${rev}^{commit}`]);
     return true;
   } catch {
     return false;
   }
 }
 
-function resolveBase(cwd, base, headSha, fallbackBase) {
-  if (!ZERO_SHA.test(base) && commitExists(cwd, base)) return base;
-  if (fallbackBase && commitExists(cwd, fallbackBase)) {
+async function resolveBase(cwd, base, headSha, fallbackBase) {
+  if (!ZERO_SHA.test(base) && (await commitExists(cwd, base))) return base;
+  if (fallbackBase && (await commitExists(cwd, fallbackBase))) {
     try {
-      return git(cwd, ['merge-base', fallbackBase, headSha]).trim();
+      return (await git(cwd, ['merge-base', fallbackBase, headSha])).trim();
     } catch {
       return '0'.repeat(40);
     }
@@ -374,34 +448,34 @@ function resolveBase(cwd, base, headSha, fallbackBase) {
   return '0'.repeat(40);
 }
 
-function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = null) {
-  const resolvedBase = resolveBase(cwd, base, headSha, fallbackBase);
+async function scanCommitRange(cwd, base, headSha, dev = false, fallbackBase = null) {
+  const resolvedBase = await resolveBase(cwd, base, headSha, fallbackBase);
   const commits = ZERO_SHA.test(resolvedBase)
-    ? git(cwd, ['rev-list', '--reverse', headSha]).trim().split('\n').filter(Boolean)
-    : git(cwd, ['rev-list', '--reverse', `${resolvedBase}..${headSha}`]).trim().split('\n').filter(Boolean);
+    ? (await git(cwd, ['rev-list', '--reverse', headSha])).trim().split('\n').filter(Boolean)
+    : (await git(cwd, ['rev-list', '--reverse', `${resolvedBase}..${headSha}`])).trim().split('\n').filter(Boolean);
   const out = [];
   for (const sha of commits) {
-    out.push(...metadataViolations(cwd, sha, dev).out);
-    const patch = scanCommitPatch(cwd, sha, dev);
+    out.push(...(await metadataViolations(cwd, sha, dev)).out);
+    const patch = await scanCommitPatch(cwd, sha, dev);
     out.push(...patch.out);
-    out.push(...scanChangedBlobs(cwd, sha, patch.parents, patch.scannedPaths, dev));
+    out.push(...(await scanChangedBlobs(cwd, sha, patch.parents, patch.scannedPaths, patch.opaquePaths, dev)));
   }
   return out;
 }
 
-function scanRange(cwd, spec, dev = false, fallbackBase = null) {
-  const { base, head } = splitRange(spec, cwd);
-  const headSha = git(cwd, ['rev-parse', '--verify', `${head}^{}`]).trim();
-  return scanCommitRange(cwd, base, headSha, dev, fallbackBase);
+async function scanRange(cwd, spec, dev = false, fallbackBase = null) {
+  const { base, head } = await splitRange(spec, cwd);
+  const headSha = (await git(cwd, ['rev-parse', '--verify', `${head}^{}`])).trim();
+  return await scanCommitRange(cwd, base, headSha, dev, fallbackBase);
 }
 
-function scanTag(cwd, ref, dev = false, base = '0'.repeat(40)) {
-  const sha = git(cwd, ['rev-parse', '--verify', ref]).trim();
-  const type = git(cwd, ['cat-file', '-t', sha]).trim();
-  const target = git(cwd, ['rev-parse', '--verify', `${sha}^{}`]).trim();
+async function scanTag(cwd, ref, dev = false, base = '0'.repeat(40)) {
+  const sha = (await git(cwd, ['rev-parse', '--verify', ref])).trim();
+  const type = (await git(cwd, ['cat-file', '-t', sha])).trim();
+  const target = (await git(cwd, ['rev-parse', '--verify', `${sha}^{}`])).trim();
   const out = [];
   if (type === 'tag') {
-    const raw = git(cwd, ['cat-file', '-p', sha]);
+    const raw = await git(cwd, ['cat-file', '-p', sha]);
     const file = `tag:${sha}`;
     for (const match of dev ? [] : raw.matchAll(EMAIL_RE)) {
       const domain = match[1].toLowerCase();
@@ -417,7 +491,7 @@ function scanTag(cwd, ref, dev = false, base = '0'.repeat(40)) {
     }
     out.push(...scanText(file, raw, dev).filter((v) => v.code !== 'PUBLIC_HYGIENE_EMAIL'));
   }
-  out.push(...scanCommitRange(cwd, base, target, dev));
+  out.push(...(await scanCommitRange(cwd, base, target, dev)));
   return out;
 }
 
@@ -434,7 +508,7 @@ function printHuman(violations) {
   }
 }
 
-function main() {
+async function main() {
   let args;
   try {
     args = parseArgs({
@@ -463,9 +537,9 @@ function main() {
   const cwd = resolve(args.values.cwd);
   let violations;
   try {
-    if (args.values.tree) violations = scanTree(cwd, args.values.dev);
-    else if (args.values.tag) violations = scanTag(cwd, args.values.tag, args.values.dev);
-    else violations = scanRange(cwd, args.values.range, args.values.dev, args.values['fallback-base']);
+    if (args.values.tree) violations = await scanTree(cwd, args.values.dev);
+    else if (args.values.tag) violations = await scanTag(cwd, args.values.tag, args.values.dev);
+    else violations = await scanRange(cwd, args.values.range, args.values.dev, args.values['fallback-base']);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (args.values.json) console.log(JSON.stringify({ ok: false, code: 'PUBLIC_HYGIENE_SCAN_ERROR', error: message }, null, 2));
@@ -477,4 +551,4 @@ function main() {
   process.exit(violations.length === 0 ? 0 : 1);
 }
 
-main();
+await main();

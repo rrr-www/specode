@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T01:40:41.523Z",
-  "reason": "pre-push spec: NUL-safe config passthrough, include.path dropping, platform-aware scp detection, ssh-attempt assertions",
+  "lockedAt": "2026-11-30T01:59:05.831Z",
+  "reason": "merge main: relock merged spec set",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -626,14 +626,14 @@
       "testCount": 32
     },
     "tests/specs/public-hygiene.spec.ts": {
-      "sha256": "9e99e66ed9303d240015102a481fea1f298e6a071170036ed495c17077ad3c77",
-      "lines": 344,
-      "testCount": 24
+      "sha256": "025f4969dbffb40b6b51e54e6fd9b45bfe35ae425d5adf3bb104ba76c47a8082",
+      "lines": 518,
+      "testCount": 36
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "7b7a3e15eed4a600c75bff9b26aecc7f7d1874ce5dd34832154c51587cb6e7a1",
-      "lines": 515,
-      "testCount": 21
+      "sha256": "ea96481d41c16456d398d42384497b1c5c5e5f27de5c49017161d58598ef1aeb",
+      "lines": 560,
+      "testCount": 27
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",
