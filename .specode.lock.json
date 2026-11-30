@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T12:04:13.284Z",
-  "reason": "re-lock committed spec updates; pair timing samples within a round in scaling specs",
+  "lockedAt": "2026-11-30T21:36:17.667Z",
+  "reason": "error-contract spec pins file:line on every emitted violation; spec expectations updated to the anchored values",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -410,6 +410,11 @@
       "lines": 58,
       "testCount": 2
     },
+    "tests/specs/error-contract.spec.ts": {
+      "sha256": "e80073bbcc329e719a7af16be55075da7e58da68cd6dca31f518ec4008729ba2",
+      "lines": 123,
+      "testCount": 3
+    },
     "tests/specs/escape-hatch-evasion.spec.ts": {
       "sha256": "09c5b50d226c161da72f64ef38e606f651cba2400b6c60959ee354e44fe1fd8c",
       "lines": 323,
@@ -656,7 +661,7 @@
       "testCount": 2
     },
     "tests/specs/pipeline-paths.spec.ts": {
-      "sha256": "5e05fba7f7d2ee38e58e847ed315083c21a00abed1536f3f4fcfb189bf5ba521",
+      "sha256": "03b60768e43ec0d42c9690f94906bb45f25187a9189104147478615e0f44c648",
       "lines": 464,
       "testCount": 22
     },
@@ -686,8 +691,8 @@
       "testCount": 12
     },
     "tests/specs/release-quality.spec.ts": {
-      "sha256": "11b4f8df852e02eedc4a229c380c7dd7af16c073acaa21d5be5a4921ca875069",
-      "lines": 157,
+      "sha256": "c68017ca17d71e5d1f9d7f51331762203f070d87a5189bfa8b47b74ebb80e95d",
+      "lines": 167,
       "testCount": 12
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
@@ -801,8 +806,8 @@
       "testCount": 17
     },
     "tests/specs/spec-lock.spec.ts": {
-      "sha256": "54abd5f1344c807d46ad39f5e67918d7b1f472836ad4d775e41ece5fadca409e",
-      "lines": 518,
+      "sha256": "c7c98b93fc48013135d4a7a2712d54fb8e462a632af5d1fc2a697c81a785ab5a",
+      "lines": 520,
       "testCount": 52
     },
     "tests/specs/spec-separation.spec.ts": {
@@ -899,6 +904,11 @@
       "sha256": "d29e0ca25087ef2f5c0535c6f2d0bacd455728fc85ced4c9b1a5312b9f406c9f",
       "lines": 145,
       "testCount": 7
+    },
+    "tests/specs/views-core.spec.ts": {
+      "sha256": "b08c230ed3188513b7d8d4ed30fa41aebb452edd5361319f993dd9e00f57b0ba",
+      "lines": 378,
+      "testCount": 35
     },
     "tests/specs/workflow-concurrency.spec.ts": {
       "sha256": "c004e5a003cf52b08048930b07eb701a8768df45a64940f2dcd5c813d6f5504c",
