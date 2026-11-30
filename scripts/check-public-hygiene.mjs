@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /** Scan release-bound git content for secrets, private paths, local paths, and personal emails. */
 import { execFile } from 'node:child_process';
-import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 
@@ -347,30 +348,56 @@ async function changedPaths(cwd, sha, parents) {
   return (await git(cwd, ['-c', 'core.quotePath=false', ...args])).split('\n').filter(Boolean);
 }
 
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+const BLOB_SIZE_CAP = 64 * 1024 * 1024;
+const DIFF_MAX_BUFFER = 160 * 1024 * 1024;
 
-async function addedLineNumbers(cwd, sha, parents, path) {
-  const base = parents.length > 0 ? parents[0] : EMPTY_TREE;
-  const patch = await git(cwd, ['-c', 'core.quotePath=false', 'diff', '--text', '--unified=0', '--no-renames', '--no-ext-diff', base, sha, '--', path]);
-  const added = [];
-  let lineNo = 0;
-  let inHunk = false;
-  for (const line of patch.split('\n')) {
-    const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-    if (hunk) {
-      lineNo = Number(hunk[1]);
-      inHunk = true;
-      continue;
+async function decodedAddedLines(cwd, baseText, text) {
+  const dir = mkdtempSync(join(tmpdir(), 'hygiene-diff-'));
+  try {
+    const before = join(dir, 'before.txt');
+    const after = join(dir, 'after.txt');
+    writeFileSync(before, baseText);
+    writeFileSync(after, text);
+    let patch;
+    try {
+      patch = await git(cwd, ['diff', '--no-index', '--unified=0', '--no-ext-diff', '--', before, after], { maxBuffer: DIFF_MAX_BUFFER });
+    } catch (error) {
+      if (!error || error.code !== 1 || typeof error.stdout !== 'string') return null;
+      patch = error.stdout;
     }
-    if (!inHunk) continue;
-    if (line.startsWith('+')) {
-      added.push(lineNo);
-      lineNo += 1;
-    } else if (!line.startsWith('-') && !line.startsWith('\\')) {
-      lineNo += 1;
+    const added = [];
+    let lineNo = 0;
+    let inHunk = false;
+    for (const line of patch.split('\n')) {
+      const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if (hunk) {
+        lineNo = Number(hunk[1]);
+        inHunk = true;
+        continue;
+      }
+      if (!inHunk) continue;
+      if (line.startsWith('+')) {
+        added.push(lineNo);
+        lineNo += 1;
+      } else if (!line.startsWith('-') && !line.startsWith('\\')) {
+        lineNo += 1;
+      }
     }
+    return added;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  return added;
+}
+
+async function decodedParentText(cwd, parent, path) {
+  let buf;
+  try {
+    buf = await git(cwd, ['show', `${parent}:${path}`], { encoding: 'buffer' });
+  } catch {
+    return '';
+  }
+  if (buf.length > BLOB_SIZE_CAP) return null;
+  return decodeTextBuffer(buf);
 }
 
 async function scanChangedBlobs(cwd, sha, parents, scannedPaths, opaquePaths, dev = false) {
@@ -384,11 +411,14 @@ async function scanChangedBlobs(cwd, sha, parents, scannedPaths, opaquePaths, de
     } catch {
       continue;
     }
-    if (buf.length > 64 * 1024 * 1024) continue;
+    if (buf.length > BLOB_SIZE_CAP) continue;
     const text = decodeTextBuffer(buf);
     if (text === null) continue;
+    const baseText = parents.length > 0 ? await decodedParentText(cwd, parents[0], path) : '';
+    const added = baseText === null ? null : await decodedAddedLines(cwd, baseText, text);
     const lines = text.split('\n');
-    for (const lineNo of await addedLineNumbers(cwd, sha, parents, path)) {
+    const lineNumbers = added ?? lines.map((_, i) => i + 1);
+    for (const lineNo of lineNumbers) {
       const line = lines[lineNo - 1];
       if (line === undefined) continue;
       out.push(...scanText(path, line, dev).map((v) => ({ ...v, line: lineNo })));
