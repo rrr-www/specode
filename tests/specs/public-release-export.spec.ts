@@ -404,6 +404,64 @@ describe('pre-push hygiene hook', () => {
     expect(result.status).toBe(0);
   });
 
+  it('does not rescan history that already sits on the remote default branch when main is merged into a pushed branch', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    // A trailer that would fail the scan — but the commit is already public on main.
+    git(seed, ['commit', '-qm', 'chore: published trailer', '--allow-empty', '-m', 'Co-authored-by: legacy <' + 'a@' + 'example.invalid' + '>']);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    git(source, ['remote', 'rename', 'origin', 'release']);
+    // feature branched before the flagged commit, published once, then merges main.
+    git(source, ['checkout', '-qb', 'feature', 'HEAD~1']);
+    writeFileSync(join(source, 'feature.txt'), 'feature work\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: feature work']);
+    const first = git(source, ['rev-parse', 'HEAD']).trim();
+    git(source, ['push', '-q', 'release', 'feature']);
+    git(source, ['merge', '-qm', 'merge release/main into feature', 'release/main']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${first}\n`;
+    const result = runHook(source, input);
+    expect(result.status).toBe(0);
+  });
+
+  it('still rejects a new offending commit pushed on top of a merge of remote history', () => {
+    const remote = makeBareRemote();
+    const seed = makeSource(false);
+    git(seed, ['commit', '-qm', 'chore: published trailer', '--allow-empty', '-m', 'Co-authored-by: legacy <' + 'a@' + 'example.invalid' + '>']);
+    git(seed, ['remote', 'add', 'release', remote]);
+    git(seed, ['push', '-q', 'release', 'HEAD:main']);
+
+    const source = mkdtempSync(join(tmpdir(), 'specode-hook-clone-'));
+    cleanups.push(source);
+    execFileSync('git', ['clone', '-q', remote, source], { shell: false });
+    git(source, ['config', 'user.email', 't@t.dev']);
+    git(source, ['config', 'user.name', 't']);
+    git(source, ['remote', 'rename', 'origin', 'release']);
+    git(source, ['checkout', '-qb', 'feature', 'HEAD~1']);
+    writeFileSync(join(source, 'feature.txt'), 'feature work\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-qm', 'chore: feature work']);
+    const first = git(source, ['rev-parse', 'HEAD']).trim();
+    git(source, ['push', '-q', 'release', 'feature']);
+    git(source, ['merge', '-qm', 'merge release/main into feature', 'release/main']);
+    // A bad commit on top of the merge must still fail — the baseline skips
+    // only what the remote already has, never what the push newly adds.
+    git(source, ['commit', '-qm', 'chore: leak on top', '--allow-empty', '-m', 'Co-authored-by: leak <' + 'b@' + 'example.invalid' + '>']);
+    const head = git(source, ['rev-parse', 'HEAD']).trim();
+    const input = `refs/heads/feature ${head} refs/heads/feature ${first}\n`;
+    const result = runHook(source, input);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('PUBLIC_HYGIENE_EMAIL');
+  });
+
   it('treats the push as public when any configured push target is a public remote', () => {
     const privateRemote = makeBareRemote();
     const publicRemote = mkdtempSync(join(tmpdir(), 'specode-public-remote-'));

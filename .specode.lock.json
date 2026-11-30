@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-11-30T07:11:51.503Z",
-  "reason": "merge main (PR #11: .github/** tier2 + governance): relock over the combined spec set",
+  "lockedAt": "2026-11-30T07:18:06.741Z",
+  "reason": "pre-push hook spec: a merge of already-public main must not re-scan those commits, but new commits on top must still fail",
   "files": {
     "AGENTS.md": {
       "sha256": "343f779712834dad922614cd509d6314e1770ac2c24061897b2e444dd4f2e041",
@@ -661,9 +661,9 @@
       "testCount": 36
     },
     "tests/specs/public-release-export.spec.ts": {
-      "sha256": "94674d1242af0b3055ca6cc377f1bfafed0aeadfab5073951a904aeac4a67ac6",
-      "lines": 572,
-      "testCount": 27
+      "sha256": "915eedcfff2052a1c30a7d6e9cdc5cdc3ef4c6f9916a9537c1085edcac6a1b6a",
+      "lines": 630,
+      "testCount": 29
     },
     "tests/specs/publish-workflow.spec.ts": {
       "sha256": "d3f9702c7d4dcbe69091e4740e5ca2b1cd42fe544caaedcf552dfe74b74add4f",
