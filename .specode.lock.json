@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-12-01T05:51:31.356Z",
-  "reason": "newline-path spec cases are POSIX-only",
+  "lockedAt": "2026-12-01T05:59:35.590Z",
+  "reason": "retry Windows temp-dir cleanup in deep-path spec",
   "files": {
     "AGENTS.md": {
       "sha256": "0e285f8dea6ee1021de88b81bc5b23b99236195ade06962fea6506ead23beaa0",
@@ -371,8 +371,8 @@
       "testCount": 35
     },
     "tests/specs/deep-path-fixes.spec.ts": {
-      "sha256": "2ad531d79f0ae0ec76b6f9e323d36d23f0cfea624571d0fd8ea3edc4c9269ac5",
-      "lines": 321,
+      "sha256": "2ef16e1348a6b0ad6e3c8947950f81788902cd853b1acd0a69da8d88165caae7",
+      "lines": 322,
       "testCount": 24
     },
     "tests/specs/deep-path-hardening.spec.ts": {

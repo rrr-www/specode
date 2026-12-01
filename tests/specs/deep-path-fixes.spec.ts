@@ -9,7 +9,7 @@ import * as fc from 'fast-check';
 import picomatch from 'picomatch';
 import { parse as parseYaml } from 'yaml';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { errorOutcome, failureFromError, toFailure } from '../../src/cli/errors.js';
@@ -31,10 +31,11 @@ import type { BoundaryRule, SpecodeConfig } from '../../src/domain/config.js';
 import { toPosixPath } from '../../src/domain/types.js';
 import type { CommitSha } from '../../src/domain/sha-discipline.js';
 import { tier0AutomergeYml } from '../../src/templates/workflow.js';
+import { rmDirRetry } from './rm-retry.js';
 
 const dirs: string[] = [];
-afterEach(() => {
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+afterEach(async () => {
+  for (const d of dirs.splice(0)) await rmDirRetry(d);
 });
 
 function repo(yaml: string, init = true): string {
