@@ -17,17 +17,17 @@ export interface WatchProject {
   onTestsRerun(cb: (specs: readonly WatchSpec[]) => void | Promise<void>): void;
 }
 
+function runNodeScript(name: string): void {
+  execFileSync(process.execPath, [join(ROOT, 'scripts', name)], {
+    cwd: ROOT,
+    shell: false,
+    stdio: 'inherit',
+  });
+}
+
 function buildCli(): void {
-  // postbuild copies the templates init deploys next to the bundle; without
-  // them every `init` in a fresh checkout dies with UNEXPECTED_ERROR. npm's
-  // own `build` lifecycle runs it automatically — this direct invocation does not.
-  for (const script of ['build.mjs', 'postbuild.mjs']) {
-    execFileSync(process.execPath, [join(ROOT, 'scripts', script)], {
-      cwd: ROOT,
-      shell: false,
-      stdio: 'inherit',
-    });
-  }
+  runNodeScript('build.mjs');
+  runNodeScript('postbuild.mjs');
 }
 
 /** Replace the bundle with a stub that fails every run: a stale CLI must never pass a rerun. */

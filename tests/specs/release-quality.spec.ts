@@ -127,6 +127,8 @@ describe('release quality gates', () => {
     const setup = readFileSync('tests/e2e/global-setup.ts', 'utf8');
     expect(setup).toContain('project.onTestsRerun');
     expect(setup).toContain('buildCli');
+    expect(setup).toMatch(/build\.mjs/);
+    expect(setup).toMatch(/postbuild\.mjs/);
     expect(setup).toContain('catch');
     expect(setup).toMatch(/writeFileSync\(CLI/);
   });

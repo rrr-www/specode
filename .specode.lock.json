@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "lockedAt": "2026-12-01T05:48:48.926Z",
+  "lockedAt": "2026-12-01T05:51:31.356Z",
   "reason": "newline-path spec cases are POSIX-only",
   "files": {
     "AGENTS.md": {
@@ -38,7 +38,7 @@
       "testCount": 46
     },
     "tests/e2e/global-setup.ts": {
-      "sha256": "2bd8252d566655e225e44e5e1cb314ad511c36627296b18242f30accab679279",
+      "sha256": "44ebe49d4b00a646f2c3208e5b48e341e6ca402e7c738662708fb4bbf661082c",
       "lines": 50,
       "testCount": 0
     },
@@ -766,8 +766,8 @@
       "testCount": 12
     },
     "tests/specs/release-quality.spec.ts": {
-      "sha256": "c68017ca17d71e5d1f9d7f51331762203f070d87a5189bfa8b47b74ebb80e95d",
-      "lines": 167,
+      "sha256": "daf110edb35bd787dfb40e809da09dfc6f32878c761189fb1e7d3715cd7e8d29",
+      "lines": 169,
       "testCount": 12
     },
     "tests/specs/remediate-ack-scope.spec.ts": {
