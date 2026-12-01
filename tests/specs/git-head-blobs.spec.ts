@@ -100,12 +100,14 @@ describe('readFilesAtHead', () => {
     write(repo, 'src/empty.ts', '');
     write(repo, 'src/dir/inner.ts', 'export const inner = 1;\n');
     git(repo, ['add', '-A']);
-    // Windows cannot create a newline in a filesystem name, but git can
-    // carry one in the index/tree — and the batch protocol fallback is
-    // exactly a git-path concern. Write the blob straight into the index so
-    // the edge case stays executable on every platform.
-    const nlBlob = gitInput(repo, ['hash-object', '-w', '--stdin'], 'export const nl = 1;\n').trim();
-    git(repo, ['update-index', '--add', '--cacheinfo', `100644,${nlBlob},bad\nname.ts`]);
+    // Windows cannot create a newline in a filesystem name, and git for
+    // Windows refuses the path even in the index — so the edge case cannot
+    // exist in a Windows-created repo. On POSIX write the blob straight into
+    // the index (no worktree file needed) to keep the case executable there.
+    if (POSIX) {
+      const nlBlob = gitInput(repo, ['hash-object', '-w', '--stdin'], 'export const nl = 1;\n').trim();
+      git(repo, ['update-index', '--add', '--cacheinfo', `100644,${nlBlob},bad\nname.ts`]);
+    }
     git(repo, ['commit', '-qm', 'init']);
     // A tracked blob whose HEAD content differs from the worktree.
     write(repo, 'src/a.ts', 'export const a = 99;\n');
@@ -129,16 +131,18 @@ describe('readFilesAtHead', () => {
   });
 
   it('a path containing a newline is still read (per-file fallback)', async () => {
+    if (!POSIX) return; // git for Windows refuses newline paths even in the index
     const texts = await readFilesAtHead(repo, ['bad\nname.ts']);
     expect(texts.get('bad\nname.ts')).toBe('export const nl = 1;\n');
   });
 
   it('blobs over one chunk fall back to per-file reads, content intact', async () => {
-    const rels = ['src/a.ts', 'src/dir/inner.ts', 'bad\nname.ts'];
+    const nl = POSIX ? 'bad\nname.ts' : 'src/empty.ts';
+    const rels = ['src/a.ts', 'src/dir/inner.ts', nl];
     const texts = await readFilesAtHead(repo, rels, { chunkBytes: 1 });
     expect(texts.get('src/a.ts')).toBe('export const a = 1;\nexport const b = 2;\n');
     expect(texts.get('src/dir/inner.ts')).toBe('export const inner = 1;\n');
-    expect(texts.get('bad\nname.ts')).toBe('export const nl = 1;\n');
+    expect(texts.get(nl)).toBe(POSIX ? 'export const nl = 1;\n' : '');
   });
 
   it('a specode root below the work-tree top resolves ./-relative paths', async () => {

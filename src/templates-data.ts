@@ -9,10 +9,10 @@
 
 import { readFileSync } from 'node:fs';
 
-/** Text of one bundled template (e.g. 'specode.yml', 'skills/specode-frame.md'). */
+/** Text of one bundled template (e.g. 'specode.yml', 'skills/specode-frame.md'). LF-normalized: a CRLF checkout (Windows autocrlf) must not leak into the files init installs. */
 export function templateText(name: string): string {
   try {
-    return readFileSync(new URL(`./templates/${name}`, import.meta.url), 'utf8');
+    return readFileSync(new URL(`./templates/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   } catch {
     throw new Error(
       `template "${name}" is missing next to the CLI — reinstall specode or restore the templates directory that ships alongside the bundle.`,

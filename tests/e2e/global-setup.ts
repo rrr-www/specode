@@ -18,11 +18,16 @@ export interface WatchProject {
 }
 
 function buildCli(): void {
-  execFileSync(process.execPath, [join(ROOT, 'scripts', 'build.mjs')], {
-    cwd: ROOT,
-    shell: false,
-    stdio: 'inherit',
-  });
+  // postbuild copies the templates init deploys next to the bundle; without
+  // them every `init` in a fresh checkout dies with UNEXPECTED_ERROR. npm's
+  // own `build` lifecycle runs it automatically — this direct invocation does not.
+  for (const script of ['build.mjs', 'postbuild.mjs']) {
+    execFileSync(process.execPath, [join(ROOT, 'scripts', script)], {
+      cwd: ROOT,
+      shell: false,
+      stdio: 'inherit',
+    });
+  }
 }
 
 /** Replace the bundle with a stub that fails every run: a stale CLI must never pass a rerun. */

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "lockedAt": "2026-12-01T05:19:17.893Z",
-  "reason": "keep the stop-hook shell spec executable on Windows",
+  "lockedAt": "2026-12-01T05:48:48.926Z",
+  "reason": "newline-path spec cases are POSIX-only",
   "files": {
     "AGENTS.md": {
       "sha256": "0e285f8dea6ee1021de88b81bc5b23b99236195ade06962fea6506ead23beaa0",
@@ -38,8 +38,8 @@
       "testCount": 46
     },
     "tests/e2e/global-setup.ts": {
-      "sha256": "dcaafab2c4785f83ef7be10107e1ef8101a170f4cd4360db21db1f79c3a25e2a",
-      "lines": 45,
+      "sha256": "2bd8252d566655e225e44e5e1cb314ad511c36627296b18242f30accab679279",
+      "lines": 50,
       "testCount": 0
     },
     "tests/e2e/hook.e2e.test.ts": {
@@ -571,8 +571,8 @@
       "testCount": 22
     },
     "tests/specs/git-head-blobs.spec.ts": {
-      "sha256": "df851803ff9aec7032291ad86f5c90cec685965ef9843c035c5d679bece7fae5",
-      "lines": 217,
+      "sha256": "13bd36fc97f6642acaa45ac9db0343feca8ff4bb3cbc8afa0ecd36cddf98e077",
+      "lines": 221,
       "testCount": 8
     },
     "tests/specs/git-repo.ts": {
