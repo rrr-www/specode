@@ -359,7 +359,7 @@ describe('specode gc never follows a symlinked state file', () => {
     put(repo.dir, { '.specode/remediate.json': remediateJson(repo.head) });
     const { result } = await cmdGc({ cwd: repo.dir });
     const rem = (result?.findings ?? []).filter((f) => f.subject === '.specode/remediate.json');
-    expect(rem.map((f) => f.message)).toEqual(['1 remediation attempt(s) left unfinished']);
+    expect(rem.map((f) => f.message)).toEqual(['1 remediation attempt left unfinished']);
   });
 });
 

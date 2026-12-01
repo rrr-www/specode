@@ -1,0 +1,28 @@
+name: specode-merge-queue
+
+on:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+  pull-requests: read    # the queued PR's `spec-change-approved` label
+
+jobs:
+  specode-merge-queue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The base is the merge group's own base SHA: the diff is the queued PR
+      # alone, which is the only diff its approval label is applied to.
+      - name: specode ci (full tree)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: npx -y specode@latest ci --no-llm --all --base "${BASE_SHA}"

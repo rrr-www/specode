@@ -14,6 +14,8 @@ import type { Locale } from '../domain/locale.js';
 export interface RenderCtx {
   readonly json: boolean;
   readonly color: boolean;
+  /** Machine format beyond the json envelope; today only 'sarif' on check. */
+  readonly format?: 'json' | 'sarif';
   /** Language of text output (default English); `--json` is never localized. */
   readonly locale?: Locale;
 }
@@ -27,6 +29,8 @@ export interface Rendered {
 /** How one command's successful result is shown. */
 export interface View<T> {
   json(r: T): string;
+  /** SARIF 2.1.0 rendering — present only on views that support --format sarif. */
+  sarif?(r: T): string;
   text(r: T, color: boolean, locale?: Locale): { stdout?: string; stderr?: string };
   exitCode(r: T): number;
 }
@@ -65,6 +69,9 @@ export async function runView<T>(
   }
   if (outcome.result === undefined) return renderFailure(command, toFailure(command, outcome), ctx);
   const r = outcome.result;
+  if (ctx.format === 'sarif' && view.sarif !== undefined) {
+    return { code: view.exitCode(r), stdout: view.sarif(r), stderr: '' };
+  }
   if (ctx.json) return { code: view.exitCode(r), stdout: view.json(r), stderr: '' };
   const out = view.text(r, ctx.color, ctx.locale ?? 'en');
   return { code: view.exitCode(r), stdout: out.stdout ?? '', stderr: out.stderr ?? '' };

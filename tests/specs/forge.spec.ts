@@ -13,7 +13,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseConfig } from '../../src/domain/config.js';
@@ -181,6 +181,50 @@ describe('cmdCi with forge none', () => {
     // Even with a token in env, forge none makes no remote call.
     const { result } = await quiet(() => cmdCi({ cwd: repo }, { env: { SPECODE_FORGE: 'none', GITHUB_TOKEN: 'leak-check' }, fetchFn: noFetch }));
     expect(result?.exitCode).toBe(0);
+  });
+
+  it('on GitHub Actions, config forge none still uses the event SHAs but writes no summary or step outputs', async () => {
+    // Publishing is disabled, but the event's base SHA is a security input:
+    // a PR-controlled `forge: none` must never make the diff empty. No API
+    // call is needed for that — the payload already carries both SHAs.
+    const trustedBase = git(['rev-parse', 'HEAD']);
+    writeFileSync(join(repo, 'specode.yaml'), 'version: 1\nmode: enforce\nforge: none\nspecPaths: ["tests/**"]\ndecisionCard:\n  llm: false\n');
+    git(['add', 'specode.yaml']);
+    git(['commit', '-qm', 'pr-controlled forge config']);
+    const head = git(['rev-parse', 'HEAD']);
+    writeFileSync(
+      join(repo, 'event.json'),
+      JSON.stringify({ pull_request: { number: 1, base: { sha: trustedBase }, head: { sha: head } } }),
+    );
+    const output = join(repo, 'github-output');
+    const summary = join(repo, 'github-summary');
+    writeFileSync(output, '');
+    writeFileSync(summary, '');
+    const { result, error } = await quiet(() =>
+      cmdCi(
+        { cwd: repo },
+        {
+          env: {
+            GITHUB_ACTIONS: 'true',
+            GITHUB_EVENT_PATH: join(repo, 'event.json'),
+            GITHUB_OUTPUT: output,
+            GITHUB_STEP_SUMMARY: summary,
+            GITHUB_TOKEN: 'leak-check',
+            GITHUB_REPOSITORY: 'o/r',
+          },
+          fetchFn: noFetch,
+        },
+      ),
+    );
+    expect(error).toBeUndefined();
+    expect(result?.baseRef).toBe(trustedBase);
+    expect(result?.certifiedSha).toBe(head);
+    expect(result?.exitCode).toBe(1);
+    expect(result?.violations.some((v) => v.file === 'specode.yaml' && 'kind' in v && v.kind === 'governance')).toBe(true);
+    expect(result?.comment).toBe('skipped');
+    expect(result?.commitStatus).toBe('skipped');
+    expect(readFileSync(output, 'utf8')).toBe('');
+    expect(readFileSync(summary, 'utf8')).toBe('');
   });
 });
 

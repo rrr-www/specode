@@ -8,6 +8,7 @@ import picomatch from 'picomatch';
 import { comparePaths, toPosixPath } from './types.js';
 import type { PosixPath, Violation } from './types.js';
 import { isTestFilePath } from './change-insights.js';
+import { plural } from './plural.js';
 import { specGlobs } from './config.js';
 import type { SpecodeConfig } from './config.js';
 import type { SpecLockManifest } from './spec-lock.js';
@@ -136,7 +137,7 @@ export function collectEntropy(input: GcInput): GcFinding[] {
       mkFinding(
         'spec_uncovered',
         'specPaths',
-        `${uncovered.length} spec-looking file(s) are not covered by specPaths: ${sample}${rest}`,
+        `${plural(uncovered.length, 'spec-looking file')} not covered by specPaths: ${sample}${rest}`,
         'A file that looks like a spec but sits outside specPaths is never spec-locked — silent edits to it are invisible.',
         'Cover these files with a glob in specPaths in specode.yaml, or rename them so they no longer look like spec files.',
         toPosixPath('specode.yaml'),
@@ -204,7 +205,7 @@ export function collectEntropy(input: GcInput): GcFinding[] {
       mkFinding(
         'stale_state',
         '.specode/remediate.json',
-        `${state.remediation.attempts.length} remediation attempt(s) left unfinished`,
+        `${plural(state.remediation.attempts.length, 'remediation attempt')} left unfinished`,
         'Leftover loop state means a remediation never converged — the circuit breaker memory blocks future retries.',
         'Resolve the underlying violations, or delete .specode/remediate.json to reset the loop.',
         toPosixPath('.specode/remediate.json'),

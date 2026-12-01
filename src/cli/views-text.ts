@@ -4,6 +4,7 @@
  */
 
 import type { Locale } from '../domain/locale.js';
+import { plural } from '../domain/plural.js';
 
 export interface CoreText {
   readonly initDone: (mode: string) => string;
@@ -11,6 +12,8 @@ export interface CoreText {
   readonly next: string;
   readonly nextLocked: (check: string, lock: string) => string;
   readonly nextUnlocked: (check: string, lock: string) => string;
+  readonly nextHelp: (help: string) => string;
+  readonly nextExample: string;
   readonly lockWritten: (path: string, files: number, tests: number, delta: string) => string;
   readonly lockDelta: (added: number, removed: number, changed: number) => string;
   readonly lockEmpty: string;
@@ -41,20 +44,22 @@ const EN: CoreText = {
   next: 'Next',
   nextLocked: (check, lock) => `run ${check} (specs are already locked — re-run ${lock} after adding spec files)`,
   nextUnlocked: (check, lock) => `run ${lock} then ${check}`,
-  lockWritten: (path, files, tests, delta) => `${path} written — ${files} spec file(s), ${tests} test(s)${delta}`,
+  nextHelp: (help) => `${help} shows the options and examples for one command`,
+  nextExample: 'learn the core loop in a five-minute tour: open specode-demo/README.md',
+  lockWritten: (path, files, tests, delta) => `${path} written — ${plural(files, 'spec file')}, ${plural(tests, 'test')}${delta}`,
   lockDelta: (a, r, c) => ` (+${a} / -${r} / ~${c})`,
   lockEmpty: '  No spec files matched — check that specPaths in specode.yaml matches your spec/test files.\n',
-  checkPassed: (tier, files, ms) => `specode check passed — tier ${tier}, ${files} file(s), ${ms}ms`,
+  checkPassed: (tier, files, ms) => `specode check passed — tier ${tier}, ${plural(files, 'file')}, ${ms}ms`,
   observeSuffix: ' (mode=observe)',
-  checkFailed: (n, tier, ms) => `specode check — ${n} violation(s) [tier ${tier}, ${ms}ms]`,
+  checkFailed: (n, tier, ms) => `specode check — ${plural(n, 'violation')} [tier ${tier}, ${ms}ms]`,
   observeNonBlocking: 'mode=observe → violations reported but not blocking (exit 0)',
   observeGovernance: 'mode=observe → governance violations block regardless of mode (exit 1)',
   cardWritten: (path, verdict) => `decision card → ${path} (${verdict})`,
   ciSummary: (r) =>
     `specode ci — verdict ${r.verdict}, state: ${r.state}, comment: ${r.comment}, spec-change allowed: ${r.allowSpecChange}, ` +
     `base: ${r.baseRef ?? '(working tree vs HEAD)'}, certified: ${r.certifiedSha ?? '(HEAD)'}` +
-    (r.warnings > 0 ? `, ${r.warnings} warning(s)` : ''),
-  weakeningNotice: (n) => `spec weakening (advisory, not a violation) — ${n} signal(s) in the changed spec files:`,
+    (r.warnings > 0 ? `, ${plural(r.warnings, 'warning')}` : ''),
+  weakeningNotice: (n) => `spec weakening (advisory, not a violation) — ${plural(n, 'signal')} in the changed spec files:`,
   weakeningMore: (n) => `… and ${n} more (see \`specode check --json\`)`,
 };
 
@@ -66,6 +71,8 @@ const JA: CoreText = {
   next: '次の手順',
   nextLocked: (check, lock) => `${check} を実行してください（仕様ファイルはロック済みです。仕様ファイルを追加したら ${lock} を実行し直してください）`,
   nextUnlocked: (check, lock) => `${lock} を実行してから、${check} を実行してください`,
+  nextHelp: (help) => `${help} でコマンドごとのオプションと例を確認できます`,
+  nextExample: '5分のツアーで基本のループを体験できます: specode-demo/README.md を開いてください',
   lockWritten: (path, files, tests, delta) => `${path} を書き込みました（仕様ファイル ${files} 件、テスト ${tests} 件${delta}）`,
   lockDelta: (a, r, c) => `。追加 ${a}・削除 ${r}・変更 ${c}`,
   lockEmpty: '  仕様ファイルが1つも見つかりません。specode.yaml の specPaths が仕様・テストのファイルに一致しているか確認してください。\n',

@@ -164,6 +164,30 @@ describe('installAgentInstructions', () => {
     expect(readFileSync(join(d, 'AGENTS.md'), 'utf8')).toBe('x <!-- specode:agent-instructions:v1 --> open');
   });
 
+  it('preserves CRLF bytes outside the managed block', async () => {
+    const d = repo();
+    const original = '# agents\r\n\r\nKeep this line ending.\r\n';
+    writeFileSync(join(d, 'AGENTS.md'), original);
+    const r = await installAgentInstructions(d);
+    expect(r.written).toEqual(['AGENTS.md']);
+    const text = readFileSync(join(d, 'AGENTS.md'), 'utf8');
+    expect(text.startsWith(original)).toBe(true);
+    expect(text).toContain(AGENT_INSTRUCTION_BLOCK);
+  });
+
+  it('on an existing specode project, --with-instructions without --force updates only instruction files', async () => {
+    const d = repo();
+    const config = 'version: 1\nmode: enforce\nspecPaths: ["custom/**"]\n';
+    writeFileSync(join(d, 'specode.yaml'), config);
+    writeFileSync(join(d, 'AGENTS.md'), '# agents\n');
+    const { result, error } = await cmdInit({ cwd: d, 'with-instructions': true });
+    expect(error).toBeUndefined();
+    expect(result?.written).toContain('AGENTS.md');
+    expect(result?.written).not.toContain('specode.yaml');
+    expect(result?.written).not.toContain('.specode.lock.json');
+    expect(readFileSync(join(d, 'specode.yaml'), 'utf8')).toBe(config);
+  });
+
   it('every known target is a POSIX repo-relative path', () => {
     for (const f of AGENT_INSTRUCTION_FILES) {
       expect(f).not.toContain('\\');

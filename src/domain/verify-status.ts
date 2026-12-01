@@ -7,6 +7,7 @@
 
 import type { CardVerdict } from './decision-card.js';
 import { LEGACY_VERIFY_STATUS_CONTEXT } from './legacy.js';
+import { plural } from './plural.js';
 import type { RiskTier } from './risk-tier.js';
 import type { CommitSha } from './sha-discipline.js';
 
@@ -46,7 +47,7 @@ export function verifyStatusFor(i: VerifyStatusInput): VerifyStatus {
   const ok = i.exitCode === 0 && i.certifiedSha !== null;
   const detail =
     i.violations > 0
-      ? `${i.violations} violation(s)${i.verdict === 'observe' ? ' (not enforced)' : ''}`
+      ? `${plural(i.violations, 'violation')}${i.verdict === 'observe' ? ' (not enforced)' : ''}`
       : i.certifiedSha !== null
         ? `certified ${i.certifiedSha.slice(0, 8)}`
         : 'commit not certified';

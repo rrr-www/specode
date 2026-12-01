@@ -102,6 +102,50 @@ bot のコメントが溜まらないようにします。先頭20件のスレ�
 例:
   specode resolve-threads --repo octo/repo --pr 42`,
 
+  impact: `specode impact — 変更の影響範囲を決定的に計算（deep path）
+
+使い方: specode impact [--base <git-ref>] [<対象...>]
+
+  <対象...>           追跡するファイル（specode ルートからの相対パス）。
+                      省略すると diff の変更ファイルを追跡する
+  --base <git-ref>    この ref とのマージベースで diff を取る
+
+check と同じ解決規則（拡張子省略、.js→.ts、index / __init__、Python の
+メンバーサブモジュール）でリポジトリの import グラフを組み、変更ファイルを
+取り込んでいる側（直接の import 元と推移的な依存先）を報告します。
+パッケージや node: 組み込みは枝を作りません。
+参考情報のみ: diff を失敗させることはありません。
+
+終了コード: 0 常に（レポートが出た場合）· 2 エラー
+
+例:
+  specode impact                 未コミット変更の依存先
+  specode impact src/a.ts        src/a.ts を変えると誰が壊れるか
+  specode impact --base main     PR 全体の影響範囲`,
+
+  describe: `specode describe — 仕様の文書・リポジトリ概要を作る（参考情報）
+
+使い方: specode describe [--no-llm] [対象...]
+
+  [対象...]   specode のルートからの相対パス・ディレクトリ・glob。
+              省略すると概要モード: ディレクトリの木にファイル数、
+              specPaths のカバレッジ、最上位 riskTier を付記する
+  --no-llm    LLM を使わず、決定的な骨格だけを出力する
+
+対象を指定すると Description 節（エクスポート宣言と判断点）と Spec
+ドラフト節（検証済みの file:line 引用つき仕様候補）からなる Markdown
+を標準出力に出します。対象なしでは Overview を出します。概要モードは
+ファイルの中身を読まず、LLM にもディレクトリとファイル名だけを渡します。
+ファイルは何も書き込みません。
+
+終了コード: 0 文書を出力 · 2 エラー（DESCRIBE_NO_TARGET、設定）
+
+例:
+  specode describe                         リポジトリの概要（木 + カバレッジ + tier）
+  specode describe .                       全ファイルを詳細表示
+  specode describe src/price.ts            1ファイルだけ
+  specode describe "src/**" --json         src/ 全部を機械可読で`,
+
   learn: `specode learn — revert・hotfix の履歴から再発防止案を作る
 
 使い方: specode learn [--max <数>] [--open-issues [--repo <owner/repo>]]
@@ -190,4 +234,22 @@ riskTiers の glob、ロックにない仕様ファイル、specPaths から外�
   specode completion bash >> ~/.bashrc
   specode completion zsh > "\${fpath[1]}/_specode" && compinit
   specode completion fish > ~/.config/fish/completions/specode.fish`,
+
+  schema: `specode schema — specode の文書の JSON Schema を出力する
+
+使い方: specode schema <config|lock|json>
+
+  config    specode.yaml — エディタの検証・補完に使えます
+  lock      .specode.lock.json — spec マニフェストの形式
+  json      各コマンド共通の --json エンベロープ
+
+スキーマは specode 自身の zod 契約から生成するので、このバージョンと
+常に一致します。出力はどのモードでも JSON 文書そのものです。
+
+終了コード: 0 スキーマを出力 · 2 文書名がない・未対応
+
+例:
+  specode schema config > specode.schema.json
+  specode schema json | jq .properties`,
 };
+

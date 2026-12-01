@@ -82,6 +82,7 @@ export function buildCardInput(
     durationMs: pipeline.durationMs,
     remediation: extras.remediation ?? null,
     specWeakening: pipeline.specWeakening ?? null,
+    ...(pipeline.docRefs === undefined ? {} : { docRefs: pipeline.docRefs }),
     insights: analyzeChanges(pipeline.diff.files as readonly ChangedFile[], specMatcher(pipeline.config)),
     ...(extras.audit !== undefined ? { audit: extras.audit, checkedSha: pipeline.headSha } : {}),
   };

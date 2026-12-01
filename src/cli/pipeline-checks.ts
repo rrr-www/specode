@@ -10,6 +10,7 @@ import { isTestFilePath } from '../domain/change-insights.js';
 import { evaluateRiskTierForChanges, fileTier } from '../domain/risk-tier.js';
 import { checkSpecSeparation, specChangeSets } from '../domain/spec-separation.js';
 import { detectEscapeHatches } from '../domain/escape-hatch.js';
+import { detectSlop } from '../domain/slop.js';
 import { checkGovernanceChanges } from '../domain/spec-lock.js';
 import type { SpecLockResult } from '../domain/spec-lock.js';
 import { verifyShaDiscipline } from '../domain/sha-discipline.js';
@@ -22,6 +23,7 @@ import { toPosixPath } from '../domain/types.js';
 import type { Violation } from '../domain/types.js';
 import { buildSpecEntries, readRepoFile, verifyReportSources } from './pipeline-io.js';
 import { collectBoundaryViolations, lineCountsFor } from './pipeline-diff.js';
+import { checkDocLinkFiles } from './pipeline-doclinks.js';
 import { configHintArg } from './config-hint.js';
 import { specLockFor } from './pipeline-guards.js';
 import type { PipelineInputs } from './pipeline-load.js';
@@ -32,6 +34,7 @@ export type PipelineChecks = Pick<
   PipelineResult,
   | 'risk'
   | 'escapeViolations'
+  | 'slopViolations'
   | 'boundaryViolations'
   | 'evidenceViolations'
   | 'specSeparationViolations'
@@ -45,6 +48,8 @@ export type PipelineChecks = Pick<
   | 'sha'
   | 'fileLineCounts'
   | 'mutationSourceMatches'
+  | 'docLinkViolations'
+  | 'docRefs'
 > & { readonly violations: readonly Violation[] };
 
 export async function evaluateChecks(inputs: PipelineInputs, opts: PipelineOptions): Promise<PipelineChecks> {
@@ -62,6 +67,10 @@ export async function evaluateChecks(inputs: PipelineInputs, opts: PipelineOptio
   const escapeViolations = detectEscapeHatches(diff, {
     languages: config.escapeHatches.languages,
     rules: config.escapeHatches.rules,
+  });
+  const slopViolations = detectSlop(diff, {
+    languages: config.slop.languages,
+    rules: config.slop.rules,
   });
   const boundaryViolations = await collectBoundaryViolations(
     root,
@@ -147,20 +156,36 @@ export async function evaluateChecks(inputs: PipelineInputs, opts: PipelineOptio
     withCard && mutationReport?.sources !== undefined
       ? await verifyReportSources(root, mutationReport.sources)
       : undefined;
-  // Malformed records are reported next to the gate's verdict on the valid ones.
-  const evidenceViolations = evaluateEvidenceGate(evidence, headSha, config.evidence, undefined, configHintArg(opts.cwd, opts.configPath));
+  // Malformed records are reported next to the gate's verdict on the valid
+  // ones. `requiredWhen` rules fire on either side of a rename.
+  const evidenceViolations = evaluateEvidenceGate(
+    evidence,
+    headSha,
+    config.evidence,
+    diff.files.flatMap((f) => (f.oldPath === undefined ? [f.path] : [f.path, f.oldPath])),
+    undefined,
+    configHintArg(opts.cwd, opts.configPath),
+  );
+
+  const docLink =
+    config.docLinks === undefined
+      ? { violations: [], links: [] }
+      : await checkDocLinkFiles(root, config.docLinks.paths, listing.all);
 
   const violations: Violation[] = [
     ...(specLock?.violations ?? []),
     ...escapeViolations,
+    ...slopViolations,
     ...boundaryViolations,
     ...evidenceViolations,
     ...specSeparationViolations,
+    ...docLink.violations,
     ...sha.violations,
   ];
   return {
     risk,
     escapeViolations,
+    slopViolations,
     boundaryViolations,
     evidenceViolations,
     specSeparationViolations,
@@ -174,6 +199,8 @@ export async function evaluateChecks(inputs: PipelineInputs, opts: PipelineOptio
     sha,
     fileLineCounts,
     mutationSourceMatches,
+    docLinkViolations: docLink.violations,
+    docRefs: docLink.links,
     violations,
   };
 }

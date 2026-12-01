@@ -9,6 +9,7 @@
 
 import type { AuditFile } from './audit.js';
 import type { ChangeInsights } from './change-insights.js';
+import type { DocRef } from './doc-link.js';
 import type { SpecWeakeningReport } from './spec-weakening.js';
 export { extractAddedTestNames } from './added-test-names.js';
 import type { PosixPath, Violation } from './types.js';
@@ -113,6 +114,8 @@ export interface DecisionCardInput {
   readonly locale?: Locale;
   /** Optional advisory spec-weakening signals (null / absent = no spec file changed). */
   readonly specWeakening?: SpecWeakeningReport | null;
+  /** Optional verified doc→code references (`docLinks`); absent = not computed. */
+  readonly docRefs?: readonly DocRef[];
 }
 
 export type CardVerdict = 'pass' | 'observe' | 'stale' | 'fail' | 'stuck';
@@ -130,10 +133,10 @@ export function extractCardSha(markdown: string): CommitSha | null {
  * Verify each LLM citation: file must be among changed files and line must be
  * within the file's real line count. Unverifiable items get verified:false.
  */
-export function verifyCitations(
-  items: readonly LlmSpecItem[],
+export function verifyCitations<T extends { readonly file: PosixPath; readonly line: number; readonly verified?: boolean }>(
+  items: readonly T[],
   fileLineCounts: ReadonlyMap<string, number>,
-): LlmSpecItem[] {
+): (T & { readonly verified: boolean })[] {
   return items.map((it) => {
     const count = fileLineCounts.get(it.file as string);
     const verified = count !== undefined && it.line >= 1 && it.line <= count;

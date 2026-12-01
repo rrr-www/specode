@@ -8,8 +8,10 @@ import { z } from 'zod/v3';
 import { comparePaths, toPosixPath } from './types.js';
 import type { PosixPath, Violation } from './types.js';
 import type { CommitSha } from './sha-discipline.js';
-import { parseCommitSha, shortSha } from './sha-discipline.js';
+import { parseCommitSha } from './sha-discipline.js';
 import { evidenceCommandHint } from './evidence-hint.js';
+import { evaluateEvidence, requiredWhenKinds } from './evidence-gate.js';
+import type { RequiredWhenRule } from './evidence-gate.js';
 
 export const EVIDENCE_MAX_RECORDS = 100;
 
@@ -141,80 +143,8 @@ export function upsertEvidenceRecord(file: EvidenceFile, record: EvidenceRecord)
 }
 
 export { configFlag, evidenceCommandHint, shellQuote } from './evidence-hint.js';
-
-/**
- * The configured argv for `kind` (`evidence.commands.<kind>`), own keys only:
- * a kind such as `constructor` must never resolve to an inherited property.
- */
-export function expectedCommandFor(
-  commands: Readonly<Record<string, readonly string[]>>,
-  kind: string,
-): readonly string[] | undefined {
-  return Object.hasOwn(commands, kind) ? commands[kind] : undefined;
-}
-
-/** True when `actual` argv equals the configured `expected` argv exactly. */
-export function commandMatches(actual: readonly string[], expected: readonly string[]): boolean {
-  return actual.length === expected.length && actual.every((a, i) => a === expected[i]);
-}
-
-/**
- * Gate evaluation: each required kind needs a record that exists, exited 0,
- * was recorded at the current HEAD, and — when `expectedCommands` names an
- * argv for the kind — ran exactly that command. Non-required kinds are
- * informational and never produce violations. When `headSha` is null
- * (unborn repo) the freshness check is skipped, matching sha-discipline.
- */
-export function evaluateEvidence(
-  file: EvidenceFile | null,
-  headSha: CommitSha | null,
-  requiredKinds: readonly string[],
-  expectedCommands: Readonly<Record<string, readonly string[]>> = {},
-  configArg?: string,
-): Violation[] {
-  const violations: Violation[] = [];
-  for (const kind of requiredKinds) {
-    const record = file?.records.find((r) => r.kind === kind);
-    const expected = expectedCommandFor(expectedCommands, kind);
-    const hint = evidenceCommandHint(kind, expected, configArg);
-    if (record === undefined) {
-      violations.push({
-        code: 'EVIDENCE_MISSING',
-        message: `Required evidence kind '${kind}' has no record`,
-        why: 'A green check must prove the runtime gate actually ran — absent evidence can hide a skipped suite.',
-        fix: `Run \`${hint}\` to record a fresh run.`,
-      });
-      continue;
-    }
-    if (expected !== undefined && !commandMatches(record.command, expected)) {
-      violations.push({
-        code: 'EVIDENCE_COMMAND_MISMATCH',
-        message: `Evidence '${kind}' ran ${JSON.stringify(record.command)} but evidence.commands.${kind} is ${JSON.stringify(expected)}`,
-        why: 'Evidence only certifies the gate when it ran the configured command — any other command (even `true`) proves nothing.',
-        fix: `Run \`${hint}\`.`,
-      });
-      continue;
-    }
-    if (record.exitCode !== 0) {
-      violations.push({
-        code: 'EVIDENCE_FAILED',
-        message: `Evidence '${kind}' recorded a failing run (exit ${record.exitCode})`,
-        why: 'The recorded gate run did not pass, so it cannot certify this change.',
-        fix: `Fix the failure, then re-run \`${hint}\`.`,
-      });
-      continue;
-    }
-    if (headSha !== null && record.sha !== headSha) {
-      violations.push({
-        code: 'EVIDENCE_STALE',
-        message: `Evidence '${kind}' certifies ${shortSha(record.sha)} but HEAD is ${shortSha(headSha)}`,
-        why: 'Evidence recorded before the latest commits no longer proves the current tree works.',
-        fix: `Re-run \`${hint}\` at the current HEAD.`,
-      });
-    }
-  }
-  return violations;
-}
+export { commandMatches, evaluateEvidence, expectedCommandFor, requiredWhenKinds } from './evidence-gate.js';
+export type { RequiredWhenRule } from './evidence-gate.js';
 
 /**
  * The gate as `check` runs it: with required kinds, every rejected record is
@@ -224,14 +154,23 @@ export function evaluateEvidence(
 export function evaluateEvidenceGate(
   parsed: ParsedEvidenceFile | null,
   headSha: CommitSha | null,
-  gate: { readonly required: readonly string[]; readonly commands?: Readonly<Record<string, readonly string[]>> | undefined },
+  gate: {
+    readonly required: readonly string[];
+    readonly requiredWhen?: readonly RequiredWhenRule[];
+    readonly commands?: Readonly<Record<string, readonly string[]>> | undefined;
+  },
+  changedFiles: readonly string[] = [],
   path: PosixPath = toPosixPath('.specode/evidence.json'),
   configArg?: string,
 ): Violation[] {
-  if (gate.required.length === 0) return [];
+  const conditional = new Map(requiredWhenKinds(changedFiles, gate.requiredWhen ?? []));
+  // A kind already required flat is reported once, with the plain message.
+  for (const kind of gate.required) conditional.delete(kind);
+  const required = [...gate.required, ...conditional.keys()];
+  if (required.length === 0) return [];
   return [
     ...rejectedEvidenceViolations(parsed?.rejected ?? [], path, configArg),
-    ...evaluateEvidence(parsed?.file ?? null, headSha, gate.required, gate.commands ?? {}, configArg).map((v) => ({
+    ...evaluateEvidence(parsed?.file ?? null, headSha, required, gate.commands ?? {}, configArg, conditional).map((v) => ({
       ...v,
       // Kind-level finding: anchored at the evidence file it refers to.
       file: v.file ?? path,

@@ -6,6 +6,7 @@
 import type { z } from 'zod/v3';
 import { parseDocument } from 'yaml';
 import { at, err, ok, toPosixPath } from './types.js';
+import { noun } from './plural.js';
 import type { PosixPath, Result } from './types.js';
 import { configSchema } from './config-schema.js';
 import type { SpecodeConfig } from './config-schema.js';
@@ -17,8 +18,9 @@ export {
   languageSchema,
   llmLimitsSchema,
   riskTiersSchema,
+  slopRuleSchema,
 } from './config-schema.js';
-export type { BoundaryRule, SpecodeConfig, ConfigLanguage, EscapeHatchRule, RiskTiers } from './config-schema.js';
+export type { BoundaryRule, SpecodeConfig, ConfigLanguage, EscapeHatchRule, RiskTiers, SlopRule } from './config-schema.js';
 
 export interface ConfigIssue {
   readonly path: string;
@@ -36,7 +38,7 @@ function fixHintFor(issue: z.ZodIssue): string {
   const path = issue.path.join('.');
   if (issue.code === 'unrecognized_keys') {
     const where = path === '' ? '' : ` from \`${path}\``;
-    return `Remove the unknown key(s) ${issue.keys.map((k) => `"${k}"`).join(', ')}${where} — specode only accepts documented keys.`;
+    return `Remove the unknown ${noun(issue.keys.length, 'key')} ${issue.keys.map((k) => `"${k}"`).join(', ')}${where} — specode only accepts documented keys.`;
   }
   if (path === 'version') return 'Set `version: 1` — the only supported schema version.';
   if (path === 'mode') return 'Use `mode: observe` or `mode: enforce`.';
@@ -48,6 +50,7 @@ function fixHintFor(issue: z.ZodIssue): string {
   if (path.startsWith('riskTiers')) return 'Provide glob arrays under `riskTiers: { tier2: [], tier1: [], tier0: [] }`.';
   if (path.startsWith('boundaries')) return 'Use `boundaries: [{ name, from: [...globs], forbidImports: [...pkgs-or-globs], adr? }]`.';
   if (path.startsWith('escapeHatches')) return 'Use `escapeHatches: { languages: auto, rules: [type_bypass, lint_bypass, test_skip] }`.';
+  if (path.startsWith('slop')) return 'Use `slop: { languages: auto, rules: [debug_leftover, commented_out_code, swallowed_error, duplicate_added_block] }`.';
   if (path === 'remediation.maxAttempts') return 'Set `remediation.maxAttempts` to 1, 2, or 3 — the charter caps the auto-remediation loop at 3.';
   if (path.startsWith('remediation')) return 'Use `remediation: { maxAttempts: 3, maxEditsPerRun: 20 }` (maxAttempts ≤ 3).';
   if (path.startsWith('llm')) return 'Use `llm: { maxInputTokensPerCall, maxOutputTokensPerCall, maxCallsPerRun, maxTokensPerRun, maxCostUsdPerRun, inputCostPerMTokUsd, outputCostPerMTokUsd, maxFilesPerCall }` with non-negative numbers (all optional).';
@@ -132,6 +135,9 @@ export function validateConfigObject(raw: unknown): Result<SpecodeConfig, Config
       from: b.from.map((p) => toPosixPath(p) as string),
       forbidImports: b.forbidImports.map((p) => toPosixPath(p) as string),
     })),
+    ...(cfg.docLinks === undefined
+      ? {}
+      : { docLinks: { paths: cfg.docLinks.paths.map((p) => toPosixPath(p) as string) } }),
   };
   return ok(normalized);
 }

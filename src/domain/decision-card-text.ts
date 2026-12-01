@@ -9,7 +9,7 @@ import type { Locale } from './locale.js';
 
 export type CardVerdictKey = 'pass' | 'observe' | 'stale' | 'fail' | 'stuck';
 
-/** What a truncated list counts, e.g. "3 more file(s)". */
+/** What a truncated list counts, e.g. "3 more files". */
 export type ListKind =
   | 'items' | 'risks' | 'specFiles' | 'tests' | 'files' | 'violations' | 'candidates' | 'branches' | 'functions' | 'signals' | 'gaps';
 
@@ -36,6 +36,12 @@ export interface GapText {
   /** Shown for an empty original / replacement (a deleted line). */
   readonly blank: string;
   readonly removed: string;
+}
+
+/** Advisory "docs referencing changed files" section (doc-link.ts). */
+export interface DocLinksText {
+  readonly heading: string;
+  readonly intro: string;
 }
 
 export interface CardText {
@@ -71,6 +77,7 @@ export interface CardText {
   readonly machine: MachineText;
   readonly staleNotice: (sha: string) => string;
   readonly weakening: WeakeningText;
+  readonly docLinks: DocLinksText;
 }
 
 export interface MachineText {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
-import { formatViolation } from '../../src/cli/formatter.js';
+import { colorsEnabled, formatViolation } from '../../src/cli/formatter.js';
 import { formatFailure, gitFailure, toFailure } from '../../src/cli/errors.js';
 import { renderFailure } from '../../src/cli/dispatch.js';
 import { errorReportSchema, toJsonText } from '../../src/cli/json-schema.js';
@@ -44,6 +44,18 @@ describe('formatViolation — terminal escape sanitization', () => {
         return !/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(out);
       }),
     );
+  });
+});
+
+describe('colorsEnabled — NO_COLOR, --no-color and --json all disable color', () => {
+  it('is on only for a colored TTY without --json', () => {
+    expect(colorsEnabled({}, true, false)).toBe(true);
+    expect(colorsEnabled({}, false, false)).toBe(false);
+    expect(colorsEnabled({}, true, true)).toBe(false);
+  });
+  it('NO_COLOR (any value, even empty) turns color off', () => {
+    expect(colorsEnabled({ NO_COLOR: '1' }, true, false)).toBe(false);
+    expect(colorsEnabled({ NO_COLOR: '' }, true, false)).toBe(false);
   });
 });
 

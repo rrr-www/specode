@@ -65,6 +65,8 @@ export interface AuditResult {
   readonly reportPath: string;
   /** Findings dropped by the 50-finding cap. */
   readonly omitted: number;
+  /** LLM findings dropped for citing an unsent file, out-of-range line, or a file outside the diff. */
+  readonly droppedLlm: number;
   /** Why no LLM review was used, when it was attempted and fell back. */
   readonly llmFallbackReason?: FallbackReason;
 }
@@ -125,14 +127,19 @@ export async function cmdAudit(
     let source: 'llm' | 'deterministic' = 'deterministic';
     let llmFallbackReason: FallbackReason | undefined;
     const provided = new Map<string, number>();
+    const diffFiles = new Set(pipeline.diff.files.filter((f) => f.status !== 'deleted').map((f) => f.path as string));
 
     const auditImpl: AuditImpl = deps.auditImpl ?? generateAuditReview;
-    if (active.length > 0) {
+    // Review the patch itself, not only where the deterministic checks
+    // already failed: violation-cited files first (context), then every
+    // other changed file in diff order. A clean check still gets a review.
+    const cited = new Set(active.flatMap((v) => (v.file !== undefined ? [v.file as string] : [])));
+    const candidates = [...cited, ...[...diffFiles].filter((p) => !cited.has(p))];
+    if (candidates.length > 0) {
       const budget = new LlmBudget(pipeline.config.llm);
-      const files = [...new Set(active.flatMap((v) => (v.file !== undefined ? [v.file as string] : [])))];
       // Never read through symlinks: their target could be outside the repo.
-      // The adapter picks what fits (`llm.maxFilesPerCall`, input cap), violation-cited files first.
-      const contents = files.flatMap((p) => {
+      // The adapter picks what fits (`llm.maxFilesPerCall`, input cap), in this order.
+      const contents = candidates.flatMap((p) => {
         const content = readRepoFileNoFollow(pipeline.root, p);
         return content === null ? [] : [{ path: p, content }];
       });
@@ -162,7 +169,7 @@ export async function cmdAudit(
       }
     }
 
-    const merged = mergeAuditFindings(deterministic, llmFindings, provided);
+    const merged = mergeAuditFindings(deterministic, llmFindings, provided, diffFiles);
     const file: AuditFile = {
       version: 1,
       sha: pipeline.headSha ?? EMPTY_COMMIT_SHA,
@@ -179,6 +186,7 @@ export async function cmdAudit(
         exitCode: 0,
         reportPath: writtenPath(cwd, pipeline.root, AUDIT_FILE),
         omitted: merged.omitted,
+        droppedLlm: merged.droppedLlm,
         ...(llmFallbackReason !== undefined ? { llmFallbackReason } : {}),
       },
     };

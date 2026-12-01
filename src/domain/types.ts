@@ -52,7 +52,9 @@ export type ViolationCode =
   | 'MUTATION_BUDGET_EXCEEDED'
   | 'REMEDIATION_SCOPE_VIOLATION'
   | 'REMEDIATION_STUCK'
-  | 'GC_ENTROPY';
+  | 'SLOP'
+  | 'GC_ENTROPY'
+  | 'DOC_LINK';
 
 /**
  * A single user-facing rule violation. Follows the CLI UX convention:

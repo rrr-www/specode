@@ -61,6 +61,7 @@ const pipeline = (overrides: Partial<PipelineResult> = {}): PipelineResult => ({
   boundaryViolations: [],
   evidenceViolations: [],
   specSeparationViolations: [],
+  slopViolations: [],
   specLock: null,
   manifest: null,
   manifestState: { status: 'absent' },
@@ -131,6 +132,26 @@ describe('initView', () => {
     expect(out.stderr).toContain('Fix');
   });
 
+  it('text ends with a Next block a newcomer can follow: check, then help', () => {
+    const out = initView.text(base, false, 'en').stdout ?? '';
+    expect(out).toContain('Next');
+    expect(out).toContain('specode check');
+    expect(out).toContain('specode help');
+  });
+
+  it('the Japanese Next block says the same', () => {
+    const out = initView.text(base, false, 'ja').stdout ?? '';
+    expect(out).toContain('次の手順');
+    expect(out).toContain('specode check');
+    expect(out).toContain('specode help');
+  });
+
+  it('without a lock file the Next block still leads with `specode lock`', () => {
+    const out = initView.text({ ...base, written: ['specode.yaml'] }, false, 'en').stdout ?? '';
+    expect(out).toContain('specode lock');
+    expect(out).toContain('specode help');
+  });
+
   it('exitCode is always 0', () => {
     expect(initView.exitCode(base)).toBe(0);
   });
@@ -187,6 +208,14 @@ describe('checkView', () => {
     expect((json(checkView.json(p)).stats as Record<string, unknown>).specSeparationViolations).toBe(1);
   });
 
+  it('json: slopViolations appears only when slop rules are configured', () => {
+    const withSlop = configSchema.parse({ version: 1, mode: 'enforce', slop: { rules: ['debug_leftover'] } });
+    const on = check({ config: withSlop, slopViolations: [vio({ code: 'SLOP' })] });
+    expect((json(checkView.json(on)).stats as Record<string, unknown>).slopViolations).toBe(1);
+    const off = check({ slopViolations: [] });
+    expect((json(checkView.json(off)).stats as Record<string, unknown>).slopViolations).toBeUndefined();
+  });
+
   it('json: specWeakening is always present (empty when clean); uncoveredSpecFiles only when present', () => {
     const withReport = check({
       specWeakening: { findings: [], files: [{ file: toPosixPath('tests/a.spec.ts'), assertionsRemoved: 1, assertionsAdded: 0 }] },
@@ -210,7 +239,7 @@ describe('checkView', () => {
   it('text: acknowledged violations do not count as active', () => {
     const p = check({ violations: [vio({ acknowledged: true }), vio()] });
     expect(p.pipeline.violations).toHaveLength(2);
-    expect(checkView.text(p, false, 'en').stdout).toContain('1 violation(s)');
+    expect(checkView.text(p, false, 'en').stdout).toContain('1 violation');
   });
 
   it('text: observe mode explains whether violations block', () => {

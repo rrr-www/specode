@@ -6,9 +6,9 @@
 
 import type { StateStatus } from '../domain/stats-state.js';
 import type { Locale } from '../domain/locale.js';
+import { plural } from '../domain/plural.js';
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export interface StatsStrings {
   heading(commits: number): string;

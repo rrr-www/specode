@@ -25,6 +25,10 @@ function git(cwd: string, args: readonly string[]): string {
   return execFileSync('git', [...args], { cwd, shell: false, encoding: 'utf8' });
 }
 
+function gitInput(cwd: string, args: readonly string[], input: string): string {
+  return execFileSync('git', [...args], { cwd, shell: false, encoding: 'utf8', input });
+}
+
 function newRepo(prefix: string): string {
   const r = mkdtempSync(join(tmpdir(), `specode-head-${prefix}-`));
   tmpRoots.push(r);
@@ -95,8 +99,13 @@ describe('readFilesAtHead', () => {
     write(repo, 'src/a.ts', 'export const a = 1;\r\nexport const b = 2;\r\n');
     write(repo, 'src/empty.ts', '');
     write(repo, 'src/dir/inner.ts', 'export const inner = 1;\n');
-    write(repo, 'bad\nname.ts', 'export const nl = 1;\n');
     git(repo, ['add', '-A']);
+    // Windows cannot create a newline in a filesystem name, but git can
+    // carry one in the index/tree — and the batch protocol fallback is
+    // exactly a git-path concern. Write the blob straight into the index so
+    // the edge case stays executable on every platform.
+    const nlBlob = gitInput(repo, ['hash-object', '-w', '--stdin'], 'export const nl = 1;\n').trim();
+    git(repo, ['update-index', '--add', '--cacheinfo', `100644,${nlBlob},bad\nname.ts`]);
     git(repo, ['commit', '-qm', 'init']);
     // A tracked blob whose HEAD content differs from the worktree.
     write(repo, 'src/a.ts', 'export const a = 99;\n');

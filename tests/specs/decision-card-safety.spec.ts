@@ -176,7 +176,7 @@ describe('renderDecisionCard — size cap', () => {
     expect(md.length).toBeLessThanOrEqual(MAX_CARD_CHARS);
     expect(md.startsWith(`${CARD_MARKER_PREFIX} sha:${SHA} -->\n## 🔴 specode — FAIL`)).toBe(true);
     expect(md).toContain('src/f0.ts:1');
-    expect(md).toContain('more violation(s)');
+    expect(md).toContain('more violations');
     expect(md).toContain('| Duration |');
   });
   it('truncates informational lists before the violations list', () => {
@@ -187,9 +187,9 @@ describe('renderDecisionCard — size cap', () => {
       }),
     );
     expect(md.length).toBeLessThanOrEqual(MAX_CARD_CHARS);
-    expect(md).toContain('more test(s)');
+    expect(md).toContain('more tests');
     expect(md).toContain('src/f19.ts:20');
-    expect(md).not.toContain('more violation(s)');
+    expect(md).not.toContain('more violations');
   });
   it('is deterministic under truncation', () => {
     const i = input({ escapeHatchViolations: big(3000) });
@@ -204,7 +204,7 @@ describe('remediation stuck → needs-intervention card', () => {
     expect(cardVerdict(i)).toBe('stuck');
     const md = renderDecisionCard(i);
     expect(md).toContain('## 🛑 specode — NEEDS HUMAN');
-    expect(md).toContain('Auto-remediation stopped after 3 attempt(s)');
+    expect(md).toContain('Auto-remediation stopped after 3 attempts');
   });
   it('passes once a human fixed everything, even if the breaker had tripped', () => {
     const i = input({ remediation: { stuck: true, attempts: 3 } });

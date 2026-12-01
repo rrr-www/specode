@@ -37,6 +37,20 @@ flowchart LR
 記録は `.specode.lock.json` というファイルに保存されます。中身が変わったり、ファイルが消えたり、
 テストの数が減ったりすると、違反として報告します。
 
+```mermaid
+flowchart LR
+  subgraph specs["守りたいファイル（specPaths）"]
+    t1["tests/price.spec.ts"]
+    t2["src/types.ts"]
+  end
+  t1 --> h["内容のハッシュ<br/>+ テスト数"]
+  t2 --> h
+  h --> lf[".specode.lock.json"]
+  lf --> cmp{"毎回の check で照合"}
+  cmp -->|一致| ok["問題なし"]
+  cmp -->|変更・削除・テスト減| vio["SPEC_LOCK_VIOLATION"]
+```
+
 仕様を変えること自体は禁止していません。変えたいときは、ロックを作り直したうえで、人間が承認します。
 「仕様の変更は、必ず目に見える形で、意図して行う」というのが specode の考え方です。
 
@@ -58,6 +72,18 @@ flowchart LR
 
 調べるのは **今回追加した行だけ** です。昔から残っている `any` は指摘しないので、
 すでに大きなプロジェクトに入れても、いきなり大量のエラーで埋まることはありません。
+
+```mermaid
+flowchart TB
+  subgraph diff["今回の変更（diff）"]
+    del["削除された行"] -.->|対象外| skip["指摘しない"]
+    keep["残っている既存の行<br/>（昔からある any など）"] -.->|対象外| skip
+    add["追加された行"] --> scan["抜け道を検査"]
+    scan --> hit{"any や .skip( など?"}
+    hit -->|なし| ok["問題なし"]
+    hit -->|あり| vio["ESCAPE_HATCH"]
+  end
+```
 
 ### Decision Card（判断カード）
 

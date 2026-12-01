@@ -11,9 +11,9 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mergeStopHook, STOP_HOOK_COMMAND, LEGACY_STOP_HOOK_COMMAND } from '../../src/domain/agent-settings.js';
 import { scanHookCalls } from '../../src/domain/hook-command-scan.js';
@@ -542,6 +542,37 @@ describe('mergeStopHook', () => {
   });
 });
 
+function isExecutable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A POSIX shell executable, resolved before the test narrows PATH. */
+function posixShell(): string | null {
+  if (process.platform !== 'win32') return '/bin/sh';
+  const dirs = (process.env['PATH'] ?? '').split(delimiter);
+  for (const name of ['sh.exe', 'bash.exe']) {
+    for (const dir of dirs) {
+      const candidate = join(dir, name);
+      if (isExecutable(candidate)) return candidate;
+    }
+  }
+  for (const name of ['git.exe', 'git']) {
+    for (const dir of dirs) {
+      const git = join(dir, name);
+      if (!isExecutable(git)) continue;
+      for (const candidate of [join(dirname(git), 'sh.exe'), join(dirname(git), '..', 'bin', 'sh.exe'), join(dirname(git), '..', 'usr', 'bin', 'sh.exe')]) {
+        if (isExecutable(candidate)) return candidate;
+      }
+    }
+  }
+  return null;
+}
+
 describe('STOP_HOOK_COMMAND at the shell', () => {
   // The hook must never wedge the agent, but a missing specode must not fail
   // silently either: exit 0 and the blocking 2 pass through untouched, any
@@ -557,21 +588,31 @@ describe('STOP_HOOK_COMMAND at the shell', () => {
     writeFileSync(join(d, 'npx'), `#!/bin/sh\nexit ${exitCode}\n`, { mode: 0o755 });
     return d;
   }
-  const run = (path: string) =>
-    spawnSync('/bin/sh', ['-c', STOP_HOOK_COMMAND], { env: { PATH: path }, encoding: 'utf8' });
+  const missingPath = process.platform === 'win32' ? 'C:\\specode-definitely-missing' : '/nonexistent';
+  const pathWith = (dir: string) => `${dir}${delimiter}${missingPath}`;
+  const shell = posixShell();
+  const run = (path: string) => {
+    // Windows env keys are case-insensitive: drop every variant of PATH so the
+    // narrowed test PATH is the only one the shell can see.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
+    env['PATH'] = path;
+    return spawnSync(shell ?? 'sh', ['-c', STOP_HOOK_COMMAND], { env, encoding: 'utf8' });
+  };
 
   it('passes exit 0 and the blocking exit 2 through untouched', () => {
-    expect(run(`${fakeNpx(0)}:/nonexistent`).status).toBe(0);
-    const blocked = run(`${fakeNpx(2)}:/nonexistent`);
+    if (shell === null) return; // no POSIX shell on this host; Git for Windows normally provides one
+    expect(run(pathWith(fakeNpx(0))).status).toBe(0);
+    const blocked = run(pathWith(fakeNpx(2)));
     expect(blocked.status).toBe(2);
     expect(blocked.stderr).not.toContain('specode is not installed');
   });
 
   it('a failing or missing CLI exits non-zero with an install hint on stderr', () => {
+    if (shell === null) return; // no POSIX shell on this host; Git for Windows normally provides one
     for (const [path, status] of [
-      [`${fakeNpx(1)}:/nonexistent`, 1],
-      [`${fakeNpx(127)}:/nonexistent`, 127],
-      ['/nonexistent', 127],
+      [pathWith(fakeNpx(1)), 1],
+      [pathWith(fakeNpx(127)), 127],
+      [missingPath, 127],
     ] as const) {
       const r = run(path);
       expect(r.status).toBe(status);
@@ -630,6 +671,25 @@ describe('cmdInit --with-hooks', () => {
     const stop = JSON.parse(readFileSync(settingsPath(dir), 'utf8')) as { hooks: { Stop: { hooks: { command: string }[] }[] }; model: string };
     expect(stop.hooks.Stop[0]?.hooks[0]?.command).toBe(STOP_HOOK_COMMAND);
     expect(stop.model).toBe('x');
+  });
+
+  it('on an existing specode project, --with-hooks without --force upgrades only the hook', async () => {
+    const dir = tmp();
+    const config = 'version: 1\nmode: enforce\nspecPaths: ["custom/**"]\n';
+    const lock = '{"version":1,"files":{}}\n';
+    writeFileSync(join(dir, 'specode.yaml'), config);
+    writeFileSync(join(dir, '.specode.lock.json'), lock);
+    mkdirSync(join(dir, '.claude'));
+    writeFileSync(settingsPath(dir), JSON.stringify({ model: 'x', hooks: { Stop: [{ hooks: [{ type: 'command', command: LEGACY_STOP_HOOK_COMMAND }] }] } }));
+    const { result, error } = await cmdInit({ cwd: dir, 'with-hooks': true });
+    expect(error).toBeUndefined();
+    expect(result?.written).toContain('.claude/settings.json');
+    expect(result?.written).not.toContain('specode.yaml');
+    expect(result?.written).not.toContain('.specode.lock.json');
+    expect(readFileSync(join(dir, 'specode.yaml'), 'utf8')).toBe(config);
+    expect(readFileSync(join(dir, '.specode.lock.json'), 'utf8')).toBe(lock);
+    const stop = JSON.parse(readFileSync(settingsPath(dir), 'utf8')) as { hooks: { Stop: { hooks: { command: string }[] }[] } };
+    expect(stop.hooks.Stop[0]?.hooks[0]?.command).toBe(STOP_HOOK_COMMAND);
   });
 
   it('invalid settings are left untouched, even with --force, and reported skipped', async () => {

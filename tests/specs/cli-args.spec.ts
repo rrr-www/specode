@@ -36,6 +36,11 @@ describe('parseCli', () => {
   it('card accepts --allow-spec-change', () => {
     expect(parseCli(['card', '--allow-spec-change']).options['allow-spec-change']).toBe(true);
   });
+  it('accepts --no-color as a global flag before or after the command', () => {
+    expect(parseCli(['--no-color', 'check']).options['no-color']).toBe(true);
+    expect(parseCli(['check', '--no-color']).options['no-color']).toBe(true);
+    expect(parseCli(['check']).options['no-color']).toBe(false);
+  });
   it('unknown command / flag errors carry the command when known', () => {
     expect(() => parseCli(['bogus'])).toThrow(UsageError);
     try {

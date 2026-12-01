@@ -4,14 +4,23 @@
  * their own — validated by the same strict schema. Merge rules: arrays
  * union (base first, deduped), objects merge recursively, scalars overlay
  * wins. Pure module.
+ *
+ * The builtin table + path safety live in preset-refs.ts and the merge
+ * machinery in preset-merge.ts — re-exported here so `presets.js` keeps its
+ * public surface.
  */
 
 import { z } from 'zod/v3';
 import { parseDocument } from 'yaml';
-import { boundaryRuleSchema, riskTiersSchema, languageSchema, escapeHatchRuleSchema, parseYamlObject, validateConfigObject } from './config.js';
+import { boundaryRuleSchema, riskTiersSchema, languageSchema, escapeHatchRuleSchema, slopRuleSchema, parseYamlObject, validateConfigObject } from './config.js';
 import type { SpecodeConfig, ConfigError } from './config.js';
-import { err, ok, toPosixPath } from './types.js';
+import { err, ok } from './types.js';
 import type { Result } from './types.js';
+import { BUILTIN_PRESETS, builtinPreset } from './preset-refs.js';
+import { isPlainObject, mergeWithPresets } from './preset-merge.js';
+
+export { BUILTIN_PRESETS, builtinPreset, isBuiltinPreset, isPresetPath, isSafePresetPath, presetGovernancePaths } from './preset-refs.js';
+export { mergeConfigObjects, mergeWithPresets } from './preset-merge.js';
 
 export const presetFragmentSchema = z
   .object({
@@ -25,77 +34,17 @@ export const presetFragmentSchema = z
       })
       .strict()
       .optional(),
+    slop: z
+      .object({
+        languages: z.union([z.literal('auto'), z.array(languageSchema).min(1)]).optional(),
+        rules: z.array(slopRuleSchema).max(8).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
 export type PresetFragment = z.infer<typeof presetFragmentSchema>;
-
-export const BUILTIN_PRESETS: Record<string, PresetFragment> = {
-  'node-service': {
-    specPaths: ['tests/**', '**/*.spec.ts', '**/*.test.ts'],
-    riskTiers: {
-      tier2: ['src/domain/**', 'src/core/**', '**/schemas/**', '**/migrations/**', '**/auth/**', '.github/**'],
-      tier1: ['src/**', 'app/**', 'lib/**', 'tests/**'],
-      tier0: ['docs/**', '*.md'],
-    },
-    escapeHatches: { languages: ['typescript'] },
-  },
-  'python-lib': {
-    specPaths: ['tests/**', '**/test_*.py', '**/*_test.py'],
-    riskTiers: {
-      tier2: ['src/**', '**/models/**', '**/migrations/**'],
-      tier1: ['**/*.py'],
-      tier0: ['docs/**', '*.md'],
-    },
-    escapeHatches: { languages: ['python'] },
-  },
-  'github-action': {
-    specPaths: ['tests/**'],
-    riskTiers: {
-      tier2: ['.github/workflows/**', 'action.yml', 'action.yaml'],
-      tier1: ['src/**'],
-      tier0: ['docs/**', '*.md'],
-    },
-  },
-};
-
-/** Own-property lookup: `constructor`, `__proto__` etc. are not presets. */
-export function isBuiltinPreset(name: string): boolean {
-  return Object.hasOwn(BUILTIN_PRESETS, name);
-}
-
-function builtinPreset(name: string): PresetFragment | undefined {
-  return isBuiltinPreset(name) ? BUILTIN_PRESETS[name] : undefined;
-}
-
-/** File presets are referenced by a .yaml/.yml path; other names are builtins. */
-export function isPresetPath(name: string): boolean {
-  return name.endsWith('.yaml') || name.endsWith('.yml');
-}
-
-/** File preset refs must stay inside the config file's directory tree. */
-export function isSafePresetPath(name: string): boolean {
-  if (!isPresetPath(name)) return false;
-  if (name.startsWith('/') || /^[A-Za-z]:[\\/]/.test(name) || name.startsWith('\\\\')) return false;
-  return !name.split(/[\\/]/).includes('..');
-}
-
-/** Fold `.` segments and repeated slashes so a ref compares equal to the diff's spelling of the path. */
-function canonicalRef(ref: string): string {
-  return (toPosixPath(ref) as string)
-    .split('/')
-    .filter((seg) => seg !== '' && seg !== '.')
-    .join('/');
-}
-
-/**
- * Local preset files are part of the harness contract (they can switch off
- * escape-hatch rules), so their paths — relative to the config directory —
- * are governance paths. Builtins and unsafe refs are excluded.
- */
-export function presetGovernancePaths(refs: readonly string[]): string[] {
-  return refs.filter((r) => !isBuiltinPreset(r) && isSafePresetPath(r)).map(canonicalRef);
-}
 
 /** Parse + validate a preset YAML file; null on any malformed input. */
 export function parsePresetFile(text: string): PresetFragment | null {
@@ -107,58 +56,6 @@ export function parsePresetFile(text: string): PresetFragment | null {
   } catch {
     return null;
   }
-}
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
-function isNamedObject(v: unknown): v is { name: string } {
-  return isPlainObject(v) && typeof v['name'] === 'string';
-}
-
-function mergeArrays(base: readonly unknown[], overlay: readonly unknown[]): unknown[] {
-  const out: unknown[] = [...base];
-  for (const item of overlay) {
-    if (isNamedObject(item)) {
-      const idx = out.findIndex((o) => isNamedObject(o) && o.name === item.name);
-      if (idx >= 0) {
-        out[idx] = item;
-        continue;
-      }
-    }
-    if (!out.some((o) => JSON.stringify(o) === JSON.stringify(item))) out.push(item);
-  }
-  return out;
-}
-
-/** Keys that must never be copied from untrusted config/preset objects. */
-const BLOCKED_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-/**
- * Deep-merge two config fragments: arrays union (deduped, base order first;
- * same-`name` objects replaced by overlay), objects merge recursively,
- * scalars and undefined-in-overlay fall back correctly. Prototype-polluting
- * keys are dropped on every level.
- */
-export function mergeConfigObjects(base: unknown, overlay: unknown): unknown {
-  if (isPlainObject(base) && isPlainObject(overlay)) {
-    const out: Record<string, unknown> = { ...base };
-    for (const [k, v] of Object.entries(overlay)) {
-      if (BLOCKED_MERGE_KEYS.has(k)) continue;
-      out[k] = k in out ? mergeConfigObjects(out[k], v) : v;
-    }
-    return out;
-  }
-  if (Array.isArray(base) && Array.isArray(overlay)) return mergeArrays(base, overlay);
-  return overlay === undefined ? base : overlay;
-}
-
-/** Fold preset fragments under the user object (user wins). */
-export function mergeWithPresets(userObj: unknown, fragments: readonly unknown[]): unknown {
-  let merged: unknown = {};
-  for (const f of fragments) merged = mergeConfigObjects(merged, f);
-  return mergeConfigObjects(merged, userObj);
 }
 
 /** Read the `presets` name list out of raw YAML text; [] when absent/invalid. */
@@ -211,7 +108,7 @@ export function resolvePreset(
       presetError(
         name,
         `Preset file "${name}" failed validation`,
-        'A preset file may only set specPaths, riskTiers, boundaries, and escapeHatches.',
+        'A preset file may only set specPaths, riskTiers, boundaries, escapeHatches, and slop.',
       ),
     );
   }

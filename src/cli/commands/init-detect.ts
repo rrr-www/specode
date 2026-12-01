@@ -6,11 +6,11 @@
 
 import { walkFiles } from '../../adapters/fs.js';
 import {
-  BOT_RESOLVE_YML,
-  MERGE_QUEUE_YML,
-  TIER0_AUTOMERGE_YML,
+  botResolveYml,
+  mergeQueueYml,
+  tier0AutomergeYml,
 } from '../../templates/workflow.js';
-import { MAINTENANCE_YML, REMEDIATE_YML } from '../../templates/workflow-loops.js';
+import { maintenanceYml, remediateYml } from '../../templates/workflow-loops.js';
 import { VERSION } from '../../version.js';
 
 const SRC_DIRS = ['src', 'app', 'lib', 'packages', 'services', 'cmd'];
@@ -93,10 +93,13 @@ export function buildConfig(mode: 'greenfield' | 'brownfield', det: { languages:
 /** Generated workflows pin the running CLI version — never a floating @latest tag. */
 export const pinVersion = (yml: string): string => yml.replaceAll('specode@latest', `specode@${VERSION}`);
 
-export const FACTORY_WORKFLOWS: readonly { path: string; content: string }[] = [
-  { path: '.github/workflows/specode-merge-queue.yml', content: MERGE_QUEUE_YML },
-  { path: '.github/workflows/specode-bot-resolve.yml', content: BOT_RESOLVE_YML },
-  { path: '.github/workflows/specode-tier0-automerge.yml', content: TIER0_AUTOMERGE_YML },
-  { path: '.github/workflows/specode-maintenance.yml', content: MAINTENANCE_YML },
+export const factoryWorkflows = (): readonly { path: string; content: string }[] => [
+  { path: '.github/workflows/specode-merge-queue.yml', content: mergeQueueYml() },
+  { path: '.github/workflows/specode-bot-resolve.yml', content: botResolveYml() },
+  { path: '.github/workflows/specode-tier0-automerge.yml', content: tier0AutomergeYml() },
+  { path: '.github/workflows/specode-maintenance.yml', content: maintenanceYml() },
 ];
-export const REMEDIATE_WORKFLOW = { path: '.github/workflows/specode-remediate.yml', content: REMEDIATE_YML };
+export const remediateWorkflow = (): { path: string; content: string } => ({
+  path: '.github/workflows/specode-remediate.yml',
+  content: remediateYml(),
+});

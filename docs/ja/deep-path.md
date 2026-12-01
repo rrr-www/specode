@@ -36,6 +36,8 @@ Deep Path のコマンドは、結果を `.specode/` フォルダに保存しま
 | [audit](#audit別の-ai-に点検させる) | 別の AI から見た問題点 | 任意 | レビューの見落としを減らしたい |
 | [remediate](#remediate違反を-ai-に直させる) | 違反を AI が直す | 必要 | 単純な違反の修正を自動化したい |
 | [learn](#learn過去の失敗から学ぶ) | 過去の revert や hotfix の傾向 | 不要 | 同じ失敗を繰り返したくない |
+| [describe](#describeコードから仕様の文書と概要を作る) | コードが何をするか、仕様の全体像 | 任意 | 現状を確認してから変更案を考えたい |
+| [impact](#impact変更の影響範囲を洗い出す) | 変更が波及する範囲（import グラフ） | 不要 | 大きな変更の影響を先に把握したい |
 | [gc](#gc設定の掃除) | 古くなった設定やロック | 不要 | 定期的な手入れ |
 
 ## evidence：テストを実行した証拠を残す
@@ -112,7 +114,7 @@ specode mutate --base main             # 実行する
 ```
 
 ```text
-◦ dry-run — 0 mutant(s) would run (configure mutation.testCommand to execute)
+◦ dry-run — 0 mutants would run (configure mutation.testCommand to execute)
 ```
 
 上は `testCommand` を設定していないときの表示です。結果は `.specode/mutation.json` に保存され、Decision Card の「Mutation score」に表示されます。
@@ -162,7 +164,7 @@ specode audit --base main
 ```
 
 ```text
-◦ audit (deterministic) — 2 finding(s) → .specode/audit.json
+◦ audit (deterministic) — 2 findings → .specode/audit.json
 ```
 
 API キーがなければ、AI を使わない機械的な点検だけをします（上の `deterministic` がその意味です）。
@@ -205,7 +207,7 @@ flowchart TD
 API キーがないときは、何も変更せずに次のように案内します（試行回数も減りません）。
 
 ```text
-⚠ remediate — open (0 attempt(s), 0 edit(s) applied)
+⚠ remediate — open (0 attempts, 0 edits applied)
   LLM: not called (missing_api_key) — no attempt consumed. Fix: set SPECODE_LLM_API_KEY and re-run `specode remediate`.
 ```
 
@@ -215,7 +217,7 @@ API キーがないときは、何も変更せずに次のように案内しま�
 
 初めて導入するときに `--with-remediation` を付けると、PR ごとに自動修復を実行するワークフロー
 `.github/workflows/specode-remediate.yml` が作られます（導入済みなら
-[src/templates/workflow-loops.ts](../../src/templates/workflow-loops.ts) からコピーします）。
+[src/templates/remediate.yml](../../src/templates/remediate.yml) からコピーします）。
 
 ```bash
 specode init --greenfield --with-remediation
@@ -244,8 +246,59 @@ specode learn --open-issues    # 新しい案を GitHub の issue として登�
 ```
 
 ```text
-◦ learn — 4 commit(s) scanned, 0 incident(s), 0 proposal(s) → .specode/learn.json
+◦ learn — 4 commits scanned, 0 incidents, 0 proposals → .specode/learn.json
 ```
+
+## describe：コードから仕様の文書と概要を作る
+
+対象を指定すると、そのコードが何をするかを説明する文書（Description 節）と、
+仕様として確定できそうな候補（Spec ドラフト節。file:line の引用つき）を作ります。
+対象を省略すると、リポジトリ全体の概要を出します。
+
+```bash
+specode describe                  # 概要: ディレクトリの木 + spec カバレッジ + riskTier
+specode describe .                # 全ファイルを詳細に出す（概要ではない）
+specode describe src/domain       # そのディレクトリの中身を詳しく
+specode describe src/price.ts     # 1ファイルだけ
+specode describe --no-llm src/**  # LLM なしの決定的な骨格だけ
+```
+
+```text
+# specode describe
+
+## Overview
+
+- `.` — 210 files · 199 spec · tier2
+  - `docs` — 10 files · 0 spec · tier0
+  - `src` — 170 files · 0 spec · tier1
+    - `src/domain` — 120 files · 0 spec · tier2
+```
+
+- 概要モードはファイルの中身を読みません。ディレクトリとファイル名だけで集計するので、大きなリポジトリでも速く終わります。
+- LLM は任意です。API キーがあれば各ディレクトリの一行説明を付け足しますが、なくても同じ木構造が出ます。
+- 出力はあくまで確認用です。使えそうな Spec ドラフトは、内容を確認してから spec テストとして書き、`specode lock` でロックしてください（出力された文書そのものはロックしません）。
+
+## impact：変更の影響範囲を洗い出す
+
+変更したファイルを、どのファイルが import しているかをたどって「波及する範囲」を出します。
+`check` と同じ名前解決の規則（拡張子なし、`.js` → `.ts`、index・`__init__` ファイル、Python の相対 import と `from pkg import mod` のようなサブモジュールの import）でリポジトリ全体の import グラフを作り、
+直接 import しているファイルと、そこから芋づる式にたどれるファイルを報告します。npm のパッケージや `node:` の組み込みモジュールはたどりません。
+
+```bash
+specode impact                  # コミット前の変更が影響する先
+specode impact src/domain/x.ts  # このファイルを変えると誰が困るか
+specode impact --base main      # PR 全体の波及範囲
+```
+
+```mermaid
+flowchart LR
+  edit["src/domain/price.ts<br/>（変更したファイル）"]
+  edit -->|"import される"| use1["src/adapters/billing.ts"]
+  use1 -->|"import される"| use2["src/api/checkout.ts"]
+  use2 -->|"import される"| use3["src/cli/bill.ts"]
+```
+
+参考情報なので、チェックの合否は変わりません（レポートを正常に出せれば常に終了コード 0）。
 
 ## gc：設定の掃除
 

@@ -26,14 +26,14 @@ describe('verifyStatusFor', () => {
     expect(verifyStatusFor({ exitCode: 0, certifiedSha: null, verdict: 'pass', tier: 'tier1', violations: 0 }).state).toBe('failure');
     expect(verifyStatusFor({ exitCode: 1, certifiedSha: SHA, verdict: 'fail', tier: 'tier2', violations: 3 })).toEqual({
       state: 'failure',
-      description: 'FAIL · tier2 · 3 violation(s)',
+      description: 'FAIL · tier2 · 3 violations',
     });
   });
 
   it('keeps observe mode non-blocking, like the exit code', () => {
     expect(verifyStatusFor({ exitCode: 0, certifiedSha: SHA, verdict: 'observe', tier: 'tier1', violations: 2 })).toEqual({
       state: 'success',
-      description: 'OBSERVE · tier1 · 2 violation(s) (not enforced)',
+      description: 'OBSERVE · tier1 · 2 violations (not enforced)',
     });
   });
 

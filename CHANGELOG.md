@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- New `docLinks` field in specode.yaml (opt-in `paths` list). `specode
+  check` then verifies the machine-checkable references inside those
+  markdown files: internal links resolve to real files or directories,
+  `#anchor` fragments match a heading under GitHub's slug rules (`#L<n>`
+  ranges on non-markdown targets), `` `specode <cmd>` `` names a real
+  command, top-level keys of specode-looking yaml fences are known config
+  keys, and `<!-- specode:ref path[:line] -->` markers pin existing files
+  and lines. Unresolvable references are `DOC_LINK` violations, and
+  resolved references feed an advisory Decision Card section listing the
+  docs that point at files the PR changed.
 - `specode init --with-instructions` merges a marker-delimited guardrail
   block into the repository's agent instruction files (`AGENTS.md`,
   `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`), creating

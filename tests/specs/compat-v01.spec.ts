@@ -45,7 +45,7 @@ describe('v0.1.0 backward compatibility', () => {
       budgetSec: 90,
       testCommand: [],
     });
-    expect(c.evidence).toEqual({ required: [] });
+    expect(c.evidence).toEqual({ required: [], requiredWhen: [] });
     expect(c.remediation).toEqual({ maxAttempts: 3, maxEditsPerRun: 20, auto: false });
     // LLM token/cost caps are additive and defaulted — a v0.1 config gets them for free.
     expect(c.llm).toEqual(DEFAULT_LLM_LIMITS);
@@ -57,6 +57,7 @@ describe('v0.1.0 backward compatibility', () => {
     expect(c.mode).toBe('enforce');
     expect(c.riskTiers.tier2).toEqual(['src/domain/**']);
     expect(c.escapeHatches.languages).toBe('auto');
+    expect(c.slop).toEqual({ languages: 'auto', rules: [] });
   });
 
   it('the bare-minimum v0.1 config (version + specPaths only) still works', () => {

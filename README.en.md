@@ -56,6 +56,62 @@ flowchart LR
   card -->|action needed| dev
 ```
 
+The same loop, split by cost: `check` is the fast path (offline, deterministic,
+runs on every change). Everything heavy — mutation testing, a second-opinion
+audit, auto-remediation — is a separate deep-path command whose report the
+Decision Card picks up.
+
+```mermaid
+flowchart LR
+  subgraph fast["Fast path — every change, < 0.2s, offline"]
+    check["check / ci"]
+  end
+  subgraph deep["Deep path — opt-in commands"]
+    ev["evidence<br/>test-run receipts"]
+    mu["mutate<br/>test strength"]
+    au["audit<br/>second-opinion AI"]
+    re["remediate<br/>auto-fix loop"]
+  end
+  ev -->|"evidence.json"| check
+  mu -->|"mutation.json"| card2["Decision Card"]
+  au -->|"audit.json"| card2
+  re -->|"remediate.json"| card2
+  check --> card2
+```
+
+## Contents
+
+- [Why](#why)
+- [Documentation](#documentation)
+- [Quickstart](#quickstart)
+- [Commands](#commands)
+- [Example Decision Card](#example-decision-card)
+- [Agent skills](#agent-skills)
+- [Agent loop: Claude Code Stop hook](#agent-loop-claude-code-stop-hook)
+- [Agent loop: instruction files (other agents)](#agent-loop-instruction-files-other-agents)
+- [Other agents and forges](#other-agents-and-forges)
+- [GitHub Action](#github-action)
+- [Benchmarks](#benchmarks)
+- [Design constraints](#design-constraints)
+- [Configuration](#configuration) — [Spec strength](#spec-strength) ·
+  [Boundaries](#boundaries) · [Output language](#output-language) ·
+  [Environment variables](#environment-variables)
+- [Disabling / uninstalling](#disabling--uninstalling)
+- [License](#license)
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [1. Concepts and terms](./docs/en/concepts.md) | What specode protects, and what the terms mean |
+| [2. Getting started](./docs/en/getting-started.md) | A hands-on tutorial: build a sample, catch a violation, fix it |
+| [3. Usage guide](./docs/en/guide.md) | Adopting into an existing project, daily use, changing a spec |
+| [4. Using GitHub Actions](./docs/en/github-actions.md) | Per-PR checks and the Decision Card comment |
+| [5. Deep Path](./docs/en/deep-path.md) | Test strength, second-AI review, auto-remediation |
+| [6. Configuration reference](./docs/en/configuration.md) | Every `specode.yaml` key |
+| [7. Troubleshooting](./docs/en/troubleshooting.md) | Error fixes and FAQ |
+| [8. Using alongside other tools](./docs/en/integrations.md) | Agents, linters, SDD tools, non-GitHub CI |
+
 ## Quickstart
 
 Requires Node 22+ and git. `check` diffs against git history — run inside a
@@ -99,9 +155,13 @@ specode check               # observe mode: reports violations and exits 0 —
 | `specode card [--base <ref>] [--no-llm] [--allow-spec-change] [-o <file>] [--json]` | Render the Decision Card Markdown |
 | `specode ci [--base <ref>] [--no-llm] [--allow-spec-change] [--json]` | One-shot GitHub Actions flow: check → card → single PR comment (created only when the card is ready or needs a human), or the job summary when no comment is posted (an explicit `--base` wins over the event's base SHA) |
 | `specode learn [--max <n>] [--open-issues [--repo <owner/repo>]] [--json]` | Harness-Gap Loop: mine reverts/hotfixes → prevention proposals (`.specode/learn.json`); `--open-issues` files each new one as a GitHub issue |
+| `specode describe [--no-llm] [target...] [--json]` | Code → spec document for named files/dirs/globs, or a repo overview when no target is given (directory tree + spec coverage + risk tiers); writes nothing (advisory) |
+| `specode impact [<target...>] [--base <ref>] [--json]` | Deterministic blast radius: builds the repo's import graph and reports who pulls each changed (or named) file in — direct importers plus the transitive dependents (advisory) |
 | `specode gc [--json]` | Entropy sweep: dead globs, stale lock entries, `.specode` state drift |
 | `specode stats [--since <git date>] [--max <n>] [--json]` | What specode delivered, read-only and offline: spec-lock history (relocks, empty reasons, relocks whose test total went down, net test growth) plus `.specode/*.json` state counts |
 | `specode hook stop [--base <ref>]` | Claude Code Stop hook: runs `check` on every agent turn; exit 2 sends the violations back to the agent |
+| `specode help <command>` | Options and worked examples for one command — a mistyped command or flag names the closest match |
+| `specode completion <bash\|zsh\|fish>` | Print a shell completion script, generated from this version's command table |
 
 All commands support `--json` for machine-readable output; global flags (`--json`,
 `--config`, `--cwd`) may come before or after the command. Every `--json` document is
@@ -182,7 +242,8 @@ positive number of seconds, at most 86400; `learn --max`: an integer from 1 to 5
 
 ## Agent skills
 
-`specode init --with-skills` (default in greenfield) installs four
+`specode init --with-skills` (default in greenfield; opt out with
+`--no-skills`) installs four
 [`SKILL.md`](https://agentskills.io)-format skills under `.agents/skills/` for
 Claude Code, Devin, Codex and compatible agents:
 
@@ -207,10 +268,11 @@ even with `--force` — init warns `CLAUDE_SETTINGS_INVALID` and leaves it):
 devDependency) and never downloads on an agent turn. The guard makes a
 missing or broken CLI fail visibly (a non-blocking hook error with the
 install hint) instead of silently losing the guardrail; exit 0 and the
-blocking exit 2 pass through. On an existing setup, add the snippet by hand
-(`init` without `--force` refuses an existing config); a hook written by an
-older release as a bare `npx --no-install specode hook stop` is upgraded to
-the guarded form by `init --with-hooks --force`.
+blocking exit 2 pass through. On an existing setup, `init --with-hooks`
+(without `--force`) updates only `.claude/settings.json` and leaves
+`specode.yaml` and the lock untouched; a hook written by an older release as
+a bare `npx --no-install specode hook stop` is upgraded to the guarded form
+by the same command.
 
 ## Agent loop: instruction files (other agents)
 
@@ -269,7 +331,7 @@ Output follows the output language (English / Japanese).
 ## GitHub Action
 
 `specode init --with-ci` writes `.github/workflows/specode.yml` (template:
-`src/templates/workflow.ts`). It runs `specode ci` on `pull_request` (including
+`src/templates/specode.yml`). It runs `specode ci` on `pull_request` (including
 `labeled`/`unlabeled`, so adding `spec-change-approved` re-runs it), keeps the
 Decision Card as a single comment, and cancels stale runs via `concurrency`.
 Checkout must use `fetch-depth: 0` so the PR base commit is in the clone. Required
@@ -305,6 +367,22 @@ recorded on the second line of the comment body
 | `ready` | the card passes | created, or deleted and re-created when the previous card was in another state (notifies); edited in place when it was already `ready` |
 | `needs_human` | the card fails and nothing automatic is left to try | same as `ready` |
 | `in_progress` | the card fails while `specode remediate` is still working | an existing card is edited in place; no comment is created — the card goes to the job summary only |
+
+```mermaid
+stateDiagram-v2
+  [*] --> in_progress: failing, remediation still running
+  [*] --> needs_human: failing, nothing left to try
+  [*] --> ready: passing
+  in_progress --> in_progress: edit in place (no notify)
+  in_progress --> ready: recreate (notify)
+  in_progress --> needs_human: recreate (notify)
+  needs_human --> ready: recreate (notify)
+  ready --> needs_human: recreate (notify)
+  ready --> ready: edit in place (no notify)
+  needs_human --> needs_human: edit in place (no notify)
+  ready --> in_progress: edit in place (no notify)
+  needs_human --> in_progress: edit in place (no notify)
+```
 
 `in_progress` is deliberately narrow: the last attempt in `.specode/remediate.json`
 must be `applied`, recorded for the certified PR head SHA (or the checked commit), and
@@ -379,6 +457,22 @@ the `automerge_disarm` step output (and `autoMergeDisarm` in `ci --json`); a
 follow-up step fails this required check unless a same-repository PR reaches
 a confirmed state (`disarmed`, `unarmed`, `head_moved`, `fresh`), so a crashed
 run or a refused API call can never let a merge land on a stale reservation.
+
+```mermaid
+sequenceDiagram
+  actor Dev as PR author
+  participant CI as specode ci
+  participant AM as specode-tier0-automerge
+  participant GH as GitHub
+  Dev->>GH: push commit A
+  CI->>GH: disarm stale reservation (SPECODE_AUTOMERGE_DISARM)
+  CI->>GH: verify A → automerge=true (tier0, clean)
+  AM->>GH: arm auto-merge --match-head-commit A
+  Dev->>GH: push commit B
+  CI->>GH: disarm the reservation for A (stale)
+  Note over GH: B is never merged on A's check
+```
+
 **Prerequisite:** mark both
 checks required in branch protection — `specode` (the job of the `specode` workflow,
 or `specode/verify` with `ci.commitStatus: true`) *and* `specode-tier0-automerge`
@@ -400,7 +494,7 @@ paragraph describes the setup). `specode/verify` does not wait for the disarm
 job either, so on a queue confirm an updated pull request cannot be enqueued —
 or merged — before the `specode-tier0-automerge` run for its head has cleared
 the reservation. A workflow generated by an older version
-does not have this: copy the template from `src/templates/workflow.ts`. Avoid
+does not have this: copy the template from `src/templates/tier0-automerge.yml`. Avoid
 `specode init --factory --force` for an upgrade: `--force` also rewrites
 `specode.yaml` (with `factory.tier0AutoMerge: true`, whatever it was before), the
 other generated files and the lock file.
@@ -496,7 +590,7 @@ pushed. This also works when `.specode/` is git-ignored. The workflow also runs 
 `labeled` / `unlabeled` for `spec-change-approved` and then passes
 `--allow-spec-change`, so remediate counts the same violations as `ci`; spec,
 config, lock and workflow files stay frozen either way. An existing workflow picks
-these changes up by copying the template from `src/templates/workflow-loops.ts`
+these changes up by copying the template from `src/templates/remediate.yml`
 (`init --with-remediation --force` would also rewrite `specode.yaml` and the lock). The push uses the secret
 `SPECODE_PUSH_TOKEN` (a fine-grained token or GitHub App token with
 `contents: write` on the repository): a commit pushed with `GITHUB_TOKEN` would not
@@ -522,7 +616,7 @@ Numbers depend on the machine, so they are measured rather than quoted here:
 | Metric | How to measure | Budget |
 | --- | --- | --- |
 | `specode check` latency (p50 / p95) | `npm run bench` — synthetic repo, 100 changed files / ~10,000 added lines, 40 runs after a warm-up, nearest-rank percentiles | p95 < 200ms |
-| `dist/cli.js` bundle size | `npm run build` (prints the size; fails above the budget) | < 560KB |
+| `dist/cli.js` bundle size | `npm run build` (prints the size; fails above the budget) | < 640KB |
 | `src/domain/` line / branch coverage | `npm run test:coverage` (fails below the threshold) | ≥ 95% |
 | Adversarial scenarios detected | `npm run benchmark` (exits non-zero on any miss) | 13/13 |
 
@@ -562,6 +656,10 @@ riskTiers:               # globs, evaluated tier2 > tier1 > tier0
 escapeHatches:
   languages: [typescript, python]   # or `auto`
   rules: [type_bypass, lint_bypass, test_skip]
+slop:                              # optional: non-behavioral AI-slop scan on added lines
+  languages: auto                  # or [typescript, python]
+  rules: []                        # opt-in: debug_leftover, commented_out_code,
+                                   #   swallowed_error, duplicate_added_block
 decisionCard:
   llm: true
   maxFilesForLlm: 20

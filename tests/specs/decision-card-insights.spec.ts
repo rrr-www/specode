@@ -101,12 +101,12 @@ describe('decision card: audit row', () => {
         ]),
       }),
     );
-    expect(md).toContain('| Audit | 2 finding(s) (1 error · 1 warn, llm) |');
+    expect(md).toContain('| Audit | 2 findings (1 error · 1 warn, llm) |');
   });
 
   it('accepts an audit of the checked commit (CI merge commit) for a card about the PR head', () => {
     const md = renderDecisionCard(baseInput({ audit: audit(OTHER, []), checkedSha: OTHER }));
-    expect(md).toContain('| Audit | 0 finding(s) (llm) |');
+    expect(md).toContain('| Audit | 0 findings (llm) |');
   });
 
   it('marks an audit for another commit as stale and a missing one as not run', () => {

@@ -12,6 +12,7 @@ import {
   markCardStale,
   renderDecisionCard,
 } from '../../src/domain/decision-card.js';
+import { cardText } from '../../src/domain/decision-card-text.js';
 import type { DecisionCardInput } from '../../src/domain/decision-card.js';
 import { parseCommitSha } from '../../src/domain/sha-discipline.js';
 import type { CommitSha } from '../../src/domain/sha-discipline.js';
@@ -80,6 +81,21 @@ describe('Japanese card', () => {
     expect(ja).not.toContain('Why: It weakens');
   });
 
+  it('translates insight counts when review items exist', () => {
+    const md = renderDecisionCard(
+      input({
+        locale: 'ja',
+        insights: {
+          changedFunctions: [{ file: toPosixPath('src/a.ts'), line: 2, text: 'g' }],
+          untestedBranches: [{ file: toPosixPath('src/b.ts'), line: 7, text: 'if (x) {' }],
+          breakingChanges: [{ file: toPosixPath('src/c.ts'), line: 1, text: 'export `y` removed' }],
+        },
+      }),
+    );
+    expect(md).toContain('破壊的変更の候補 1 件');
+    expect(md).toContain('テストされていない分岐 1 件');
+  });
+
   it('every verdict has a Japanese label', () => {
     expect(renderDecisionCard(input({ locale: 'ja', specLock: { violations: [], addedSpecFiles: [], acknowledged: false }, escapeHatchViolations: [] }))).toContain('— 合格');
     expect(renderDecisionCard(input({ locale: 'ja', mode: 'observe', specLock: { violations: [], addedSpecFiles: [], acknowledged: false } }))).toContain('— 観測');
@@ -122,5 +138,41 @@ describe('size cap', () => {
       }),
       { numRuns: 25 },
     );
+  });
+});
+
+describe('Japanese machine table labels', () => {
+  const M = cardText('ja').machine;
+
+  it('every evidence/SHA/audit label renders non-empty Japanese text', () => {
+    const texts = [
+      M.summary, M.head, M.evidence, M.noneRecorded, M.sha, M.viaMerge, M.insights, M.audit, M.auditStale,
+      M.reverseSpec, M.deterministic, M.duration, M.mutation, M.mutationLockedSpecs, M.notRun, M.mutationStale,
+      M.certifiedSha, M.riskTier, M.filesChanged, M.specLock, M.escapeHatches, M.boundaries, M.specSeparation,
+      M.clean, M.noneFound, M.llmFallback,
+    ];
+    for (const t of texts) expect(t.length).toBeGreaterThan(0);
+    expect(M.shaStatus.verified).toBe('確認済み');
+    expect(M.shaStatus.unverified).toBe('未検証');
+    expect(M.shaStatus.mismatch).toBe('不一致');
+  });
+
+  it('interpolating labels carry their values', () => {
+    expect(M.fresh(3)).toContain('3');
+    expect(M.staleCount(2)).toContain('2');
+    expect(M.failed(1)).toContain('1');
+    expect(M.violations(4)).toContain('4');
+    expect(M.found(5)).toContain('5');
+    expect(M.supersedes('abc1234')).toContain('abc1234');
+    expect(M.breaking(0)).toContain('なし');
+    expect(M.breaking(2)).toContain('2');
+    expect(M.untested(0)).toContain('なし');
+    expect(M.untested(3)).toContain('3');
+    expect(M.partial(2, 500)).toContain('2');
+    expect(M.partial(2, 500)).toContain('500');
+    expect(M.auditFindings(4, '2 dropped')).toContain('4');
+    expect(M.auditFindings(4, '2 dropped')).toContain('2 dropped');
+    expect(M.fromLlm(6)).toContain('6');
+    expect(M.mutationDetail('92%', 23, 2, 1)).toContain('92%');
   });
 });

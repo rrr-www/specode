@@ -14,11 +14,16 @@ Usage: specode init [--greenfield|--brownfield] [--with-ci] [--with-skills]
   --greenfield|--brownfield  override the auto-detected project kind
   --with-ci                  also write .github/workflows/specode.yml
   --with-skills              install the specode-* agent skills (default in greenfield)
+  --no-skills                skip the agent skills even in greenfield / with --with-skills
   --factory                  add merge-queue / auto-merge / maintenance workflows
   --with-remediation         add the bounded auto-remediation workflow
   --with-hooks               merge a Claude Code Stop hook into .claude/settings.json
+                             (on an initialized repo, updates only the hook)
   --with-instructions        merge the guardrail block into agent instruction files
+                             (on an initialized repo, updates only those files)
                              (AGENTS.md, CLAUDE.md, GEMINI.md, copilot-instructions.md)
+  --example                  also write specode-demo/ — a guided five-minute tour
+                             of the lock → violate → relock loop (safe to delete)
   --force                    overwrite an existing specode.yaml and lock (asks twice otherwise)
 
 Exit codes: 0 initialized · 2 error (exists without --force, not writable)
@@ -43,10 +48,12 @@ Examples:
 
   check: `specode check — run all checks against a diff (the fast path)
 
-Usage: specode check [--base <git-ref>] [--all] [--allow-spec-change]
+Usage: specode check [--base <git-ref>] [--all] [--allow-spec-change] [--format <fmt>]
 
   --base <git-ref>      check the commits since the merge base of <git-ref>
                         and HEAD instead of uncommitted changes (pre-PR run)
+  --format <fmt>        output format: text (default), json (same as --json),
+                        or sarif — SARIF 2.1.0 for code scanning / SARIF viewers
   --all                 scan all governed files for boundary rules, not only changed ones
   --allow-spec-change   acknowledge an intended spec change for this run
                         (CI derives it from the \`spec-change-approved\` label)

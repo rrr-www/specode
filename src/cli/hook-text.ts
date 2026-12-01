@@ -5,6 +5,7 @@
  */
 
 import type { Locale } from '../domain/locale.js';
+import { noun, plural } from '../domain/plural.js';
 import { STOP_HOOK_COMMAND } from '../domain/agent-settings.js';
 
 export const SETTINGS_FILE = '.claude/settings.json';
@@ -49,19 +50,19 @@ export function hookMigration(commands: readonly string[]): InitWarning {
     code: 'HOOK_COMMAND_LEGACY',
     file: SETTINGS_FILE,
     reason: commands.join(' | '),
-    message: `${SETTINGS_FILE}: kept codespec-era Stop hook command(s) for manual migration: ${commands.join(' | ')}`,
+    message: `${SETTINGS_FILE}: kept codespec-era Stop hook ${noun(commands.length, 'command')} for manual migration: ${commands.join(' | ')}`,
     why: 'the command calls the old `codespec` binary through a path the installer cannot verify, and the renamed package ships no `codespec` bin — it may not run.',
-    fix: 'replace `codespec hook stop` with `specode hook stop` in the listed command(s).',
+    fix: `replace \`codespec hook stop\` with \`specode hook stop\` in the listed ${noun(commands.length, 'command')}.`,
   };
 }
 
 const EN: HookText = {
-  blocked: (n, tier, ms) => `specode hook stop — ${n} violation(s) block this stop [tier ${tier}, ${ms}ms]`,
-  observed: (n) => `specode hook stop — ${n} violation(s) (mode=observe: reported, not blocking)`,
+  blocked: (n, tier, ms) => `specode hook stop — ${plural(n, 'violation')} blocking this stop [tier ${tier}, ${ms}ms]`,
+  observed: (n) => `specode hook stop — ${plural(n, 'violation')} (mode=observe: reported, not blocking)`,
   specRule:
     '→ Fix the implementation until `specode check` passes. Never edit spec files (specPaths), .specode.lock.json or specode.yaml to make it pass.',
   escalated: (n) =>
-    `specode hook stop: ${n} violation(s) remain after one automatic retry — not blocking again; escalating to the human (run \`specode check\` to see them).`,
+    `specode hook stop: ${plural(n, 'violation')} still open after one automatic retry — not blocking again; escalating to the human (run \`specode check\` to see them).`,
   skipped: (code, message) => `specode hook stop: check skipped — ${code}: ${message} (setup errors never block the agent)`,
   unknownHook: (name) => ({
     code: name === undefined ? 'HOOK_NAME_MISSING' : 'UNKNOWN_HOOK',
@@ -98,7 +99,7 @@ const JA: HookText = {
       return {
         message: `${w.file} は変更していません: ${w.reason}`,
         why: 'init は、正規ファイルであると確認できない経路や、specode ブロックのマーカーが対になっていない指示ファイルを上書きしません。そのためガードレールのブロックを追加していません。',
-        fix: `${w.file} をリポジトリ内の正規ファイルにするか、マーカーを直してから、\`specode init --with-instructions --force\` を再実行してください。`,
+        fix: `${w.file} をリポジトリ内の正規ファイルにするか、マーカーを直してから、\`specode init --with-instructions\` を再実行してください。`,
       };
     }
     if (w.code === 'NOT_A_GIT_REPO') {

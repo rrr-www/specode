@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { MAINTENANCE_YML, REMEDIATE_YML } from '../../src/templates/workflow-loops.js';
+import { maintenanceYml, remediateYml } from '../../src/templates/workflow-loops.js';
 import { cmdInit } from '../../src/cli/commands/init.js';
 import { parseConfig } from '../../src/domain/config.js';
 import { VERSION } from '../../src/version.js';
@@ -33,8 +33,8 @@ const steps = (w: Workflow): Step[] => Object.values(w.jobs).flatMap((j) => j.st
 
 describe('loop workflow hygiene', () => {
   it.each([
-    ['maintenance', MAINTENANCE_YML],
-    ['remediate', REMEDIATE_YML],
+    ['maintenance', maintenanceYml()],
+    ['remediate', remediateYml()],
   ])('%s: checkouts drop credentials and run scripts expand no expression', (_n, yml) => {
     const wf = load(yml);
     const checkouts = steps(wf).filter((s) => s.uses?.startsWith('actions/checkout@') === true);
@@ -44,7 +44,7 @@ describe('loop workflow hygiene', () => {
   });
 
   it('maintenance: weekly schedule, reads code and writes issues only', () => {
-    const wf = load(MAINTENANCE_YML);
+    const wf = load(maintenanceYml());
     expect(wf.on['schedule']).toEqual([{ cron: '17 3 * * 1' }]);
     expect(wf.permissions).toEqual({ contents: 'read', issues: 'write' });
     const runs = steps(wf).map((s) => s.run ?? '');
@@ -55,7 +55,7 @@ describe('loop workflow hygiene', () => {
   });
 
   it('remediate: never for fork PRs, read-only GITHUB_TOKEN, one run per PR', () => {
-    const wf = load(REMEDIATE_YML);
+    const wf = load(remediateYml());
     expect(wf.permissions).toEqual({ contents: 'read' });
     // The fork guard leads the job condition; a label event runs the loop only for `spec-change-approved`.
     expect(wf.jobs['remediate']?.if).toBe(
@@ -69,7 +69,7 @@ describe('loop workflow hygiene', () => {
   });
 
   it('remediate: acknowledges an approved spec change like ci (same signature), re-run on label changes', () => {
-    const wf = load(REMEDIATE_YML);
+    const wf = load(remediateYml());
     expect(wf.on['pull_request']).toEqual({ types: ['opened', 'synchronize', 'reopened', 'labeled', 'unlabeled'] });
     const fix = steps(wf).find((s) => s.run?.includes('specode remediate') === true);
     expect(fix?.env?.['SPEC_CHANGE_APPROVED']).toBe("${{ contains(github.event.pull_request.labels.*.name, 'spec-change-approved') }}");
@@ -79,13 +79,13 @@ describe('loop workflow hygiene', () => {
   });
 
   it('remediate: warns instead of running when the LLM key is missing', () => {
-    const fix = steps(load(REMEDIATE_YML)).find((s) => s.run?.includes('specode remediate') === true);
+    const fix = steps(load(remediateYml())).find((s) => s.run?.includes('specode remediate') === true);
     expect(fix?.run).toContain('if [ -z "${SPECODE_LLM_API_KEY}" ]; then');
     expect(fix?.run).toContain('::warning title=specode::SPECODE_LLM_API_KEY is not set');
   });
 
   it('remediate: pushes only with SPECODE_PUSH_TOKEN and refuses governance files', () => {
-    const push = steps(load(REMEDIATE_YML)).find((s) => s.run?.includes('git push') === true);
+    const push = steps(load(remediateYml())).find((s) => s.run?.includes('git push') === true);
     expect(push?.env?.['GH_TOKEN']).toBe('${{ secrets.SPECODE_PUSH_TOKEN }}');
     expect(push?.run).toContain('if [ -z "${GH_TOKEN}" ]; then');
     expect(push?.run).toContain("grep -E '^(\\.github/|specode\\.ya?ml$|\\.specode\\.lock\\.json$)'");

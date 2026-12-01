@@ -35,6 +35,10 @@ export const JA_CONFIG_EXACT: readonly (readonly [string, string])[] = [
     '`escapeHatches: { languages: auto, rules: [type_bypass, lint_bypass, test_skip] }` の形で書いてください。',
   ],
   [
+    'Use `slop: { languages: auto, rules: [debug_leftover, commented_out_code, swallowed_error, duplicate_added_block] }`.',
+    '`slop: { languages: auto, rules: [debug_leftover, commented_out_code, swallowed_error, duplicate_added_block] }` の形で書いてください。',
+  ],
+  [
     'Set `remediation.maxAttempts` to 1, 2, or 3 — the charter caps the auto-remediation loop at 3.',
     '`remediation.maxAttempts` は 1、2、3 のどれかにしてください。自動修復は最大3回までと決められています。',
   ],
@@ -72,7 +76,7 @@ const typeJa = (t: string): string => TYPE_JA[t] ?? t;
 
 export const JA_CONFIG_TEMPLATES: readonly Template[] = [
   tpl(
-    /^Remove the unknown key\(s\) (.+?)(?: from `(.+)`)? — specode only accepts documented keys\.$/s,
+    /^Remove the unknown keys? (.+?)(?: from `(.+)`)? — specode only accepts documented keys\.$/s,
     (m) => `知らない項目 ${g(m, 1)}${m[2] !== '' ? `（\`${g(m, 2)}\` の中）` : ''} を削除してください。specode はドキュメントに載っている項目だけを受け付けます。`,
   ),
   tpl(/^Unrecognized key\(s\) in object: (.+)$/s, (m) => `知らない項目があります: ${g(m, 1)}`),

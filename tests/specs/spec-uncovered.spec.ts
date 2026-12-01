@@ -22,7 +22,7 @@ import { cmdCheck } from '../../src/cli/commands/check.js';
 import { cmdGc } from '../../src/cli/commands/gc.js';
 import { cmdLock } from '../../src/cli/commands/lock.js';
 import { checkView } from '../../src/cli/views-core.js';
-import { checkReportSchema } from '../../src/cli/json-schema.js';
+import { checkReportSchema } from '../../src/cli/json-schema-reports.js';
 
 const SHA = 'a'.repeat(40) as CommitSha;
 const EMPTY_STATE: GcState = { mutation: null, audit: null, evidence: null, remediation: null, learn: null };

@@ -17,8 +17,10 @@ function usageErrorOf(argv: readonly string[]): UsageError {
 }
 
 describe('stray positionals before `--`', () => {
-  it('are UNEXPECTED_ARGUMENT for every command', () => {
-    for (const c of COMMANDS) {
+  it('are UNEXPECTED_ARGUMENT for commands that take no positionals', () => {
+    // `describe` and `impact` take positional file targets, like `evidence`
+    // takes the recorded command after `--`; extra positionals are not strays.
+    for (const c of COMMANDS.filter((x) => x !== 'describe' && x !== 'impact')) {
       const e = usageErrorOf([c, 'foo', '--json']);
       expect(e.code, c).toBe('UNEXPECTED_ARGUMENT');
       expect(e.command, c).toBe(c);

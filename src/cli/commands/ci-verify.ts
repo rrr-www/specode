@@ -71,7 +71,7 @@ export async function verifyAndPublish(r: CiRun): Promise<CiResult> {
   // fail early and skip it — inside the required job, so a merge can never
   // outrun the disarm. factory.tier0AutoMerge only gates NEW reservations; the
   // disarm flag alone decides whether an old one is checked and cleared.
-  const autoMergeDisarm = autoMergeDisarmEnabled(env)
+  const autoMergeDisarm = autoMergeDisarmEnabled(env) && r.forge === 'github'
     ? pr !== null
       ? await disarmStaleAutoMerge({ env, pr, w, fetchFn: r.fetchFn })
       : 'skipped'
@@ -131,7 +131,7 @@ export async function verifyAndPublish(r: CiRun): Promise<CiResult> {
   const markdown = stampCardState(renderDecisionCard(input), cardState);
 
   const posted: Posted = ctx !== null ? await postCard(ctx, markdown, cardState, scan, r.fetchFn, w) : { comment: 'skipped' };
-  if (posted.comment !== 'created' && posted.comment !== 'updated') await appendSummary(env, markdown, w);
+  if (r.forge !== 'none' && posted.comment !== 'created' && posted.comment !== 'updated') await appendSummary(env, markdown, w);
 
   const exitCode = exitCodeFor(pipeline);
   const autoMerge = tier0AutoMergeAllowed({
@@ -155,7 +155,7 @@ export async function verifyAndPublish(r: CiRun): Promise<CiResult> {
     // fails a same-repository PR when this is missing or not a confirmed state.
     ...(autoMergeDisarm !== undefined ? { automerge_disarm: autoMergeDisarm } : {}),
   };
-  await writeOutputs(env, outputs, w);
+  if (r.forge !== 'none') await writeOutputs(env, outputs, w);
   if (r.queueWithoutContext && pipeline.config.ci.commitStatus && (env['SPECODE_CI_STATUS'] ?? env['CODESPEC_CI_STATUS']) !== 'off') {
     w.add('STATUS_SKIPPED', 'cannot post the `specode/verify` status on the merge-queue commit: GITHUB_TOKEN or GITHUB_REPOSITORY is missing', 'A required `specode/verify` check waits for this status; without it the queue entry stays pending.', 'Pass `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` in the step env of the merge-queue workflow.');
   }

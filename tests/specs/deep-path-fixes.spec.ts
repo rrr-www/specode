@@ -30,7 +30,7 @@ import { parseConfig } from '../../src/domain/config.js';
 import type { BoundaryRule, SpecodeConfig } from '../../src/domain/config.js';
 import { toPosixPath } from '../../src/domain/types.js';
 import type { CommitSha } from '../../src/domain/sha-discipline.js';
-import { TIER0_AUTOMERGE_YML } from '../../src/templates/workflow.js';
+import { tier0AutomergeYml } from '../../src/templates/workflow.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -184,7 +184,7 @@ describe('Python: `from pkg import name` is checked as `pkg/name`', () => {
 
 describe('Tier-0 auto-merge workflow', () => {
   interface Step { name?: string; if?: string; env?: Record<string, string>; run?: string }
-  const wf = parseYaml(TIER0_AUTOMERGE_YML) as { jobs: Record<string, { name?: string; steps: Step[] }> };
+  const wf = parseYaml(tier0AutomergeYml()) as { jobs: Record<string, { name?: string; steps: Step[] }> };
   const steps = Object.values(wf.jobs)[0]?.steps ?? [];
   const enable = steps.find((s) => s.run?.includes('--auto') === true);
   const gate = steps.find((s) => s.name === 'gate on tier0');

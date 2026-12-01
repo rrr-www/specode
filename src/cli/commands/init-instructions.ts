@@ -29,7 +29,7 @@ function refusedWarning(file: string, reason: string): InitWarning {
     reason,
     message: `${file} was left unchanged: ${reason}`,
     why: 'init never writes through a path it cannot verify is a regular file inside the repository.',
-    fix: `Make ${file} a regular file inside the repository, then re-run \`specode init --with-instructions --force\`.`,
+    fix: `Make ${file} a regular file inside the repository, then re-run \`specode init --with-instructions\`.`,
   };
 }
 
@@ -40,7 +40,7 @@ function invalidWarning(file: string, reason: string): InitWarning {
     reason,
     message: `${file} was left unchanged: ${reason}`,
     why: 'init never rewrites an instruction file whose specode block markers are unbalanced.',
-    fix: `Repair or remove the specode:agent-instructions markers in ${file}, then re-run \`specode init --with-instructions --force\`.`,
+    fix: `Repair or remove the specode:agent-instructions markers in ${file}, then re-run \`specode init --with-instructions\`.`,
   };
 }
 
@@ -53,7 +53,7 @@ export async function installAgentInstructions(cwd: string): Promise<Instruction
 
   for (const rel of AGENT_INSTRUCTION_FILES) {
     const path = join(cwd, rel);
-    const read = await readRegularFile(path, cwd);
+    const read = await readRegularFile(path, cwd, false);
     if (read.kind === 'missing') {
       if (rel === 'AGENTS.md') agentsMissing = true;
       continue;

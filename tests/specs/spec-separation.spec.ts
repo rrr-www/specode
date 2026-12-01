@@ -544,7 +544,7 @@ describe('Decision Card: spec/impl separation row', () => {
     expect(renderDecisionCard(input())).not.toContain('Spec/impl separation');
     expect(renderDecisionCard(input([]))).toContain('| Spec/impl separation | clean |');
     const coupled = run(['src/domain/price.ts'], ['tests/specs/a.spec.ts']);
-    expect(renderDecisionCard(input(coupled))).toContain('| Spec/impl separation | 1 violation(s) |');
+    expect(renderDecisionCard(input(coupled))).toContain('| Spec/impl separation | 1 violation |');
     expect(renderDecisionCard({ ...input(coupled), locale: 'ja' })).toContain('| 仕様と実装の分離 | 1 件の違反 |');
   });
 });

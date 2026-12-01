@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  auditView,
-  evidenceView,
-  gcView,
-  learnView,
-  mutateView,
-  remediateView,
-  resolveThreadsView,
-} from '../../src/cli/views-deep.js';
+import { auditView, evidenceView, mutateView, remediateView } from '../../src/cli/views-deep.js';
+import { gcView, learnView, resolveThreadsView } from '../../src/cli/views-maint.js';
 import { toPosixPath } from '../../src/domain/types.js';
 import { parseCommitSha } from '../../src/domain/sha-discipline.js';
 import type { MutationReport } from '../../src/domain/mutation.js';
@@ -106,7 +99,7 @@ describe('deep-path Japanese text output', () => {
   });
 
   it('audit, resolve-threads, learn and gc render their command summaries in Japanese', () => {
-    const audit = auditView.text({ findings: [], source: 'deterministic', exitCode: 0, reportPath: '.specode/audit.json', omitted: 0 }, false, 'ja').stdout ?? '';
+    const audit = auditView.text({ findings: [], source: 'deterministic', exitCode: 0, reportPath: '.specode/audit.json', omitted: 0, droppedLlm: 0 }, false, 'ja').stdout ?? '';
     expect(audit).toContain('監査');
     expect(audit).toContain('指摘 0 件');
     expect(audit).not.toContain('finding(s)');

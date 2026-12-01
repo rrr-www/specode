@@ -103,6 +103,29 @@ Exit codes: 0 done · 2 error (missing repo/pr, API failure)
 Examples:
   specode resolve-threads --repo octo/repo --pr 42`,
 
+  describe: `specode describe — code → spec document / repo overview (advisory)
+
+Usage: specode describe [--no-llm] [target...]
+
+  [target...]   files, directories or globs relative to the specode root;
+                omit for an overview: a directory tree with file counts,
+                specPaths coverage and the highest riskTier per directory
+  --no-llm      skip the LLM pass; emit the deterministic outline only
+
+With targets, renders a Description section (exported declarations and
+decision points) plus a Spec draft section of candidate spec statements
+with verified file:line citations. With no target, renders the Overview —
+file contents are never read, and the LLM sees directory + file names
+only. Writes nothing.
+
+Exit codes: 0 document rendered · 2 error (DESCRIBE_NO_TARGET, config)
+
+Examples:
+  specode describe                         repo overview: tree + coverage + tiers
+  specode describe .                       every file, in detail
+  specode describe src/price.ts            one file
+  specode describe "src/**" --json         all of src/, machine-readable`,
+
   learn: `specode learn — Harness-Gap Loop: mine reverts and hotfixes
 
 Usage: specode learn [--max <n>] [--open-issues [--repo <owner/repo>]]
@@ -120,6 +143,27 @@ Exit codes: 0 done · 2 error
 Examples:
   specode learn                    mine the last 200 commits
   specode learn --max 50 --open-issues --repo octo/repo`,
+
+  impact: `specode impact — deterministic blast radius (deep path)
+
+Usage: specode impact [--base <git-ref>] [<target...>]
+
+  <target...>        files to trace, relative to the specode root; without
+                     them the diff decides which files to trace
+  --base <git-ref>   diff against the merge base with this ref
+
+Builds the repo's import graph with the same resolution rules as check
+(extensionless, .js→.ts, index/ init files; Python member submodules) and
+reports who pulls each changed file in — direct importers and the full
+transitive dependents. Packages and node: builtins add no edges.
+Advisory only: it never fails the diff.
+
+Exit codes: 0 always when the report was produced · 2 error
+
+Examples:
+  specode impact                 dependents of the uncommitted changes
+  specode impact src/a.ts        who breaks if src/a.ts changes
+  specode impact --base main     blast radius of the whole PR`,
 
   gc: `specode gc — entropy sweep: dead globs, stale lock entries, drift
 
@@ -191,4 +235,22 @@ Examples:
   specode completion bash >> ~/.bashrc
   specode completion zsh > "\${fpath[1]}/_specode" && compinit
   specode completion fish > ~/.config/fish/completions/specode.fish`,
+
+  schema: `specode schema — print the JSON Schema for a specode document
+
+Usage: specode schema <config|lock|json>
+
+  config    specode.yaml — point your editor at it for validation/completion
+  lock      .specode.lock.json — the spec manifest format
+  json      the shared --json envelope every command emits
+
+The schema is generated from specode's own zod contracts, so it always
+matches this version. Output is the JSON document itself in every mode.
+
+Exit codes: 0 schema printed · 2 missing or unsupported document name
+
+Examples:
+  specode schema config > specode.schema.json
+  specode schema json | jq .properties`,
 };
+

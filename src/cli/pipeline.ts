@@ -15,6 +15,7 @@ import type { CommitSha, ShaDisciplineResult } from '../domain/sha-discipline.js
 import type { MutationReportFile } from '../domain/mutation.js';
 import type { EvidenceFile } from '../domain/evidence.js';
 import type { SpecWeakeningReport } from '../domain/spec-weakening.js';
+import type { DocLinkViolation, DocRef } from '../domain/doc-link.js';
 import type { PosixPath, Violation } from '../domain/types.js';
 import type { ManifestState, UnsafeStateFile } from './pipeline-io.js';
 import type { ConfigSources } from './config-sources.js';
@@ -54,6 +55,8 @@ export interface PipelineResult {
   readonly outsideRootPaths: readonly PosixPath[];
   readonly risk: RiskResult;
   readonly escapeViolations: readonly Violation[];
+  /** SLOP violations (empty unless `slop.rules` is configured — opt-in). */
+  readonly slopViolations: readonly Violation[];
   readonly boundaryViolations: readonly BoundaryViolation[];
   readonly evidenceViolations: readonly Violation[];
   /** SPEC_IMPL_COUPLED (empty unless `specSeparation: tier2`). */
@@ -74,6 +77,10 @@ export interface PipelineResult {
   readonly addedTestNames: readonly string[];
   /** Advisory spec-weakening signals; null when no spec file changed (optional for hand-built results). */
   readonly specWeakening?: SpecWeakeningReport | null;
+  /** DOC_LINK violations (empty unless `docLinks` is configured; optional for hand-built results). */
+  readonly docLinkViolations?: readonly DocLinkViolation[];
+  /** Verified doc→code references for the advisory card section (optional for hand-built results). */
+  readonly docRefs?: readonly DocRef[];
   readonly sha: ShaDisciplineResult;
   readonly violations: readonly Violation[];
   readonly durationMs: number;

@@ -9,6 +9,7 @@ import type { FetchFn } from '../../adapters/github.js';
 import type { RepoContext } from '../../adapters/github-status.js';
 import type { GapProposal } from '../../domain/learn.js';
 import { LEARN_ISSUE_LABEL, newLearnIssues, readLearnIssueKey } from '../../domain/learn-issues.js';
+import { plural } from '../../domain/plural.js';
 import { CliError, failureFromError } from '../errors.js';
 
 export interface LearnIssuesSummary {
@@ -68,7 +69,7 @@ export async function fileLearnIssues(
       // Without the label the next run cannot find this issue and would file it again.
       throw new CliError({
         code: 'LEARN_ISSUE_LABEL_DROPPED',
-        message: `GitHub opened issue "${issue.title}" without the \`${LEARN_ISSUE_LABEL}\` label (${opened} issue(s) opened in this run)`,
+        message: `GitHub opened issue "${issue.title}" without the \`${LEARN_ISSUE_LABEL}\` label (${plural(opened, 'issue')} opened in this run)`,
         why: 'Issues are found again by that label; one without it would be filed again by the next run.',
         fix: `Create the \`${LEARN_ISSUE_LABEL}\` label, add it to the issue just opened, and give the token \`issues: write\`.`,
       });
@@ -81,5 +82,5 @@ export async function fileLearnIssues(
 function stoppedAfter(e: unknown, opened: number): unknown {
   const f = failureFromError(e);
   if (f === null || opened === 0) return e;
-  return new CliError({ ...f, message: `${f.message} (${opened} issue(s) were opened before it stopped)` });
+  return new CliError({ ...f, message: `${f.message} (${plural(opened, 'issue')} ${opened === 1 ? 'was' : 'were'} opened before it stopped)` });
 }

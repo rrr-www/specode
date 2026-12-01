@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { TIER0_AUTOMERGE_YML, WORKFLOW_YML } from '../../src/templates/workflow.js';
+import { tier0AutomergeYml, workflowYml } from '../../src/templates/workflow.js';
 
 interface Step {
   if?: string;
@@ -21,8 +21,8 @@ const PR_NUMBER = '${{ github.event.pull_request.number }}';
 
 describe('per-PR concurrency', () => {
   it.each([
-    ['specode', WORKFLOW_YML],
-    ['specode-tier0-automerge', TIER0_AUTOMERGE_YML],
+    ['specode', workflowYml()],
+    ['specode-tier0-automerge', tier0AutomergeYml()],
   ])('%s: one run per PR, the newest cancels older ones', (_n, yml) => {
     const c = load(yml).concurrency;
     expect(c?.['cancel-in-progress']).toBe(true);
@@ -30,14 +30,14 @@ describe('per-PR concurrency', () => {
   });
 
   it('the two workflows do not share a group (they must not cancel each other)', () => {
-    const groups = [WORKFLOW_YML, TIER0_AUTOMERGE_YML].map((y) => load(y).concurrency?.group);
+    const groups = [workflowYml(), tier0AutomergeYml()].map((y) => load(y).concurrency?.group);
     expect(new Set(groups).size).toBe(2);
-    expect(load(TIER0_AUTOMERGE_YML).concurrency?.group).toBe(`specode-tier0-automerge-${PR_NUMBER}`);
+    expect(load(tier0AutomergeYml()).concurrency?.group).toBe(`specode-tier0-automerge-${PR_NUMBER}`);
   });
 });
 
 describe('auto-merge is enabled only for the head SHA this run verified', () => {
-  const steps = Object.values(load(TIER0_AUTOMERGE_YML).jobs).flatMap((j) => j.steps);
+  const steps = Object.values(load(tier0AutomergeYml()).jobs).flatMap((j) => j.steps);
   const enable = steps.find((s) => s.run?.includes('--auto') === true);
 
   it('passes --match-head-commit with the event head SHA, through env', () => {

@@ -92,9 +92,13 @@ export async function cmdCi(
   const forge: Forge = resolved.forge;
   if (resolved.warning !== undefined) w.add(resolved.warning.code, resolved.warning.message, resolved.warning.why, resolved.warning.fix);
 
-  const pr = forge === 'github' ? await readPrEvent(env) : null;
+  // forge:none disables publishing, not the security context: on GitHub
+  // Actions the event payload still supplies base/head SHAs, so a PR-controlled
+  // config cannot empty the diff. Outside GitHub no GitHub env is read.
+  const readGitHubEvent = forge === 'github' || env['GITHUB_ACTIONS'] === 'true';
+  const pr = readGitHubEvent ? await readPrEvent(env) : null;
   // A merge-queue run certifies the queue commit; it has no PR to comment on.
-  const queue = forge === 'github' && pr === null ? await readMergeGroupEvent(env) : null;
+  const queue = readGitHubEvent && pr === null ? await readMergeGroupEvent(env) : null;
   // An explicit --base always wins over the event's base SHA.
   const baseRef = optString(options, 'base') ?? pr?.baseSha ?? queue?.baseSha ?? null;
   const certifiedSha = pr?.headSha ?? queue?.headSha ?? null;

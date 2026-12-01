@@ -1,0 +1,37 @@
+name: specode-maintenance
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'   # weekly, Monday 03:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: specode-maintenance
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write          # learn --open-issues files one issue per new proposal
+
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    steps:
+      # Full history: learn mines reverts and hotfixes from the commit log.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: install specode
+        run: npm i -g specode@latest
+      - name: entropy sweep
+        run: specode gc
+      # always(): the Harness-Gap Loop runs even when gc found entropy.
+      - name: harness-gap loop
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: specode learn --open-issues

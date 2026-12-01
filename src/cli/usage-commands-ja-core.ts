@@ -14,11 +14,16 @@ export const USAGE_CORE_JA: Record<string, string> = {
   --greenfield|--brownfield  自動判定を上書きする
   --with-ci                  .github/workflows/specode.yml も作る
   --with-skills              specode-* エージェントスキルを入れる（新規では既定）
+  --no-skills                新規や --with-skills でもスキルを入れない
   --factory                  merge queue・自動マージ・保守用ワークフローを足す
   --with-remediation         上限つき自動修復のワークフローを足す
   --with-hooks               .claude/settings.json に Stop フックを追記する
+                             （導入済みならフックだけを更新）
   --with-instructions        エージェント指示ファイルにガードレールのブロックを追記する
+                             （導入済みなら指示ファイルだけを更新）
                              （AGENTS.md、CLAUDE.md、GEMINI.md、copilot-instructions.md）
+  --example                  specode-demo/ も書き出す — ロック→違反→再ロックの
+                             5分ツアー（あとで消せます）
   --force                    既存の specode.yaml とロックを上書きする
 
 終了コード: 0 作成した · 2 エラー（--force なしで既存、書き込めない）
@@ -43,10 +48,12 @@ export const USAGE_CORE_JA: Record<string, string> = {
 
   check: `specode check — 変更に対するすべての検査を実行する（速いほうの経路）
 
-使い方: specode check [--base <git-ref>] [--all] [--allow-spec-change]
+使い方: specode check [--base <git-ref>] [--all] [--allow-spec-change] [--format <fmt>]
 
   --base <git-ref>      未コミットの変更ではなく、<git-ref> とのマージベース
                         から HEAD までのコミットを検査する（PR 前の確認）
+  --format <fmt>        出力形式: text（既定）・json（--json と同じ）・
+                        sarif — SARIF 2.1.0（code scanning / SARIF ビューア用）
   --all                 変更ファイルだけでなく、管理下の全ファイルを境界検査する
   --allow-spec-change   意図した仕様変更としてこの実行を通す
                         （CI では spec-change-approved ラベルから決まる）

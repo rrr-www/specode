@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { COMMANDS, parseCli, UsageError, USAGE, usageFailure, wantsJson } from '../../src/cli/args.js';
+import { usageText } from '../../src/cli/usage-ja.js';
 
 function usageErrorOf(argv: readonly string[]): UsageError {
   try {
@@ -165,6 +166,32 @@ describe('command summaries match the implementation', () => {
       expect(l).not.toMatch(/comment → job summary/);
       expect(l).toMatch(/PR comment/);
       expect(l).toMatch(/job summary when no comment is posted/);
+    }
+  });
+});
+
+describe('the global usage opens with a quick start', () => {
+  it('USAGE names the three first commands a newcomer needs', () => {
+    expect(USAGE).toMatch(/^Quick start:/m);
+    const block = USAGE.slice(USAGE.indexOf('Quick start'));
+    for (const s of ['specode init', 'specode check', 'specode help <command>']) {
+      expect(block).toContain(s);
+    }
+  });
+
+  it('the Japanese usage carries the same block', () => {
+    const ja = usageText('ja');
+    expect(ja).toMatch(/^はじめかた:/m);
+    const block = ja.slice(ja.indexOf('はじめかた'));
+    for (const s of ['specode init', 'specode check', 'specode help']) {
+      expect(block).toContain(s);
+    }
+  });
+
+  it('both READMEs point newcomers at `specode help <command>`', () => {
+    for (const name of ['README.md', 'README.en.md']) {
+      const readme = readFileSync(join(import.meta.dirname, '..', '..', name), 'utf8');
+      expect(readme, name).toContain('specode help <command>');
     }
   });
 });

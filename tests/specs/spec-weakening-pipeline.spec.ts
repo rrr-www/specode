@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { cmdCheck } from '../../src/cli/commands/check.js';
 import { cmdLock } from '../../src/cli/commands/lock.js';
 import { checkView } from '../../src/cli/views-core.js';
-import { checkReportSchema } from '../../src/cli/json-schema.js';
+import { checkReportSchema } from '../../src/cli/json-schema-reports.js';
 
 const roots: string[] = [];
 afterAll(() => {
