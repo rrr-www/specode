@@ -11,6 +11,7 @@ import type { StateFileErrorCode } from '../../adapters/state-file.js';
 import { toPosixPath } from '../../domain/types.js';
 import { PipelineError } from '../pipeline.js';
 import type { UnsafeStateFile } from '../pipeline.js';
+import { sanitize } from '../formatter.js';
 
 function refusal(code: StateFileErrorCode, rel: string, reason: string): PipelineError {
   const path = toPosixPath(rel) as string;
@@ -36,9 +37,9 @@ function refusal(code: StateFileErrorCode, rel: string, reason: string): Pipelin
 export function unsafeStateWarning(u: UnsafeStateFile): { code: 'STATE_FILE_UNSAFE'; message: string; why: string; fix: string } {
   return {
     code: 'STATE_FILE_UNSAFE',
-    message: `${u.path} was not read (${u.reason})`,
+    message: `${sanitize(u.path)} was not read (${u.reason})`,
     why: 'specode only reads its state through regular files below the specode root; a symlink or special file there could stand in for another file, so it is handled as an invalid state file.',
-    fix: `Delete ${u.path} (and make sure .specode is a real directory, not a link).`,
+    fix: `Delete ${sanitize(u.path)} (and make sure .specode is a real directory, not a link).`,
   };
 }
 

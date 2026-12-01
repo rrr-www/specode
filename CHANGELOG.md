@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- New `docLinks` field in specode.yaml (opt-in `paths` list). `specode
+  check` then verifies the machine-checkable references inside those
+  markdown files: internal links resolve to real files or directories,
+  `#anchor` fragments match a heading under GitHub's slug rules (`#L<n>`
+  ranges on non-markdown targets), `` `specode <cmd>` `` names a real
+  command, top-level keys of specode-looking yaml fences are known config
+  keys, and `<!-- specode:ref path[:line] -->` markers pin existing files
+  and lines. Unresolvable references are `DOC_LINK` violations, and
+  resolved references feed an advisory Decision Card section listing the
+  docs that point at files the PR changed.
+- `specode init --with-instructions` merges a marker-delimited guardrail
+  block into the repository's agent instruction files (`AGENTS.md`,
+  `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`), creating
+  `AGENTS.md` when none exists — the Stop-hook equivalent for agents
+  without a native hook API. The merge is idempotent, updates a stale
+  block in place, preserves every byte outside the markers, and refuses
+  non-regular files and unbalanced markers with coded warnings.
+- New `forge` field in specode.yaml (`github` default, `none`) and the
+  `SPECODE_FORGE` env override. With `forge: none`, `specode ci` runs the
+  same pipeline without any GitHub env or API calls and prints the
+  Decision Card to stdout, so GitLab, Bitbucket, Jenkins and others can
+  gate on the exit code. `resolve-threads` and `learn --open-issues`
+  refuse early with `FORGE_UNSUPPORTED`.
+
+### Fixed
+
+- The Claude Code Stop hook command installed by `init --with-hooks` no
+  longer fails opaquely when specode is not installed: exit 0 and the
+  blocking exit 2 pass through, other failures print an install hint.
+  `init --with-hooks` upgrades the previously shipped bare command in
+  place.
+- `specode ci` honours `SPECODE_FORGE` even when the config cannot be
+  loaded, and `resolve-threads` reports `FORGE_UNSUPPORTED` as a
+  machine-readable failure code.
+
 ### Security
 
 - **This repository's CI gate no longer runs the CLI built from the pull

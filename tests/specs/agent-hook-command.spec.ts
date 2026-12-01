@@ -135,7 +135,7 @@ describe('hook stop', () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');
     expect(r.stderr.trim().split('\n')).toHaveLength(1);
-    expect(r.stderr).toMatch(/1 violation\(s\)/);
+    expect(r.stderr).toMatch(/1 violation/);
     expect(r.stderr).toMatch(/human/);
   });
 

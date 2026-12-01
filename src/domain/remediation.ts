@@ -187,7 +187,8 @@ export function filterRemediableEdits(
   const allowed: TextEdit[] = [];
   const rejected: Violation[] = [];
   const reject = (p: PosixPath, message: string, why: string, fix: string) =>
-    rejected.push({ code: 'REMEDIATION_SCOPE_VIOLATION', file: p, message, why, fix });
+    // File-level finding: anchored at the first line of the file.
+    rejected.push({ code: 'REMEDIATION_SCOPE_VIOLATION', file: p, line: 1, message, why, fix });
   for (const e of edits) {
     const p = normalizeEditPath(e.file);
     if (p === null) {

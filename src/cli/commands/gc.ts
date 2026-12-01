@@ -2,7 +2,8 @@
  * `specode gc` — entropy sweep (deep path). Reports dead globs, stale
  * spec-lock entries, and `.specode/*` state drift. Read-only: it reports
  * and suggests the fix command, it never deletes anything itself.
- * Exits 1 when findings exist in enforce mode, 0 otherwise. Globs, the lock
+ * Exits 1 when a blocking finding exists in enforce mode (`spec_uncovered`
+ * stays advisory), 0 otherwise. Globs, the lock
  * and `.specode/` state are resolved against the specode root (the config
  * file's directory), exactly like the pipeline.
  */
@@ -83,7 +84,11 @@ export async function cmdGc(
     };
 
     const findings = collectEntropy({ config, files, manifest, state, headSha, unsafeState });
-    const exitCode = findings.length > 0 && config.mode === 'enforce' ? 1 : 0;
+    // `spec_uncovered` stays advisory (like `check`'s warning): a repo that
+    // deliberately keeps plain tests outside specPaths must not fail every
+    // scheduled sweep. Entropy findings still fail enforce mode.
+    const blocking = findings.some((f) => f.kind !== 'spec_uncovered');
+    const exitCode = blocking && config.mode === 'enforce' ? 1 : 0;
     return { result: { exitCode, findings } };
   } catch (e) {
     // Same conversion as check / lock: a config error names the file that was read (`--config`).

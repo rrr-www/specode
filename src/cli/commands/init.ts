@@ -6,24 +6,20 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { stringify as stringifyYaml } from 'yaml';
-import { isDirectory, pathExists, walkFiles } from '../../adapters/fs.js';
+import { isDirectory, pathExists } from '../../adapters/fs.js';
 import { toPosixPath } from '../../domain/types.js';
-import { SKILL_TEMPLATES } from '../../templates/skills/index.js';
-import {
-  BOT_RESOLVE_YML,
-  MERGE_QUEUE_YML,
-  TIER0_AUTOMERGE_YML,
-  WORKFLOW_YML,
-} from '../../templates/workflow.js';
-import { MAINTENANCE_YML, REMEDIATE_YML } from '../../templates/workflow-loops.js';
+import { skillTemplates } from '../../templates/skills/index.js';
+import { templateText } from '../../templates-data.js';
+import type { Locale } from '../../domain/locale.js';
+import { workflowYml } from '../../templates/workflow.js';
 import { CONFIG_FILE, LOCK_FILE } from '../pipeline.js';
 import { optString } from '../args.js';
 import { getRepoRoot } from '../../adapters/git.js';
-import { VERSION } from '../../version.js';
 import { cmdLock } from './lock.js';
 import { toFailure } from '../errors.js';
 import type { CliFailure, CommandOutcome } from '../errors.js';
-import { addStopHook } from './init-hooks.js';
+import { addonOnlyInit, installInitAddons } from './init-addons.js';
+import { buildConfig, detect, factoryWorkflows, pinVersion, remediateWorkflow } from './init-detect.js';
 import type { InitWarning } from '../hook-text.js';
 
 export interface InitResult {
@@ -35,94 +31,6 @@ export interface InitResult {
   readonly specPaths: readonly string[];
   readonly warnings: readonly InitWarning[]; // --with-hooks: settings merged, never replaced
 }
-
-const SRC_DIRS = ['src', 'app', 'lib', 'packages', 'services', 'cmd'];
-const TEST_DIRS = ['tests', 'test', '__tests__', 'spec', 'e2e'];
-const PY_MARKERS = ['pyproject.toml', 'requirements.txt', 'setup.py', 'Pipfile'];
-const TS_MARKERS = ['package.json', 'tsconfig.json', 'jsconfig.json'];
-
-async function detect(cwd: string): Promise<{
-  brownfield: boolean;
-  languages: string[];
-  specGlobs: string[];
-  srcGlobs: string[];
-  tier0Globs: string[];
-  lockExists: boolean;
-}> {
-  const files = await walkFiles(cwd);
-  const fileSet = new Set(files.map((f) => f as string));
-  const languages: string[] = [];
-  if (TS_MARKERS.some((m) => fileSet.has(m)) || files.some((f) => /\.(ts|tsx|mts|cts)$/.test(f))) {
-    languages.push('typescript');
-  }
-  if (PY_MARKERS.some((m) => fileSet.has(m)) || files.some((f) => f.endsWith('.py'))) {
-    languages.push('python');
-  }
-
-  const specGlobs = new Set<string>();
-  for (const d of TEST_DIRS) {
-    if (files.some((f) => f.startsWith(`${d}/`))) {
-      specGlobs.add(`${d}/**`);
-      for (const sub of ['**/*.test.ts', '**/*.spec.ts', '**/*.test.tsx', '**/test_*.py', '**/*_test.py']) {
-        if (files.some((f) => f.startsWith(`${d}/`) && matchTail(f, sub))) specGlobs.add(sub);
-      }
-    }
-  }
-  for (const g of ['**/*.spec.ts', '**/*.test.ts']) {
-    if (files.some((f) => matchTail(f, g))) specGlobs.add(g);
-  }
-
-  const srcGlobs = SRC_DIRS.filter((d) => files.some((f) => f.startsWith(`${d}/`))).map((d) => `${d}/**`);
-  const brownfield = srcGlobs.length > 0 || files.filter((f) => !f.startsWith('.')).length > 3;
-  // All generated globs must match something — `gc` flags dead globs the
-  // moment the config is written, so fallbacks are chosen by buildConfig.
-  const tier0Globs = [
-    ...(files.some((f) => f.startsWith('docs/')) ? ['docs/**'] : []),
-    ...(files.some((f) => /^[^/]*\.md$/.test(f as string)) ? ['*.md'] : []),
-    ...(fileSet.has('LICENSE') ? ['LICENSE'] : []),
-  ];
-  return { brownfield, languages, specGlobs: [...specGlobs], srcGlobs, tier0Globs, lockExists: fileSet.has('.specode.lock.json') };
-}
-
-function matchTail(path: string, glob: string): boolean {
-  const suffix = glob.replace(/^\*\*\//, '');
-  if (suffix.includes('*')) {
-    const re = new RegExp(suffix.replace(/\./g, '\\.').replace(/\*/g, '[^/]*') + '$');
-    return re.test(path);
-  }
-  return path === suffix || path.endsWith(`/${suffix}`);
-}
-
-function buildConfig(mode: 'greenfield' | 'brownfield', det: { languages: string[]; specGlobs: string[]; srcGlobs: string[]; tier0Globs: string[]; lockExists: boolean }, wantSkills: boolean): Record<string, unknown> {
-  // specPaths cannot be empty, so the fallback points at files init itself
-  // writes (skills) — anything else would be an instant dead glob under `gc`.
-  const specGlobs = det.specGlobs.length > 0
-    ? det.specGlobs
-    : wantSkills ? ['.agents/skills/**/SKILL.md'] : ['tests/**/*.spec.ts'];
-  const tier2 = [...specGlobs, 'specode.yaml', ...(det.lockExists ? ['.specode.lock.json'] : [])];
-  return {
-    version: 1,
-    mode: mode === 'greenfield' ? 'enforce' : 'observe',
-    specPaths: specGlobs,
-    riskTiers: { tier2, tier1: det.srcGlobs, tier0: det.tier0Globs },
-    escapeHatches: {
-      languages: det.languages.length > 0 ? det.languages : 'auto',
-      rules: ['type_bypass', 'lint_bypass', 'test_skip'],
-    },
-    decisionCard: { llm: true, maxFilesForLlm: 20 },
-  };
-}
-
-/** Generated workflows pin the running CLI version — never a floating @latest tag. */
-const pinVersion = (yml: string): string => yml.replaceAll('specode@latest', `specode@${VERSION}`);
-
-const FACTORY_WORKFLOWS: readonly { path: string; content: string }[] = [
-  { path: '.github/workflows/specode-merge-queue.yml', content: MERGE_QUEUE_YML },
-  { path: '.github/workflows/specode-bot-resolve.yml', content: BOT_RESOLVE_YML },
-  { path: '.github/workflows/specode-tier0-automerge.yml', content: TIER0_AUTOMERGE_YML },
-  { path: '.github/workflows/specode-maintenance.yml', content: MAINTENANCE_YML },
-];
-const REMEDIATE_WORKFLOW = { path: '.github/workflows/specode-remediate.yml', content: REMEDIATE_YML };
 
 /** init keeps what it already wrote; the failure names it and the one step left. */
 function lockFailed(cause: CliFailure, written: readonly string[]): CommandOutcome<InitResult> {
@@ -140,7 +48,19 @@ function lockFailed(cause: CliFailure, written: readonly string[]): CommandOutco
   };
 }
 
-export async function cmdInit(options: Record<string, string | boolean | undefined>): Promise<CommandOutcome<InitResult>> {
+/** Demo files `init --example` writes; the README follows the resolved locale. */
+export function exampleFiles(locale: Locale): Readonly<Record<string, string>> {
+  return {
+    'specode-demo/calculator.ts': templateText('demo/calculator.ts.tpl'),
+    'specode-demo/calculator.spec.ts': templateText('demo/calculator.spec.ts.tpl'),
+    'specode-demo/README.md': templateText(locale === 'ja' ? 'demo/readme-ja.md.tpl' : 'demo/readme-en.md.tpl'),
+  };
+}
+
+export async function cmdInit(
+  options: Record<string, string | boolean | undefined>,
+  deps: { locale?: Locale } = {},
+): Promise<CommandOutcome<InitResult>> {
   const cwd = optString(options, 'cwd') ?? process.cwd();
   const force = options['force'] === true;
   const configPath = join(cwd, CONFIG_FILE);
@@ -157,7 +77,25 @@ export async function cmdInit(options: Record<string, string | boolean | undefin
       },
     };
   }
-  if ((await pathExists(configPath)) && !force) {
+  const configExists = await pathExists(configPath);
+  if (configExists && !force && addonOnlyInit(options)) {
+    const det = await detect(cwd);
+    const written: string[] = [];
+    const skipped: string[] = [];
+    const warnings = await installInitAddons(cwd, options, written, skipped);
+    return {
+      result: {
+        mode: det.brownfield ? 'brownfield' : 'greenfield',
+        configPath: CONFIG_FILE,
+        written,
+        skipped,
+        languages: det.languages,
+        specPaths: [],
+        warnings,
+      },
+    };
+  }
+  if (configExists && !force) {
     const error = `${CONFIG_FILE} already exists — pass --force to overwrite it.`;
     return {
       error,
@@ -172,8 +110,24 @@ export async function cmdInit(options: Record<string, string | boolean | undefin
   }
   const det = await detect(cwd);
   const mode = options['greenfield'] === true ? 'greenfield' : options['brownfield'] === true ? 'brownfield' : det.brownfield ? 'brownfield' : 'greenfield';
-  const wantSkills = options['with-skills'] === true || mode === 'greenfield';
+  const wantSkills = (options['with-skills'] === true || mode === 'greenfield') && options['no-skills'] !== true;
   const config = buildConfig(mode, det, wantSkills);
+  const wantExample = options['example'] === true;
+  // Cover the demo spec in specPaths only when init actually writes it —
+  // a pre-existing file with the same name is the user's own document,
+  // and locking it would pin something they never opted into.
+  const demoSpecPath = join(cwd, 'specode-demo', 'calculator.spec.ts');
+  const demoSpecWritten = wantExample && (force || !(await pathExists(demoSpecPath)));
+  if (demoSpecWritten) {
+    // Cover the demo spec in specPaths (+tier2) — the implementation and
+    // README stay ordinary files — so the lock init writes already
+    // pins the demo spec — the README exercises work immediately.
+    const specPaths = [...((config as { specPaths: string[] }).specPaths ?? [])];
+    if (!specPaths.includes('specode-demo/**/*.spec.ts')) specPaths.push('specode-demo/**/*.spec.ts');
+    (config as { specPaths: string[] }).specPaths = specPaths;
+    const tiers = (config as { riskTiers?: { tier2?: string[] } }).riskTiers;
+    if (tiers?.tier2 !== undefined && !tiers.tier2.includes('specode-demo/**/*.spec.ts')) tiers.tier2.push('specode-demo/**/*.spec.ts');
+  }
   const wantFactory = options['factory'] === true;
   const wantRemediation = options['with-remediation'] === true;
   if (wantFactory) {
@@ -186,7 +140,7 @@ export async function cmdInit(options: Record<string, string | boolean | undefin
   written.push(CONFIG_FILE);
 
   if (wantSkills) {
-    for (const [name, content] of Object.entries(SKILL_TEMPLATES)) {
+    for (const [name, content] of Object.entries(skillTemplates())) {
       const p = join(cwd, '.agents', 'skills', name, 'SKILL.md');
       const rel = toPosixPath(join('.agents', 'skills', name, 'SKILL.md'));
       if ((await pathExists(p)) && !force) {
@@ -206,12 +160,12 @@ export async function cmdInit(options: Record<string, string | boolean | undefin
       skipped.push(rel);
     } else {
       await fs.mkdir(join(cwd, '.github', 'workflows'), { recursive: true });
-      await fs.writeFile(p, pinVersion(WORKFLOW_YML), 'utf8');
+      await fs.writeFile(p, pinVersion(workflowYml()), 'utf8');
       written.push(rel);
     }
   }
 
-  const workflows = [...(wantFactory ? FACTORY_WORKFLOWS : []), ...(wantRemediation ? [REMEDIATE_WORKFLOW] : [])];
+  const workflows = [...(wantFactory ? factoryWorkflows() : []), ...(wantRemediation ? [remediateWorkflow()] : [])];
   for (const w of workflows) {
     const p = join(cwd, w.path);
     if ((await pathExists(p)) && !force) {
@@ -221,6 +175,19 @@ export async function cmdInit(options: Record<string, string | boolean | undefin
     await fs.mkdir(join(cwd, '.github', 'workflows'), { recursive: true });
     await fs.writeFile(p, pinVersion(w.content), 'utf8');
     written.push(w.path);
+  }
+
+  if (wantExample) {
+    for (const [rel, content] of Object.entries(exampleFiles(deps.locale ?? 'en'))) {
+      const p = join(cwd, rel);
+      if ((await pathExists(p)) && !force) {
+        skipped.push(rel);
+        continue;
+      }
+      await fs.mkdir(join(cwd, 'specode-demo'), { recursive: true });
+      await fs.writeFile(p, content, 'utf8');
+      written.push(rel);
+    }
   }
 
   // Lock the spec paths we just generated — otherwise `gc` flags
@@ -239,7 +206,7 @@ export async function cmdInit(options: Record<string, string | boolean | undefin
     written.push(LOCK_FILE);
   }
 
-  const warnings = options['with-hooks'] === true ? await addStopHook(cwd, written, skipped) : [];
+  const warnings: InitWarning[] = await installInitAddons(cwd, options, written, skipped);
 
   // specode's checks diff against git history: initialising outside a work
   // tree writes a config that cannot guard anything yet. Still succeed — the

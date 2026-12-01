@@ -372,7 +372,7 @@ describe('renderDecisionCard — evidence row', () => {
         evidenceViolations: [{ code: 'EVIDENCE_MISSING', message: 'm', why: 'w', fix: 'f' }],
       }),
     );
-    expect(md).toContain('1 fresh · 1 violation(s)');
+    expect(md).toContain('1 fresh · 1 violation');
   });
 
   it('never double-counts a record that is both stale and failed', () => {

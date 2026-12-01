@@ -8,10 +8,25 @@
  */
 
 import { parseArgs } from 'node:util';
-import { isHookName } from '../domain/agent-hook.js';
+import { HOOK_NAMES, isHookName } from '../domain/agent-hook.js';
+import { suggestName } from '../domain/suggest.js';
+import { flagError, strayArgumentError, UsageError } from './usage-error.js';
 
-const HOOK_WHY = '`hook` takes exactly one hook name, `stop` (the Claude Code Stop hook); any other name would run nothing.';
-const HOOK_FIX = 'Use `specode hook stop` as the hook command.';
+export { UsageError, usageFailure } from './usage-error.js';
+
+/** Documents `specode schema <name>` can emit a JSON Schema for. */
+export const SCHEMA_NAMES = ['config', 'lock', 'json'] as const;
+export type SchemaName = (typeof SCHEMA_NAMES)[number];
+export function isSchemaName(name: string): name is SchemaName {
+  return (SCHEMA_NAMES as readonly string[]).includes(name);
+}
+
+/** Shells `specode completion <shell>` can emit a script for. */
+export const COMPLETION_SHELLS = ['bash', 'zsh', 'fish'] as const;
+export type CompletionShell = (typeof COMPLETION_SHELLS)[number];
+export function isCompletionShell(name: string): name is CompletionShell {
+  return COMPLETION_SHELLS.some((s) => s === name);
+}
 
 export interface CliArgs {
   readonly command: string | null;
@@ -19,25 +34,29 @@ export interface CliArgs {
   readonly positionals: readonly string[];
 }
 
-type OptionSpec = { type: 'string' | 'boolean'; short?: string; default?: string | boolean };
+export type OptionSpec = { type: 'string' | 'boolean'; short?: string; default?: string | boolean };
 
-const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
+export const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
   json: { type: 'boolean', default: false },
+  'no-color': { type: 'boolean', default: false },
   config: { type: 'string' },
   cwd: { type: 'string' },
   help: { type: 'boolean', short: 'h', default: false },
   version: { type: 'boolean', short: 'v', default: false },
 };
 
-const COMMAND_OPTIONS: Record<string, Record<string, OptionSpec>> = {
+export const COMMAND_OPTIONS: Record<string, Record<string, OptionSpec>> = {
   init: {
     greenfield: { type: 'boolean', default: false },
     brownfield: { type: 'boolean', default: false },
     'with-ci': { type: 'boolean', default: false },
     'with-skills': { type: 'boolean', default: false },
+    'no-skills': { type: 'boolean', default: false },
     factory: { type: 'boolean', default: false },
     'with-remediation': { type: 'boolean', default: false },
     'with-hooks': { type: 'boolean', default: false },
+    'with-instructions': { type: 'boolean', default: false },
+    example: { type: 'boolean', default: false },
     force: { type: 'boolean', default: false },
   },
   lock: { reason: { type: 'string' } },
@@ -45,6 +64,7 @@ const COMMAND_OPTIONS: Record<string, Record<string, OptionSpec>> = {
     base: { type: 'string' },
     all: { type: 'boolean', default: false },
     'allow-spec-change': { type: 'boolean', default: false },
+    format: { type: 'string' },
   },
   mutate: { base: { type: 'string' }, 'dry-run': { type: 'boolean', default: false } },
   evidence: { kind: { type: 'string' }, timeout: { type: 'string' } },
@@ -52,6 +72,8 @@ const COMMAND_OPTIONS: Record<string, Record<string, OptionSpec>> = {
   remediate: { base: { type: 'string' }, 'allow-spec-change': { type: 'boolean', default: false } },
   'resolve-threads': { repo: { type: 'string' }, pr: { type: 'string' }, token: { type: 'string' } },
   learn: { max: { type: 'string' }, 'open-issues': { type: 'boolean', default: false }, repo: { type: 'string' } },
+  describe: { 'no-llm': { type: 'boolean', default: false } },
+  impact: { base: { type: 'string' } },
   gc: {},
   stats: { since: { type: 'string' }, max: { type: 'string' } },
   hook: { base: { type: 'string' } },
@@ -67,41 +89,27 @@ const COMMAND_OPTIONS: Record<string, Record<string, OptionSpec>> = {
     'no-llm': { type: 'boolean', default: false },
     'allow-spec-change': { type: 'boolean', default: false },
   },
+  help: {},
+  completion: {},
+  schema: {},
 };
 
 export const COMMANDS = Object.keys(COMMAND_OPTIONS);
+
+const GLOBAL_NAMES = Object.keys(GLOBAL_OPTIONS).map((n) => `--${n}`);
+
+/** The value list a mistyped named positional is matched against for a suggestion. */
+const NAMED_POSITIONALS: Partial<Record<string, readonly string[]>> = {
+  hook: HOOK_NAMES,
+  help: COMMANDS,
+  completion: COMPLETION_SHELLS,
+  schema: SCHEMA_NAMES,
+};
 
 /** Read a string-typed option; undefined when absent or not a string. */
 export function optString(options: CliArgs['options'], key: string): string | undefined {
   const v = options[key];
   return typeof v === 'string' ? v : undefined;
-}
-
-interface UsageDetail {
-  readonly code?: string;
-  readonly why?: string;
-  readonly fix?: string;
-}
-
-/** Usage error; carries the command when one was recognised, plus code / Why / Fix. */
-export class UsageError extends Error {
-  readonly command: string | null;
-  readonly code: string;
-  readonly why: string;
-  readonly fix: string;
-  constructor(message: string, command: string | null, detail: UsageDetail = {}) {
-    super(message);
-    this.name = 'UsageError';
-    this.command = command;
-    this.code = detail.code ?? 'USAGE';
-    this.why = detail.why ?? 'The command line could not be parsed.';
-    this.fix = detail.fix ?? 'Run `specode --help` and correct the command or flag.';
-  }
-}
-
-/** The coded failure (AGENTS.md §4) a usage error is reported as. */
-export function usageFailure(e: UsageError): { code: string; message: string; why: string; fix: string } {
-  return { code: e.code, message: e.message, why: e.why, fix: e.fix };
 }
 
 /** True when `--json` is a flag of specode itself, not of a command recorded after `--`. */
@@ -115,12 +123,23 @@ function missingCommand(values: CliArgs['options']): UsageError {
   const why = 'specode runs exactly one command per invocation; without one nothing was checked.';
   for (const [name, spec] of Object.entries(GLOBAL_OPTIONS)) {
     const value = values[name];
-    if (spec.type !== 'string' || typeof value !== 'string' || !Object.hasOwn(COMMAND_OPTIONS, value)) continue;
-    return new UsageError(`no command given — --${name} took "${value}" as its value`, null, {
-      code: 'COMMAND_MISSING',
-      why,
-      fix: `Give --${name} its own value after the command: \`specode ${value} --${name} <path>\`.`,
-    });
+    if (spec.type !== 'string' || typeof value !== 'string') continue;
+    if (Object.hasOwn(COMMAND_OPTIONS, value)) {
+      return new UsageError(`no command given — --${name} took "${value}" as its value`, null, {
+        code: 'COMMAND_MISSING',
+        why,
+        fix: `Give --${name} its own value after the command: \`specode ${value} --${name} <path>\`.`,
+      });
+    }
+    // A path or filename is a real value, not a mistyped command name.
+    const suggestion = /[/\\.]/.test(value) ? undefined : suggestName(value, COMMANDS);
+    if (suggestion !== undefined) {
+      return new UsageError(`no command given — --${name} took "${value}" as its value — did you mean "${suggestion}"?`, null, {
+        code: 'COMMAND_MISSING',
+        why,
+        fix: `Give --${name} its own value after the command: \`specode ${suggestion} --${name} <path>\`.`,
+      });
+    }
   }
   return new UsageError('no command given', null, {
     code: 'COMMAND_MISSING',
@@ -155,26 +174,40 @@ export function parseCli(argv: readonly string[]): CliArgs {
   }
   // Own keys only: `toString` / `constructor` are not commands.
   if (!Object.hasOwn(COMMAND_OPTIONS, command)) {
-    throw new UsageError(`unknown command "${command}" — expected one of: ${COMMANDS.join(', ')}`, null);
+    const suggestion = suggestName(command, COMMANDS);
+    throw new UsageError(
+      suggestion === undefined
+        ? `unknown command "${command}" — expected one of: ${COMMANDS.join(', ')}`
+        : `unknown command "${command}" — did you mean "${suggestion}"?`,
+      null,
+      suggestion === undefined
+        ? {}
+        : { fix: `Run \`specode help ${suggestion}\` for the usage and examples of \`${suggestion}\`.` },
+    );
   }
   const dd = rest.indexOf('--');
   const flags = [...globals, ...(dd < 0 ? rest : rest.slice(0, dd))];
   const parsed = parse(flags, { ...GLOBAL_OPTIONS, ...COMMAND_OPTIONS[command] }, command);
-  // `hook` takes one positional, a known hook name; anything else is a stray argument.
-  const named = command === 'hook' && isHookName(parsed.positionals[0] ?? '') ? 1 : 0;
+  // `hook`, `help` and `completion` each take one positional, validated
+  // against its own name list; `describe` and `impact` take any number of
+  // positional file targets; anything else is a stray argument.
+  const first = parsed.positionals[0] ?? '';
+  const named =
+    command === 'describe' || command === 'impact'
+      ? parsed.positionals.length
+      : (command === 'hook' && isHookName(first)) ||
+          (command === 'help' && Object.hasOwn(COMMAND_OPTIONS, first)) ||
+          (command === 'completion' && isCompletionShell(first)) ||
+          (command === 'schema' && isSchemaName(first))
+        ? 1
+        : 0;
   const stray = parsed.positionals[named];
   if (stray !== undefined) {
-    const evidence = command === 'evidence';
-    const hint = evidence ? ' — put the command to record after `--`' : '';
-    throw new UsageError(`unexpected argument "${stray}" for \`${command}\`${hint}`, command, {
-      code: 'UNEXPECTED_ARGUMENT',
-      why: command === 'hook'
-        ? HOOK_WHY
-        : `\`${command}\` takes no positional arguments, so the extra argument would have been ignored silently.`,
-      fix: command === 'hook' ? HOOK_FIX : evidence
-        ? 'Put the command to record after `--`: `specode evidence --kind <name> -- <command...>`.'
-        : 'Remove the extra argument (the value of a flag goes right after the flag, e.g. `--base <git-ref>`).',
-    });
+    const candidates = NAMED_POSITIONALS[command];
+    const suggestion =
+      candidates !== undefined && !candidates.includes(stray) ? suggestName(stray, candidates) : undefined;
+    const didYouMean = suggestion !== undefined ? ` — did you mean "${suggestion}"?` : '';
+    throw strayArgumentError(command, stray, didYouMean);
   }
   const after = dd < 0 ? [] : rest.slice(dd + 1);
   if (command !== 'evidence' && after[0] !== undefined) {
@@ -184,7 +217,7 @@ export function parseCli(argv: readonly string[]): CliArgs {
       fix: 'Remove `--` and everything after it (only `specode evidence -- <command...>` takes arguments there).',
     });
   }
-  return { command, options: parsed.values, positionals: named === 1 ? parsed.positionals : after };
+  return { command, options: parsed.values, positionals: named > 0 ? parsed.positionals : after };
 }
 
 function parse(args: readonly string[], options: Record<string, OptionSpec>, command: string | null) {
@@ -202,7 +235,8 @@ function parse(args: readonly string[], options: Record<string, OptionSpec>, com
     // node's unknown-option hint ends `as in '-- "--x"` and never closes the
     // single quote it opened — repair the punctuation before showing it.
     const msg = (e instanceof Error ? e.message : String(e)).replace(/(as in '-- "[^"]+")$/, "$1'");
-    throw new UsageError(msg, command);
+    const scoped = command !== null ? (COMMAND_OPTIONS[command] ?? {}) : {};
+    throw flagError(msg, command, [...GLOBAL_NAMES, ...Object.keys(scoped).map((n) => `--${n}`)], GLOBAL_NAMES);
   }
 }
 

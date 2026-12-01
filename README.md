@@ -96,6 +96,7 @@ language: ja
 | [5. 重い検証（Deep Path）](./docs/ja/deep-path.md) | テストの強さの確認、別の AI による点検、自動修復 |
 | [6. 設定リファレンス](./docs/ja/configuration.md) | `specode.yaml` の全項目 |
 | [7. 困ったとき](./docs/ja/troubleshooting.md) | エラーの直し方と、よくある質問 |
+| [8. 他のツールとの併用](./docs/ja/integrations.md) | エージェント、リンター、SDD ツール、GitHub 以外の CI との連携 |
 
 ## よく使うコマンド
 
@@ -107,8 +108,12 @@ language: ja
 | `specode lock --reason "理由"` | 仕様を意図して変えたときに、ロックを作り直す |
 | `specode card --base main` | PR にコメントされる Decision Card を手元で作る |
 | `specode stats` | specode の効果をまとめる（ロック更新の履歴、テスト数が減ったロック更新、状態ファイルの件数） |
+| `specode describe` | コードから仕様の文書や、リポジトリ全体の概要を作る（書き込みはしない） |
+| `specode impact` | 変更したファイルを import している側を洗い出し、影響範囲を出す |
 | `specode init --with-hooks` | Claude Code の Stop フックを入れ、エージェントが作業を終えるたびに検査する |
+| `specode init --with-instructions` | AGENTS.md などの指示ファイルにガードレールを追記し、Devin・Cursor・Codex・Gemini などのエージェントにも守らせる |
 | `specode --help` | コマンドとオプションの一覧を表示する |
+| `specode help <command>` | コマンド1つ分のオプションと使用例を表示する（綴りを間違えたときは最も近い名前を提案します） |
 
 すべてのコマンドは [使い方ガイドのコマンド一覧](./docs/ja/guide.md#コマンド一覧) にあります。
 `--json` を付けると、AI エージェントやスクリプトが読みやすい JSON で出力します。

@@ -14,7 +14,7 @@ import type { SpecWeakeningReport, WeakeningFinding } from '../../src/domain/spe
 import { toPosixPath } from '../../src/domain/types.js';
 import type { CommitSha } from '../../src/domain/sha-discipline.js';
 import { weakeningNotice } from '../../src/cli/views-weakening.js';
-import { checkReportSchema, specWeakeningJsonSchema } from '../../src/cli/json-schema.js';
+import { checkReportSchema, specWeakeningJsonSchema } from '../../src/cli/json-schema-reports.js';
 
 const SHA = 'c'.repeat(40) as CommitSha;
 
@@ -70,7 +70,7 @@ describe('decision card: spec weakening section', () => {
     expect(md).toContain('- `tests/a.spec.ts:3` — **Weaker matcher**: `toEqual → toBeDefined`');
     expect(md).toContain('- `tests/a.spec.ts:7` — **Expected value changed**: `4 → 5`');
     expect(md).toContain('- `tests/a.spec.ts:9` — **Assertions removed**: `-3 / +1`');
-    expect(md).toContain('| Spec weakening | 3 signal(s) (advisory) |');
+    expect(md).toContain('| Spec weakening | 3 signals (advisory) |');
     expect(md.indexOf('Spec Weakening Signals')).toBeLessThan(md.indexOf('Requires Human Review'));
   });
 
@@ -79,7 +79,7 @@ describe('decision card: spec weakening section', () => {
       input({ specWeakening: { findings: [], files: [{ file: toPosixPath('tests/a.spec.ts'), assertionsRemoved: 0, assertionsAdded: 0, partial: true }] } }),
     );
     expect(md).toContain('_No weakening signals in the changed spec files._');
-    expect(md).toContain('not fully available for 1 file(s)');
+    expect(md).toContain('not fully available for 1 file');
     expect(md).toContain('| Spec weakening | no signals |');
   });
 
@@ -101,7 +101,7 @@ describe('decision card: spec weakening section', () => {
     const many = Array.from({ length: 5000 }, (_, i) => finding(i + 1, 'expected_value_changed', `${'9'.repeat(55)} → ${i}`));
     const md = renderDecisionCard(input({ specWeakening: { findings: many, files: [] } }));
     expect(md.length).toBeLessThanOrEqual(MAX_CARD_CHARS);
-    expect(md).toMatch(/more signal\(s\)/);
+    expect(md).toMatch(/more signals/);
   });
 });
 
@@ -143,7 +143,7 @@ describe('check output: spec weakening notice', () => {
   it('lists the signals in English and Japanese, stripping control bytes', () => {
     const report: SpecWeakeningReport = { findings: [finding(3, 'matcher_weakened', 'toEqual → toBe\x1b[31mDefined')], files: [] };
     const en = weakeningNotice(report, false, 'en');
-    expect(en).toContain('spec weakening (advisory, not a violation) — 1 signal(s)');
+    expect(en).toContain('spec weakening (advisory, not a violation) — 1 signal');
     expect(en).toContain('tests/a.spec.ts:3  Weaker matcher: toEqual → toBe[31mDefined');
     expect(en).not.toContain('\x1b');
     const ja = weakeningNotice(report, false, 'ja');
@@ -159,7 +159,7 @@ describe('check output: spec weakening notice', () => {
   });
 });
 
-describe('check --json: optional specWeakening field', () => {
+describe('check --json: the specWeakening field is part of the stable report', () => {
   const base = {
     version: 1 as const,
     command: 'check' as const,
@@ -168,10 +168,14 @@ describe('check --json: optional specWeakening field', () => {
     mode: 'enforce' as const,
     riskTier: 'tier1',
     stats: { filesChanged: 1, specFilesLocked: 1, specLockViolations: 0, escapeHatches: 0, boundaryViolations: 0, evidenceViolations: 0, durationMs: 1 },
+    specWeakening: { findings: [], files: [] },
   };
 
-  it('is optional: the existing document still parses', () => {
+  it('is required: a document without it is no longer a valid check report', () => {
+    // Consumers branch on content, never on key presence — the key is always emitted.
+    const { specWeakening: _dropped, ...without } = base;
     expect(checkReportSchema.safeParse(base).success).toBe(true);
+    expect(checkReportSchema.safeParse(without).success).toBe(false);
   });
 
   it('accepts a report and rejects unknown kinds or extra keys (PBT)', () => {

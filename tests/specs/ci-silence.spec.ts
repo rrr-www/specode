@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { cmdCi } from '../../src/cli/commands/ci.js';
 import type { CiResult } from '../../src/cli/commands/ci.js';
 import { ciView } from '../../src/cli/views-core.js';
-import { ciReportSchema } from '../../src/cli/json-schema.js';
+import { ciReportSchema } from '../../src/cli/json-schema-reports.js';
 import type { FetchFn } from '../../src/adapters/github.js';
 import { readCardState, stampCardState } from '../../src/domain/card-notify.js';
 import type { CardState } from '../../src/domain/card-notify.js';

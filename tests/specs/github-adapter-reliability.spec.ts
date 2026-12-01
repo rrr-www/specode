@@ -9,7 +9,7 @@ import {
 } from '../../src/adapters/github.js';
 import type { PrContext } from '../../src/adapters/github.js';
 import { cmdResolveThreads } from '../../src/cli/commands/resolve-threads.js';
-import { resolveThreadsView } from '../../src/cli/views-deep.js';
+import { resolveThreadsView } from '../../src/cli/views-maint.js';
 
 const CTX: PrContext = { owner: 'o', repo: 'r', prNumber: 7, token: 'tk' };
 const CARD = '<!-- specode:decision-card:v1 sha:' + 'a'.repeat(40) + ' -->\n## card';

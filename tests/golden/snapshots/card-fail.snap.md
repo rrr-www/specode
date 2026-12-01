@@ -13,7 +13,7 @@
 **Risk tier 2** — high-blast-radius files changed:
 - `src/domain/risk-tier.ts` (matched `src/domain/**`)
 
-**1 violation(s):**
+**1 violation:**
 - **ESCAPE_HATCH** `src/domain/risk-tier.ts:10` — Escape hatch `as any` added in src/domain/risk-tier.ts
   - Why: It weakens the type system and hides defects the spec cannot see.
   - Fix: Give the value a precise type (or `unknown` + narrowing) instead of bypassing.

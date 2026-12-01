@@ -4,34 +4,25 @@
  */
 
 import { formatViolations, paint } from './formatter.js';
-import { formatFailure } from './errors.js';
+import { formatWarning } from './errors.js';
 import { hookText } from './hook-text.js';
 import { coreText } from './views-text.js';
 import { weakeningNotice } from './views-weakening.js';
-import {
-  JSON_VERSION,
-  cardReportSchema,
-  checkReportSchema,
-  ciReportSchema,
-  genericReportSchema,
-  jsonViolations,
-  lockReportSchema,
-  toJsonText,
-} from './json-schema.js';
+import { genericOk, JSON_VERSION, jsonViolations, toJsonText } from './json-schema.js';
+import { cardReportSchema, checkReportSchema, ciReportSchema, lockReportSchema } from './json-schema-reports.js';
+import { toSarifDocument } from '../domain/sarif.js';
+import { VERSION } from '../version.js';
 import type { View } from './dispatch.js';
 import type { InitResult } from './commands/init.js';
 import type { LockResult } from './commands/lock.js';
 import type { CheckResult } from './commands/check.js';
 import type { CardResult } from './commands/card.js';
 import type { CiResult } from './commands/ci.js';
+import type { CompletionResult } from './commands/completion.js';
 
 export const initView: View<InitResult> = {
   json: (r) =>
-    toJsonText(genericReportSchema, {
-      version: JSON_VERSION,
-      command: 'init',
-      ok: true,
-      violations: [],
+    genericOk('init', {
       mode: r.mode,
       stats: { filesWritten: r.written.length, filesSkipped: r.skipped.length },
       ...(r.warnings.length > 0 ? { warnings: r.warnings.map((w) => ({ code: w.code, message: w.message, why: w.why, fix: w.fix })) } : {}),
@@ -40,14 +31,16 @@ export const initView: View<InitResult> = {
     const T = coreText(locale);
     const check = paint(color, 'cyan', 'specode check');
     const lock = paint(color, 'cyan', 'specode lock');
+    const help = paint(color, 'cyan', 'specode help <command>');
     const next = r.written.includes('.specode.lock.json') ? T.nextLocked(check, lock) : T.nextUnlocked(check, lock);
     return {
       stdout:
         `${paint(color, 'green', '✓')} ${T.initDone(r.mode)}\n` +
         r.written.map((w) => `  + ${w}`).join('\n') +
         (r.skipped.length > 0 ? `\n  ${T.skipped}: ${r.skipped.join(', ')}` : '') +
-        `\n\n${T.next}: ${next}\n`,
-      stderr: r.warnings.map((w) => formatFailure({ code: w.code, file: w.file, ...hookText(locale).settingsWarning(w) }, color, locale)).join(''),
+        `\n\n${T.next}: ${next}\n      ${T.nextHelp(help)}\n` +
+        (r.written.includes('specode-demo/README.md') ? `      ${T.nextExample}\n` : ''),
+      stderr: r.warnings.map((w) => formatWarning({ code: w.code, file: w.file, ...hookText(locale).settingsWarning(w) }, color, locale)).join(''),
     };
   },
   exitCode: () => 0,
@@ -82,6 +75,7 @@ export const lockView: View<LockResult> = {
 };
 
 export const checkView: View<CheckResult> = {
+  sarif: (r) => `${JSON.stringify(toSarifDocument(r.pipeline.violations, { toolVersion: VERSION }), null, 2)}\n`,
   json: (r) => {
     const p = r.pipeline;
     return toJsonText(checkReportSchema, {
@@ -102,11 +96,13 @@ export const checkView: View<CheckResult> = {
         // Optional in the v1 contract: emitted only when the policy is
         // configured, so strict consumers never see an unexpected key.
         ...(p.config.specSeparation !== undefined ? { specSeparationViolations: p.specSeparationViolations.length } : {}),
+        ...(p.config.slop.rules.length > 0 ? { slopViolations: p.slopViolations.length } : {}),
         durationMs: p.durationMs,
       },
-      ...(p.specWeakening !== null && p.specWeakening !== undefined
-        ? { specWeakening: { findings: [...p.specWeakening.findings], files: [...p.specWeakening.files] } }
-        : {}),
+      // Always emitted (empty when clean): consumers branch on content,
+      // never on whether the key exists.
+      specWeakening: { findings: [...(p.specWeakening?.findings ?? [])], files: [...(p.specWeakening?.files ?? [])] },
+      ...(p.uncoveredSpecFiles.length > 0 ? { uncoveredSpecFiles: [...p.uncoveredSpecFiles] } : {}),
     });
   },
   text: (r, color, locale) => {
@@ -173,9 +169,12 @@ export const ciView: View<CiResult> = {
       baseRef: r.baseRef,
       certifiedSha: r.certifiedSha,
       warnings: [...r.warnings],
+      ...(r.markdown !== undefined ? { markdown: r.markdown } : {}),
     }),
   text: (r, _color, locale) => ({
     stdout:
+      // forge:none posts no comment — the card itself goes to the job log.
+      (r.markdown !== undefined ? `${r.markdown}\n\n` : '') +
       coreText(locale).ciSummary({
         verdict: r.verdict,
         state: r.cardState,
@@ -187,4 +186,10 @@ export const ciView: View<CiResult> = {
       }) + '\n',
   }),
   exitCode: (r) => r.exitCode,
+};
+
+export const completionView: View<CompletionResult> = {
+  json: (r) => genericOk('completion', { shellName: r.shellName, script: r.script }),
+  text: (r) => ({ stdout: r.script }),
+  exitCode: () => 0,
 };

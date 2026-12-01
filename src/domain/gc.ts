@@ -7,6 +7,9 @@
 import picomatch from 'picomatch';
 import { comparePaths, toPosixPath } from './types.js';
 import type { PosixPath, Violation } from './types.js';
+import { isTestFilePath } from './change-insights.js';
+import { plural } from './plural.js';
+import { specGlobs } from './config.js';
 import type { SpecodeConfig } from './config.js';
 import type { SpecLockManifest } from './spec-lock.js';
 import type { MutationReportFile } from './mutation.js';
@@ -19,7 +22,8 @@ export type GcKind =
   | 'missing_lock'
   | 'stale_lock_entry'
   | 'stale_state'
-  | 'orphan_evidence';
+  | 'orphan_evidence'
+  | 'spec_uncovered';
 
 export interface GcFinding extends Violation {
   readonly code: 'GC_ENTROPY';
@@ -55,7 +59,16 @@ function mkFinding(
   fix: string,
   file?: PosixPath,
 ): GcFinding {
-  return { code: 'GC_ENTROPY', kind, subject, message, why, fix, ...(file !== undefined ? { file } : {}) };
+  return {
+    code: 'GC_ENTROPY',
+    kind,
+    subject,
+    message,
+    why,
+    fix,
+    // File-level finding when the subject is a file: anchored at its first line.
+    ...(file !== undefined ? { file, line: 1 } : {}),
+  };
 }
 
 const DEAD_GLOB_WHY = 'A glob that matches nothing is dead config — it misleads readers into thinking coverage exists.';
@@ -65,6 +78,14 @@ function matchesAny(glob: string, files: readonly PosixPath[]): boolean {
   const is = picomatch(glob, { dot: true });
   return files.some((f) => is(f));
 }
+
+/** Spec/test-looking paths specPaths does not cover — never spec-locked. */
+export function uncoveredSpecPaths(config: SpecodeConfig, files: readonly PosixPath[]): PosixPath[] {
+  const isSpec = picomatch([...specGlobs(config)], { dot: true });
+  return files.filter((f) => isTestFilePath(f) && !isSpec(f)).sort(comparePaths);
+}
+
+const UNCOVERED_SAMPLE = 5;
 
 /** Scan all configured globs and `.specode` state for accumulated drift. */
 export function collectEntropy(input: GcInput): GcFinding[] {
@@ -108,6 +129,22 @@ export function collectEntropy(input: GcInput): GcFinding[] {
       ),
     );
   }
+  const uncovered = uncoveredSpecPaths(config, files);
+  if (uncovered.length > 0) {
+    const sample = uncovered.slice(0, UNCOVERED_SAMPLE).join(', ');
+    const rest = uncovered.length > UNCOVERED_SAMPLE ? ` (+${uncovered.length - UNCOVERED_SAMPLE} more)` : '';
+    findings.push(
+      mkFinding(
+        'spec_uncovered',
+        'specPaths',
+        `${plural(uncovered.length, 'spec-looking file')} not covered by specPaths: ${sample}${rest}`,
+        'A file that looks like a spec but sits outside specPaths is never spec-locked — silent edits to it are invisible.',
+        'Cover these files with a glob in specPaths in specode.yaml, or rename them so they no longer look like spec files.',
+        toPosixPath('specode.yaml'),
+      ),
+    );
+  }
+
   if (manifest !== null) {
     for (const locked of Object.keys(manifest.files).sort()) {
       if (!isSpec(locked)) {
@@ -168,7 +205,7 @@ export function collectEntropy(input: GcInput): GcFinding[] {
       mkFinding(
         'stale_state',
         '.specode/remediate.json',
-        `${state.remediation.attempts.length} remediation attempt(s) left unfinished`,
+        `${plural(state.remediation.attempts.length, 'remediation attempt')} left unfinished`,
         'Leftover loop state means a remediation never converged — the circuit breaker memory blocks future retries.',
         'Resolve the underlying violations, or delete .specode/remediate.json to reset the loop.',
         toPosixPath('.specode/remediate.json'),

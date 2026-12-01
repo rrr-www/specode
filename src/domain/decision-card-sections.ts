@@ -18,6 +18,7 @@ import type { CardText } from './decision-card-text.js';
 import { localizeViolation } from './i18n.js';
 import { testLinkGaps } from './spec-test-link.js';
 import { renderSpecGaps } from './spec-gaps.js';
+import { renderDocLinks } from './doc-link.js';
 
 export interface RenderBudget {
   /** Max entries per informational list (LLM items, risks, spec files, tests). */
@@ -189,6 +190,7 @@ export function renderSections(input: DecisionCardInput, budget: RenderBudget): 
     ...renderWeakening(input.specWeakening, budget.items, budget.text, T),
     ...renderRiskWarnings(input, budget, T),
     ...renderSpecGaps(input.mutationReport, input.headSha, budget.items, budget.text, T, input.mutationSourceMatches),
+    ...renderDocLinks(input.docRefs ?? [], input.changedFiles.map((f) => f.path), budget.items, budget.text, T),
     ...renderMachineTable(input, T),
   ];
 }

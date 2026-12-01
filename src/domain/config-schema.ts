@@ -5,9 +5,18 @@
 
 import { z } from 'zod/v3';
 import { DEFAULT_LLM_LIMITS } from './llm-budget.js';
+import { FORGES } from './forge.js';
 
 export const escapeHatchRuleSchema = z.enum(['type_bypass', 'lint_bypass', 'test_skip']);
 export type EscapeHatchRule = z.infer<typeof escapeHatchRuleSchema>;
+
+export const slopRuleSchema = z.enum([
+  'debug_leftover',
+  'commented_out_code',
+  'swallowed_error',
+  'duplicate_added_block',
+]);
+export type SlopRule = z.infer<typeof slopRuleSchema>;
 
 export const languageSchema = z.enum(['typescript', 'python']);
 export type ConfigLanguage = z.infer<typeof languageSchema>;
@@ -84,6 +93,19 @@ export const configSchema = z
       // Optional expected argv per kind (e.g. { tests: ["npm", "test"] });
       // a recorded command that differs is refused / flagged by the gate.
       commands: z.record(z.string().min(1).max(64), z.array(z.string().min(1)).min(1).max(64)).optional(),
+      // Conditional requirements (Additive-Only): a rule fires when the diff
+      // touches one of its `files` globs, making `kinds` required too.
+      requiredWhen: z
+        .array(
+          z
+            .object({
+              files: z.array(z.string().min(1).max(200)).min(1).max(64),
+              kinds: z.array(z.string().min(1).max(64)).min(1).max(32),
+            })
+            .strict(),
+        )
+        .max(32)
+        .default([]),
     })
     .strict()
     .default({ required: [] }),
@@ -110,6 +132,10 @@ export const configSchema = z
     })
     .strict()
     .default({ tier0AutoMerge: false, botLogins: ['github-actions[bot]', 'specode[bot]'] }),
+  // Which code forge `specode ci` publishes to (Additive-Only, default
+  // `github`). `none` runs the same pipeline but posts nothing — the
+  // Decision Card goes to stdout so any CI can gate on the exit code.
+  forge: z.enum(FORGES).default('github'),
   // `specode ci` extras. Opt-in (Additive-Only): `commitStatus` posts the
   // `specode/verify` commit status on the PR head; the workflow then needs
   // `statuses: write`.
@@ -129,6 +155,17 @@ export const configSchema = z
     })
     .strict()
     .default({ languages: 'auto', rules: ['type_bypass', 'lint_bypass', 'test_skip'] }),
+  // Optional (Additive-Only): deterministic slop rules over added lines.
+  // Opt-in — absent or `rules: []` disables the SLOP violation family.
+  slop: z
+    .object({
+      languages: z
+        .union([z.literal('auto'), z.array(languageSchema).min(1)])
+        .default('auto'),
+      rules: z.array(slopRuleSchema).max(8).default([]),
+    })
+    .strict()
+    .default({ languages: 'auto', rules: [] }),
   decisionCard: z
     .object({
       llm: z.boolean().default(true),
@@ -140,8 +177,18 @@ export const configSchema = z
   // defaulted (Additive-Only). A call that would exceed a cap is never sent;
   // the command falls back to deterministic output instead.
   llm: llmLimitsSchema.default({ ...DEFAULT_LLM_LIMITS }),
+  // Optional (Additive-Only): markdown files whose machine-checkable
+  // references (links, anchors, `specode` commands, yaml config keys,
+  // specode:ref markers) are verified by `specode check`. Absent = off.
+  docLinks: z
+    .object({ paths: z.array(z.string().min(1)).min(1).max(64) })
+    .strict()
+    .optional(),
 })
   .strict();
 
 export type RiskTiers = z.infer<typeof riskTiersSchema>;
 export type SpecodeConfig = z.infer<typeof configSchema>;
+
+/** Top-level specode.yaml keys — the known-key set of the doc-link check. */
+export const CONFIG_TOP_KEYS: ReadonlySet<string> = new Set(Object.keys(configSchema.shape));

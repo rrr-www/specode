@@ -11,11 +11,12 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { mergeStopHook, STOP_HOOK_COMMAND } from '../../src/domain/agent-settings.js';
+import { delimiter, dirname, join } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mergeStopHook, STOP_HOOK_COMMAND, LEGACY_STOP_HOOK_COMMAND } from '../../src/domain/agent-settings.js';
+import { scanHookCalls } from '../../src/domain/hook-command-scan.js';
 import { cmdInit } from '../../src/cli/commands/init.js';
 import { cmdLock } from '../../src/cli/commands/lock.js';
 import { hookText } from '../../src/cli/hook-text.js';
@@ -28,8 +29,12 @@ function content(r: ReturnType<typeof mergeStopHook>): unknown {
 }
 
 describe('mergeStopHook', () => {
-  it('uses the locally installed binary, offline', () => {
-    expect(STOP_HOOK_COMMAND).toBe('npx --no-install specode hook stop');
+  it('uses the locally installed binary, offline, guarded against a missing CLI', () => {
+    // The guard wraps the bare `npx --no-install` call: an installed specode
+    // runs exactly as before; a missing one fails the command visibly
+    // (non-blocking hook error) instead of pretending the guardrail ran.
+    expect(STOP_HOOK_COMMAND).toContain('npx --no-install specode hook stop');
+    expect(scanHookCalls(STOP_HOOK_COMMAND, 'specode').some((m) => m.kind !== 'literal')).toBe(true);
   });
 
   it('absent file → a settings file with only the Stop hook', () => {
@@ -87,7 +92,9 @@ describe('mergeStopHook', () => {
 
   it('rewrites a codespec-era command in place: wrapper, flags and other settings survive', () => {
     for (const [before, after] of [
-      ['npx --no-install codespec hook stop', 'npx --no-install specode hook stop'],
+      // A bare migrated call IS the legacy command: it is then upgraded to
+      // the guarded one in the same merge.
+      ['npx --no-install codespec hook stop', STOP_HOOK_COMMAND],
       ['codespec hook stop --base origin/main', 'specode hook stop --base origin/main'],
       ['node_modules/.bin/codespec  hook  stop', 'node_modules/.bin/specode  hook  stop'],
     ] as const) {
@@ -98,7 +105,7 @@ describe('mergeStopHook', () => {
       const r = mergeStopHook(JSON.stringify(doc));
       expect(r.kind, before).toBe('merged');
       const written = JSON.stringify(content(r));
-      expect(written).toContain(`"command":"${after}"`);
+      expect(written).toContain(`"command":${JSON.stringify(after)}`);
       expect(written).not.toContain('codespec');
       expect(written).toContain('"timeout":5');
       expect(written).toContain('"env":{"X":"1"}');
@@ -309,7 +316,7 @@ describe('mergeStopHook', () => {
     const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: "echo 'codespec hook stop" }] }] } };
     const r = mergeStopHook(JSON.stringify(doc));
     expect(r.kind).toBe('merged');
-    expect(JSON.stringify(content(r))).toContain(STOP_HOOK_COMMAND);
+    expect(JSON.stringify(content(r))).toContain(JSON.stringify(STOP_HOOK_COMMAND).slice(1, -1));
   });
 
   it('`nice` without an adjustment does not swallow the real command', () => {
@@ -324,10 +331,15 @@ describe('mergeStopHook', () => {
       },
     };
     const r = mergeStopHook(JSON.stringify(doc));
-    // the file is left untouched and the command is advised — not dropped,
-    // even though a specode hook is installed next to it
-    expect(r.kind).toBe('present');
-    if (r.kind === 'present') expect(r.advice).toEqual(['nice ./cleanup codespec hook stop']);
+    // the kept command is advised, never rewritten or dropped — and the
+    // sibling's shipped pre-guard command is upgraded in the same merge
+    expect(r.kind).toBe('merged');
+    if (r.kind === 'merged') {
+      expect(r.advice).toEqual(['nice ./cleanup codespec hook stop']);
+      const stop = (content(r) as { hooks: { Stop: { hooks: { command: string }[] }[] } }).hooks.Stop;
+      expect(stop[0]?.hooks[0]?.command).toBe('nice ./cleanup codespec hook stop');
+      expect(stop[1]?.hooks[0]?.command).toBe(STOP_HOOK_COMMAND);
+    }
   });
 
   it('`sh -c --` and bundled `-cx` run the string: specode counts, codespec is advised', () => {
@@ -373,7 +385,7 @@ describe('mergeStopHook', () => {
     const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
     const r = mergeStopHook(JSON.stringify(doc));
     expect(r.kind).toBe('merged');
-    expect(JSON.stringify(content(r))).toContain(STOP_HOOK_COMMAND);
+    expect(JSON.stringify(content(r))).toContain(JSON.stringify(STOP_HOOK_COMMAND).slice(1, -1));
   });
 
   it('`+o`/`+O` shell options consume a value too', () => {
@@ -393,6 +405,70 @@ describe('mergeStopHook', () => {
     expect(written).toContain('specode hook stop && /opt/tools/codespec hook stop');
     // the advice names the command as saved, so the remaining old call is visible
     if (r.kind === 'merged') expect(r.advice).toEqual(['specode hook stop && /opt/tools/codespec hook stop']);
+  });
+
+  it('upgrades the exact shipped pre-guard command to the guarded command', () => {
+    const doc = {
+      env: { X: '1' },
+      hooks: {
+        PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo pre' }] }],
+        Stop: [{ hooks: [{ type: 'command', command: LEGACY_STOP_HOOK_COMMAND, timeout: 9 }] }],
+      },
+    };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    const stop = (content(r) as { hooks: { Stop: { hooks: { command: string; timeout?: number }[] }[] } }).hooks.Stop;
+    expect(stop[0]?.hooks[0]?.command).toBe(STOP_HOOK_COMMAND);
+    expect(stop[0]?.hooks[0]?.timeout).toBe(9); // sibling fields survive
+    expect(JSON.stringify(content(r))).toContain('"env":{"X":"1"}');
+    // and a second run is a no-op
+    expect(mergeStopHook(r.kind === 'merged' ? r.content : '')).toEqual({ kind: 'present' });
+  });
+
+  it('drops the shipped pre-guard command when a sibling already runs the guarded one', () => {
+    // Ordering inside the entry must not matter: the duplicate is removed
+    // wherever it sits, and unrelated hooks are kept.
+    for (const hooks of [
+      [
+        { type: 'command', command: STOP_HOOK_COMMAND },
+        { type: 'command', command: LEGACY_STOP_HOOK_COMMAND },
+      ],
+      [
+        { type: 'command', command: LEGACY_STOP_HOOK_COMMAND },
+        { type: 'command', command: STOP_HOOK_COMMAND },
+      ],
+      [
+        { type: 'command', command: 'echo keep' },
+        { type: 'command', command: STOP_HOOK_COMMAND },
+        { type: 'command', command: LEGACY_STOP_HOOK_COMMAND },
+      ],
+    ]) {
+      const doc = { hooks: { Stop: [{ hooks }] } };
+      const r = mergeStopHook(JSON.stringify(doc));
+      expect(r.kind, JSON.stringify(hooks.map((h) => h.command))).toBe('merged');
+      const stop = (content(r) as { hooks: { Stop: { hooks: { command: string }[] }[] } }).hooks.Stop;
+      const cmds = stop.flatMap((e) => e.hooks.map((h) => h.command));
+      expect(cmds.filter((c) => c === LEGACY_STOP_HOOK_COMMAND)).toEqual([]);
+      expect(cmds.filter((c) => c === STOP_HOOK_COMMAND)).toHaveLength(1);
+      if (hooks.length === 3) expect(cmds).toContain('echo keep');
+    }
+  });
+
+  it('a pre-guard command wrapped in a larger command stays untouched', () => {
+    // Only the exact shipped string is verifiably replaceable — a compound
+    // is the user's own work: the call still counts as installed (present).
+    for (const cmd of [`${LEGACY_STOP_HOOK_COMMAND} && echo done`, `timeout 30s ${LEGACY_STOP_HOOK_COMMAND}`]) {
+      const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } };
+      expect(mergeStopHook(JSON.stringify(doc)), cmd).toEqual({ kind: 'present' });
+    }
+  });
+
+  it('a dead codespec call migrated to the bare legacy command lands on the guarded command', () => {
+    const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'npx --no-install codespec hook stop' }] }] } };
+    const r = mergeStopHook(JSON.stringify(doc));
+    expect(r.kind).toBe('merged');
+    const stop = (content(r) as { hooks: { Stop: { hooks: { command: string }[] }[] } }).hooks.Stop;
+    expect(stop[0]?.hooks[0]?.command).toBe(STOP_HOOK_COMMAND);
   });
 
   it('invalid JSON is refused, never overwritten', () => {
@@ -466,6 +542,85 @@ describe('mergeStopHook', () => {
   });
 });
 
+function isExecutable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A POSIX shell executable, resolved before the test narrows PATH. */
+function posixShell(): string | null {
+  if (process.platform !== 'win32') return '/bin/sh';
+  const dirs = (process.env['PATH'] ?? '').split(delimiter);
+  for (const name of ['sh.exe', 'bash.exe']) {
+    for (const dir of dirs) {
+      const candidate = join(dir, name);
+      if (isExecutable(candidate)) return candidate;
+    }
+  }
+  for (const name of ['git.exe', 'git']) {
+    for (const dir of dirs) {
+      const git = join(dir, name);
+      if (!isExecutable(git)) continue;
+      for (const candidate of [join(dirname(git), 'sh.exe'), join(dirname(git), '..', 'bin', 'sh.exe'), join(dirname(git), '..', 'usr', 'bin', 'sh.exe')]) {
+        if (isExecutable(candidate)) return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+describe('STOP_HOOK_COMMAND at the shell', () => {
+  // The hook must never wedge the agent, but a missing specode must not fail
+  // silently either: exit 0 and the blocking 2 pass through untouched, any
+  // other failure exits non-zero with an install hint on stderr — Claude
+  // Code surfaces that as a (non-blocking) hook error to the human.
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+  function fakeNpx(exitCode: number): string {
+    const d = mkdtempSync(join(tmpdir(), 'specode-hook-bin-'));
+    dirs.push(d);
+    writeFileSync(join(d, 'npx'), `#!/bin/sh\nexit ${exitCode}\n`, { mode: 0o755 });
+    return d;
+  }
+  const missingPath = process.platform === 'win32' ? 'C:\\specode-definitely-missing' : '/nonexistent';
+  const pathWith = (dir: string) => `${dir}${delimiter}${missingPath}`;
+  const shell = posixShell();
+  const run = (path: string) => {
+    // Windows env keys are case-insensitive: drop every variant of PATH so the
+    // narrowed test PATH is the only one the shell can see.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
+    env['PATH'] = path;
+    return spawnSync(shell ?? 'sh', ['-c', STOP_HOOK_COMMAND], { env, encoding: 'utf8' });
+  };
+
+  it('passes exit 0 and the blocking exit 2 through untouched', () => {
+    if (shell === null) return; // no POSIX shell on this host; Git for Windows normally provides one
+    expect(run(pathWith(fakeNpx(0))).status).toBe(0);
+    const blocked = run(pathWith(fakeNpx(2)));
+    expect(blocked.status).toBe(2);
+    expect(blocked.stderr).not.toContain('specode is not installed');
+  });
+
+  it('a failing or missing CLI exits non-zero with an install hint on stderr', () => {
+    if (shell === null) return; // no POSIX shell on this host; Git for Windows normally provides one
+    for (const [path, status] of [
+      [pathWith(fakeNpx(1)), 1],
+      [pathWith(fakeNpx(127)), 127],
+      [missingPath, 127],
+    ] as const) {
+      const r = run(path);
+      expect(r.status).toBe(status);
+      expect(r.stderr).toMatch(/specode.*(npm i|not installed)/s);
+    }
+  });
+});
+
 describe('cmdInit --with-hooks', () => {
   const dirs: string[] = [];
   const tmp = (): string => {
@@ -504,6 +659,37 @@ describe('cmdInit --with-hooks', () => {
     const second = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true, force: true });
     expect(second.result?.skipped).toContain('.claude/settings.json');
     expect(JSON.parse(readFileSync(settingsPath(dir), 'utf8'))).toEqual(doc);
+  });
+
+  it('a settings file with the shipped pre-guard command is upgraded, not skipped', async () => {
+    const dir = tmp();
+    mkdirSync(join(dir, '.claude'));
+    writeFileSync(settingsPath(dir), JSON.stringify({ model: 'x', hooks: { Stop: [{ hooks: [{ type: 'command', command: LEGACY_STOP_HOOK_COMMAND }] }] } }));
+    const { result, error } = await cmdInit({ cwd: dir, greenfield: true, 'with-hooks': true, force: true });
+    expect(error).toBeUndefined();
+    expect(result?.written).toContain('.claude/settings.json');
+    const stop = JSON.parse(readFileSync(settingsPath(dir), 'utf8')) as { hooks: { Stop: { hooks: { command: string }[] }[] }; model: string };
+    expect(stop.hooks.Stop[0]?.hooks[0]?.command).toBe(STOP_HOOK_COMMAND);
+    expect(stop.model).toBe('x');
+  });
+
+  it('on an existing specode project, --with-hooks without --force upgrades only the hook', async () => {
+    const dir = tmp();
+    const config = 'version: 1\nmode: enforce\nspecPaths: ["custom/**"]\n';
+    const lock = '{"version":1,"files":{}}\n';
+    writeFileSync(join(dir, 'specode.yaml'), config);
+    writeFileSync(join(dir, '.specode.lock.json'), lock);
+    mkdirSync(join(dir, '.claude'));
+    writeFileSync(settingsPath(dir), JSON.stringify({ model: 'x', hooks: { Stop: [{ hooks: [{ type: 'command', command: LEGACY_STOP_HOOK_COMMAND }] }] } }));
+    const { result, error } = await cmdInit({ cwd: dir, 'with-hooks': true });
+    expect(error).toBeUndefined();
+    expect(result?.written).toContain('.claude/settings.json');
+    expect(result?.written).not.toContain('specode.yaml');
+    expect(result?.written).not.toContain('.specode.lock.json');
+    expect(readFileSync(join(dir, 'specode.yaml'), 'utf8')).toBe(config);
+    expect(readFileSync(join(dir, '.specode.lock.json'), 'utf8')).toBe(lock);
+    const stop = JSON.parse(readFileSync(settingsPath(dir), 'utf8')) as { hooks: { Stop: { hooks: { command: string }[] }[] } };
+    expect(stop.hooks.Stop[0]?.hooks[0]?.command).toBe(STOP_HOOK_COMMAND);
   });
 
   it('invalid settings are left untouched, even with --force, and reported skipped', async () => {

@@ -9,13 +9,13 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readFileSync
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { errorReportSchema } from '../../src/cli/json-schema.js';
 import {
   cardReportSchema,
   checkReportSchema,
   ciReportSchema,
-  errorReportSchema,
   lockReportSchema,
-} from '../../src/cli/json-schema.js';
+} from '../../src/cli/json-schema-reports.js';
 import { VERSION } from '../../src/version.js';
 
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -141,7 +141,7 @@ describe('greenfield flow', () => {
     writeFileSync(join(empty, 'specode.yaml'), 'version: 1\nspecPaths: ["nope/**"]\n');
     const r = run(empty, ['lock']);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('0 spec file(s)');
+    expect(r.stdout).toContain('0 spec files');
     expect(r.stdout).toContain('specPaths');
     rmSync(empty, { recursive: true, force: true });
   });
@@ -286,6 +286,8 @@ describe('brownfield flow', () => {
 describe('cli ux', () => {
   it('prints help and version', () => {
     expect(run(greenfield, ['--version']).stdout.trim()).toBe(VERSION);
+    const doc = JSON.parse(run(greenfield, ['--version', '--json']).stdout) as { specodeVersion: string; ok: boolean };
+    expect(doc).toMatchObject({ version: 1, command: 'version', ok: true, specodeVersion: VERSION });
     expect(run(greenfield, ['--help']).stdout).toContain('Usage: specode <command> [options]');
   });
   it('rejects unknown commands with exit 2', () => {
@@ -322,7 +324,7 @@ describe('cli ux', () => {
   it('an explicit --help wins over --json: usage text, exit 0', () => {
     const r = run(greenfield, ['check', '--help', '--json']);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('Usage: specode <command> [options]');
+    expect(r.stdout).toContain('Usage: specode check');
   });
   it('init fails with INIT_LOCK_FAILED when the lock cannot be generated', () => {
     const d = mkdtempSync(join(tmpdir(), 'specode-e2e-initlock-'));

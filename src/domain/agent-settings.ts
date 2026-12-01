@@ -10,8 +10,20 @@
 import { z } from 'zod/v3';
 import { isInstallablePath, SHELL_OPS, scanHookCalls } from './hook-command-scan.js';
 
-/** The locally installed CLI, offline — never a download on every agent turn. */
-export const STOP_HOOK_COMMAND = 'npx --no-install specode hook stop';
+/**
+ * The pre-guard command older `init --with-hooks` runs wrote. It is still
+ * recognised as an installed hook; an exact match is upgraded in place.
+ */
+export const LEGACY_STOP_HOOK_COMMAND = 'npx --no-install specode hook stop';
+
+/**
+ * The locally installed CLI, offline — never a download on every agent turn.
+ * The guard makes a missing or broken CLI fail VISIBLY (non-zero exit +
+ * install hint: a non-blocking hook error in Claude Code) instead of
+ * silently losing the guardrail, while exit 0 and the blocking exit 2 pass
+ * through untouched.
+ */
+export const STOP_HOOK_COMMAND = `${LEGACY_STOP_HOOK_COMMAND} || { code=$?; [ "$code" -eq 2 ] && exit 2; echo 'specode hook: specode is not installed or failed to run — install it (npm i -D specode or npm i -g specode)' >&2; exit "$code"; }`;
 
 const hookEntrySchema = z.object({ hooks: z.array(z.object({ command: z.unknown() }).passthrough()).optional() }).passthrough();
 const settingsSchema = z
@@ -117,8 +129,28 @@ export function mergeStopHook(existing: string | null, command: string = STOP_HO
       ? [entry0]
       : [{ ...(isRecord(entry0) ? entry0 : {}), hooks: kept }];
   });
-  if (touched) {
-    if (isRecord(hooks)) hooks['Stop'] = nextStop;
+  // Upgrade the shipped pre-guard command to the guarded one — the exact
+  // string only; the same call inside a compound is the user's own work and
+  // stays (it still counts as installed via `hasCurrent`).
+  let upgraded = false;
+  const finalStop = nextStop.flatMap((entry0) => {
+    const entryHooks = isRecord(entry0) ? own(entry0, 'hooks') : undefined;
+    if (!Array.isArray(entryHooks)) return entry0;
+    const kept = entryHooks.flatMap((h) => {
+      const c = isRecord(h) ? own(h, 'command') : undefined;
+      if (c !== LEGACY_STOP_HOOK_COMMAND) return [h];
+      upgraded = true;
+      // A sibling already runs the guarded command: drop the duplicate.
+      return entryHooks.some((o) => o !== h && isRecord(o) && own(o, 'command') === command)
+        ? []
+        : [{ ...(isRecord(h) ? h : {}), command }];
+    });
+    if (kept.length === 0 && entryHooks.length > 0) return [];
+    const unchanged = kept.length === entryHooks.length && kept.every((k, i) => k === entryHooks[i]);
+    return unchanged ? [entry0] : [{ ...(isRecord(entry0) ? entry0 : {}), hooks: kept }];
+  });
+  if (touched || upgraded) {
+    if (isRecord(hooks)) hooks['Stop'] = finalStop;
     return { kind: 'merged', content: `${JSON.stringify(doc, null, indentOf(existing))}\n`, ...advised() };
   }
   if (hasCurrent || advice.length > 0) return { kind: 'present', ...advised() };

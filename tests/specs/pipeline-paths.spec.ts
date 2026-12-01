@@ -244,7 +244,7 @@ describe('invalid lock fails closed', () => {
 
   it.each([
     ['malformed JSON', '{\n  "version": 1,\n  nope\n', 3],
-    ['schema-invalid', '{"version":2,"lockedAt":"x","files":{}}', undefined],
+    ['schema-invalid', '{"version":2,"lockedAt":"x","files":{}}', 1],
   ])('%s → blocking invalid_lock violation, even in observe mode', async (_label, text, line) => {
     write(top, '.specode.lock.json', text);
     write(top, 'specode.yaml', CONFIG.replace('mode: enforce', 'mode: observe'));

@@ -5,7 +5,10 @@
 
 import { runPipeline, LOCK_FILE } from '../pipeline.js';
 import { optString } from '../args.js';
-import { errorOutcome } from '../errors.js';
+import { errorOutcome, invalidFlagValue } from '../errors.js';
+import { isOutputFormat } from '../format.js';
+import { sanitize } from '../formatter.js';
+import { plural } from '../../domain/plural.js';
 import type { CliIssue } from '../errors.js';
 import type { PipelineResult } from '../pipeline.js';
 import type { SpecodeConfig } from '../../domain/config.js';
@@ -42,6 +45,10 @@ export async function cmdCheck(
   gitError?: string;
 }> {
   const cwd = optString(options, 'cwd') ?? process.cwd();
+  const format = optString(options, 'format');
+  if (format !== undefined && !isOutputFormat(format)) {
+    return invalidFlagValue('format', format, 'one of text, json, sarif', 'sarif');
+  }
   try {
     const pipeline = await runPipeline({
       cwd,
@@ -56,7 +63,12 @@ export async function cmdCheck(
     // lock gets the "run specode lock" hint.
     if (pipeline.specFiles.length > 0 && pipeline.manifestState.status === 'absent') {
       process.stderr.write(
-        `warning: ${pipeline.specFiles.length} spec file(s) match specPaths but ${LOCK_FILE} is missing — run \`specode lock\` to pin them.\n`,
+        `warning: specPaths matched ${plural(pipeline.specFiles.length, 'spec file')} but ${LOCK_FILE} is missing — run \`specode lock\` to pin them.\n`,
+      );
+    }
+    for (const p of pipeline.uncoveredSpecFiles) {
+      process.stderr.write(
+        `warning: ${sanitize(p)} looks like a spec file but is not covered by specPaths — cover it in specode.yaml or move it under a covered path.\n`,
       );
     }
     printUnsafeState(pipeline.unsafeStateFiles);

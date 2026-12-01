@@ -198,10 +198,10 @@ describe('audit / card / ci --config <subdir>/specode.yaml', () => {
       JSON.stringify({ version: 1, attempts: [{ sha: head, signature: 's', outcome: 'stuck', at: '2026-01-01T00:00:00Z' }] }),
     );
     const card = await cmdCard({ cwd: top, config: CONFIG_OPT, 'no-llm': true }, {});
-    expect(card.result!.markdown).toContain('Auto-remediation stopped after 1 attempt(s)');
+    expect(card.result!.markdown).toContain('Auto-remediation stopped after 1 attempt');
     const summary = join(top, 'summary.md');
     const ci = await cmdCi({ cwd: top, config: CONFIG_OPT, 'no-llm': true }, { env: { GITHUB_STEP_SUMMARY: summary } });
     expect(ci.result!.exitCode).toBe(1);
-    expect(readFileSync(summary, 'utf8')).toContain('Auto-remediation stopped after 1 attempt(s)');
+    expect(readFileSync(summary, 'utf8')).toContain('Auto-remediation stopped after 1 attempt');
   });
 });

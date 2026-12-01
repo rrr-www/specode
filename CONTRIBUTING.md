@@ -11,6 +11,11 @@ npm run build
 node dist/cli.js --help
 ```
 
+Inside this repository the `specode` binary is `node dist/cli.js` — wherever
+docs and skills say `specode <command>` (`specode check --json`,
+`specode lock --reason …`), run `node dist/cli.js <command>`, and rebuild after
+editing `src/` so the bundle is not stale.
+
 ## Mandatory workflow (spec-first)
 
 1. **Spec before implementation.** Domain changes start in `tests/specs/` —
@@ -18,15 +23,24 @@ node dist/cli.js --help
    exist (determinism, ordering invariance, monotonicity).
 2. **Never weaken specs to make CI pass.** If a spec genuinely changes, say why
    explicitly in the PR description.
-3. **Verify before reporting done.** All of these must pass with zero warnings:
+3. **Verify before reporting done.** One command runs the whole gate — it must
+   pass with zero warnings:
+
+   ```bash
+   npm run verify   # = the commands below, in order
+   ```
+
+   `verify` expands to (run them individually to iterate on a failure):
 
    ```bash
    npm run typecheck
    npm run test:arch
-   npm run test:coverage   # src/domain/ coverage ≥ 95% lines & branches
-   npm run build           # includes <560KB bundle-size check
-   npm test
+   npm run test:coverage   # full suite incl. e2e; src/domain/ coverage ≥ 95% lines & branches
+   npm run build           # includes <640KB bundle-size check
    ```
+
+   `npm test` runs the same suite without coverage — use it for quick
+   iteration, `npm run verify` before opening a PR.
 
 ## Invariants that CI enforces
 
@@ -41,6 +55,9 @@ node dist/cli.js --help
 
 ## Project layout
 
+[ARCHITECTURE.md](./ARCHITECTURE.md) is the full map (layers, domain module
+families, a check run end to end). The short version:
+
 - `src/domain/` — pure business logic (source of truth)
 - `src/adapters/` — thin I/O (`fs`, `git`, `llm`, `github`)
 - `src/cli/` — commands, formatting, `--json` output
@@ -49,6 +66,17 @@ node dist/cli.js --help
 - `tests/golden/` — Decision Card snapshots
 - `tests/e2e/` — CLI end-to-end in temp git repos
 - `scripts/bench.mjs` — performance benchmark (p95 < 200ms)
+
+```mermaid
+flowchart LR
+  cli["src/cli/<br/>commands · output · --json"]
+  ad["src/adapters/<br/>thin I/O: fs · git · llm · github"]
+  dom["src/domain/<br/>pure logic — no I/O,<br/>no Date.now()"]
+  cli --> ad --> dom
+  cli --> dom
+  specs["tests/specs/<br/>executable specs + PBT"] -.->|pins behavior| dom
+  arch["tests/arch/<br/>boundary & security checks"] -.->|enforces purity| dom
+```
 
 ## PR checklist
 

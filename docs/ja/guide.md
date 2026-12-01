@@ -118,6 +118,16 @@ specode check --base main --json
 エラーのときも同じ形で返ってくるので、`code`（何が起きたか）、`why`（理由）、`fix`（直し方）を読めば次の操作を決められます。
 `--json` の出力は、スクリプトや AI が安定して読めるよう、言語の設定にかかわらず英語のままです。
 
+### SARIF 出力（`--format sarif`）
+
+`--format sarif` を付けると、結果を SARIF 2.1.0 で出力します。GitHub code scanning や SARIF ビューアなど、標準規格を読めるツールにそのまま渡せます。
+
+```bash
+specode check --base main --format sarif > results.sarif
+```
+
+違反 1 件が SARIF の result 1 件に対応し、`ruleId` は specode のエラーコード、承認済みの違反は `warning`、それ以外は `error` のレベルになります。`--format json` は `--json` と同じ出力で、明示した `--format` は `--json` より優先されます。
+
 ```json
 {
   "version": 1,
@@ -191,7 +201,7 @@ specode card --base main -o card.md       # ファイルに保存
 
 ## AI エージェントと使う
 
-`specode init --with-skills`（`--greenfield` なら自動）で、`.agents/skills/` に AI エージェント向けの手順書が4つ入ります。
+`specode init --with-skills`（`--greenfield` なら自動。`--no-skills` で入れない選択もできます）で、`.agents/skills/` に AI エージェント向けの手順書が4つ入ります。
 Claude Code、Devin、Codex など、`SKILL.md` 形式に対応したエージェントがこれを読んで作業します。
 
 | スキル | 役割 |
@@ -209,14 +219,15 @@ Claude Code、Devin、Codex など、`SKILL.md` 形式に対応したエージ�
 `specode init --with-hooks` を付けると、`.claude/settings.json` に次の Stop フックを追加します。
 
 ```json
-{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "npx --no-install specode hook stop" } ] } ] } }
+{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "npx --no-install specode hook stop || { code=$?; [ \"$code\" -eq 2 ] && exit 2; echo 'specode hook: specode is not installed or failed to run — install it (npm i -D specode or npm i -g specode)' >&2; exit \"$code\"; }" } ] } ] } }
 ```
 
 - 今ある設定やほかのフックはそのまま残します。もう一度実行しても、同じフックは追加しません。
+- specode が入っていない環境では、フックは黙って失敗せず「インストール方法を書いたエラー」を出します（エージェントの作業は止まりません）。
+- すでに specode を入れたプロジェクトでは、`--force` を付けずに `init --with-hooks` を実行すると `.claude/settings.json` だけを更新します。`specode.yaml` とロックファイルは変わりません。以前のバージョンが書いた `npx --no-install specode hook stop` だけのコマンドも、同じコマンドで上の形に置き換わります。
 - `.claude/settings.json` が JSON として読めないときは、`--force` を付けても上書きしません（警告 `CLAUDE_SETTINGS_INVALID` を出します）。
 - `npx --no-install` は、プロジェクトに入れた `specode` を使います。エージェントが作業を終えるたびにダウンロードすることはありません。
 - `.claude` がシンボリックリンクや、ディレクトリ以外のファイルのときは、リンク先をたどらず警告を出して設定を書きません。
-- すでに specode を入れたプロジェクトでは、上の設定を手で追加してください（`--force` なしの `init` は既存の設定ファイルがあると止まります）。
 
 `specode hook stop` の動き:
 
@@ -236,6 +247,16 @@ Claude Code、Devin、Codex など、`SKILL.md` 形式に対応したエージ�
 `specode hook stop` は共通オプションの `--json` を受け付けますが、結果は標準出力ではなく終了コードと標準エラー出力で返します（Stop フックの通知経路は標準エラー出力を経由します）。標準出力は常に空です。
 終了コード 0 と標準エラー出力だけを返す通知（監視報告・人への引き継ぎ）が利用者の画面にどう届くかは呼び出し側の環境に依存し、E2E テストの範囲外です。
 
+### フックのないエージェントにも守らせる（指示ファイルへの追記）
+
+Devin、Cursor、Codex、Gemini、Copilot など、hook の仕組みを持たないエージェントは、リポジトリの指示ファイルを読みます。
+`specode init --with-instructions` を付けると、それらのファイルにガードレールのブロックを追記します。
+
+- あるものだけに追記します: `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`.github/copilot-instructions.md`。
+- どれもないときは `AGENTS.md` を新しく作ります（エージェント間で共有される規約のファイルです）。
+- ブロックは `<!-- specode:agent-instructions:v1 -->` のマーカーで囲まれているので、再実行しても2重になりません。ブロックの中身が古いときはその場所で更新します。
+- シンボリックリンクや読めないファイル、マーカーが対になっていないファイルは変更せず、警告（`AGENT_INSTRUCTIONS_REFUSED` / `AGENT_INSTRUCTIONS_INVALID`）を出します。
+
 ## コマンド一覧
 
 | コマンド | ひとことで | 詳しく |
@@ -251,9 +272,13 @@ Claude Code、Devin、Codex など、`SKILL.md` 形式に対応したエージ�
 | `specode audit` | 別の AI モデルに点検させる | [5. Deep Path](./deep-path.md) |
 | `specode remediate` | 違反を AI に自動で直させる | [5. Deep Path](./deep-path.md) |
 | `specode learn` | 過去の revert や hotfix から再発防止案を作る | [5. Deep Path](./deep-path.md) |
+| `specode describe` | コードから仕様の文書やリポジトリの概要を作る | [5. Deep Path](./deep-path.md) |
+| `specode impact` | 変更したファイルを import している側を洗い出す | [5. Deep Path](./deep-path.md) |
 | `specode gc` | 使われていない設定や古いロック項目を見つける | [5. Deep Path](./deep-path.md) |
 | `specode stats` | specode の効果をまとめる（ロック更新の回数、テスト数が減ったロック更新、状態ファイルの件数） | [specode stats](#specode-stats) |
 | `specode hook stop` | Claude Code の Stop フックとして検査する | このページ |
+| `specode help <コマンド>` | コマンド1つ分のオプションと使用例を見る（綴りの間違いには最も近い名前を提案） | `specode --help` |
+| `specode completion` | シェルの補完スクリプトを出力する（bash / zsh / fish） | [specode completion](#specode-completion) |
 
 どのコマンドでも使えるオプション（コマンドの前後どちらに書いても動きます）:
 
@@ -282,6 +307,16 @@ specode stats --max 50 --json      # JSON で出力する
 - テスト数が減ったロック更新は別にまとめて表示します。レビューで確認してください。
 - 理由が空のロック更新、読み取れない版、削除された版も数えます。
 - 自動修復、再発防止（learn）、実行証跡、ミューテーションテスト、監査の状態ファイルは件数だけを表示します。ファイルがなければ「なし」と表示します。
+
+### specode completion
+
+シェルの補完スクリプトを出力します。コマンド表から生成するので、そのバージョンの specode に常に対応します。
+
+```bash
+specode completion bash >> ~/.bashrc
+specode completion zsh > "${fpath[1]}/_specode" && compinit
+specode completion fish > ~/.config/fish/completions/specode.fish
+```
 
 ## 一時停止とアンインストール
 

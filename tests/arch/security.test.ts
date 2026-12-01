@@ -135,6 +135,8 @@ const ESCAPE_HATCH_TOKENS: readonly { re: RegExp; label: string }[] = [
 const TOKEN_CLASS_EXEMPTIONS = new Set([
   'src/domain/escape-hatch-patterns.ts',
   'src/templates/skills/specode-impl.ts',
+  // The guardrail block documents the forbidden tokens for other agents.
+  'src/domain/agent-instructions.ts',
 ]);
 
 const srcFiles = listFiles(SRC).map(readSource);

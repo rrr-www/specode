@@ -17,9 +17,9 @@ import type { Tier0GateInput } from '../../src/domain/tier0-gate.js';
 import { cmdCi } from '../../src/cli/commands/ci.js';
 import type { CiResult } from '../../src/cli/commands/ci.js';
 import { ciView } from '../../src/cli/views-core.js';
-import { ciReportSchema } from '../../src/cli/json-schema.js';
+import { ciReportSchema } from '../../src/cli/json-schema-reports.js';
 import type { FetchFn } from '../../src/adapters/github.js';
-import { BOT_RESOLVE_YML, MERGE_QUEUE_YML, TIER0_AUTOMERGE_YML, WORKFLOW_YML } from '../../src/templates/workflow.js';
+import { botResolveYml, mergeQueueYml, tier0AutomergeYml, workflowYml } from '../../src/templates/workflow.js';
 
 const OK: Tier0GateInput = {
   enabled: true,
@@ -311,7 +311,7 @@ const load = (y: string): Workflow => parseYaml(y) as Workflow;
 const stepsOf = (wf: Workflow): Step[] => Object.values(wf.jobs).flatMap((j) => j.steps);
 
 describe('Tier-0 auto-merge workflow gates on the ci output only', () => {
-  const wf = load(TIER0_AUTOMERGE_YML);
+  const wf = load(tier0AutomergeYml());
   const steps = stepsOf(wf);
   const gate = steps.find((s) => s.id === 'gate');
   const enable = steps.find((s) => s.run?.includes('--auto') === true);
@@ -333,8 +333,8 @@ describe('Tier-0 auto-merge workflow gates on the ci output only', () => {
     // the job id `tier0-automerge`, and a required `specode-tier0-automerge`
     // would wait forever.
     expect(wf.jobs['tier0-automerge']?.name).toBe('specode-tier0-automerge');
-    expect(TIER0_AUTOMERGE_YML).toContain('`specode-tier0-automerge`');
-    expect(TIER0_AUTOMERGE_YML).toMatch(/required in branch protection/);
+    expect(tier0AutomergeYml()).toContain('`specode-tier0-automerge`');
+    expect(tier0AutomergeYml()).toMatch(/required in branch protection/);
   });
 
   it('the enable step arms only for same-repository heads when the gate holds', () => {
@@ -358,7 +358,7 @@ describe('Tier-0 auto-merge workflow gates on the ci output only', () => {
 });
 
 describe('Tier-0 auto-merge workflow disarms inside `specode ci`, never in shell', () => {
-  const steps = stepsOf(load(TIER0_AUTOMERGE_YML));
+  const steps = stepsOf(load(tier0AutomergeYml()));
 
   it('no step shells out to gh for the disarm — the API answer must be Zod-validated code', () => {
     // The retired jq/`gh pr view --arg` guard died on `unknown flag: --arg`
@@ -400,7 +400,7 @@ describe('Tier-0 auto-merge workflow disarms inside `specode ci`, never in shell
 });
 
 describe('workflow hygiene', () => {
-  const templates = { WORKFLOW_YML, MERGE_QUEUE_YML, BOT_RESOLVE_YML, TIER0_AUTOMERGE_YML };
+  const templates = { workflowYml: workflowYml(), mergeQueueYml: mergeQueueYml(), botResolveYml: botResolveYml(), tier0AutomergeYml: tier0AutomergeYml() };
   const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const dogfoodText = readFileSync(join(repoRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
 
@@ -413,15 +413,15 @@ describe('workflow hygiene', () => {
   });
 
   it('template permissions are pinned (nothing unused)', () => {
-    expect(load(WORKFLOW_YML).permissions).toEqual({ contents: 'read', issues: 'write', 'pull-requests': 'write' });
+    expect(load(workflowYml()).permissions).toEqual({ contents: 'read', issues: 'write', 'pull-requests': 'write' });
     // `pull-requests: read`: the queue gate reads the queued PR's `spec-change-approved` label.
-    expect(load(MERGE_QUEUE_YML).permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
-    expect(load(BOT_RESOLVE_YML).permissions).toEqual({ contents: 'read', 'pull-requests': 'write' });
-    expect(load(TIER0_AUTOMERGE_YML).permissions).toEqual({ contents: 'write', 'pull-requests': 'write' });
+    expect(load(mergeQueueYml()).permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
+    expect(load(botResolveYml()).permissions).toEqual({ contents: 'read', 'pull-requests': 'write' });
+    expect(load(tier0AutomergeYml()).permissions).toEqual({ contents: 'write', 'pull-requests': 'write' });
   });
 
   it('the main workflow exposes the ci step outputs under a stable id', () => {
-    const ci = stepsOf(load(WORKFLOW_YML)).find((s) => s.run?.includes(' ci') === true);
+    const ci = stepsOf(load(workflowYml())).find((s) => s.run?.includes(' ci') === true);
     expect(ci?.id).toBe('specode');
   });
 
@@ -438,7 +438,7 @@ describe('workflow hygiene', () => {
   });
 
   it('the bot-resolve template does not claim to run after a successful verification', () => {
-    expect(BOT_RESOLVE_YML).not.toMatch(/after a successful verification/i);
-    expect(BOT_RESOLVE_YML).toContain('# Runs on every push to the PR');
+    expect(botResolveYml()).not.toMatch(/after a successful verification/i);
+    expect(botResolveYml()).toContain('# Runs on every push to the PR');
   });
 });

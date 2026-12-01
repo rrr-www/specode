@@ -23,6 +23,15 @@ Each scenario builds a real temporary git repository, applies one typical
 AI-agent failure, and asserts the exact expected violation code and exit
 status from `specode check --json`.
 
+```mermaid
+flowchart LR
+  repo["temp git repo"] --> inject["inject one failure<br/>13 scenarios"]
+  inject --> run["specode check --json"]
+  run --> assert{"expected code<br/>+ exit status?"}
+  assert -->|match| pass["detected"]
+  assert -->|miss| fail["suite exits non-zero"]
+```
+
 | Scenario | Injected failure | Expected result |
 | --- | --- | --- |
 | `spec-tamper` | Locked spec file edited silently | exit 1, `SPEC_LOCK_VIOLATION` |

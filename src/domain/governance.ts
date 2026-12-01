@@ -76,6 +76,8 @@ export function checkGovernanceChanges(
       code: 'SPEC_LOCK_VIOLATION' as const,
       kind: 'governance' as const,
       file: path,
+      // File-level finding: anchored at the first line of the file.
+      line: 1,
       message: `Governance file changed: ${path as string}`,
       why: GOV_WHY,
       fix: GOV_FIX,
@@ -94,7 +96,7 @@ export function invalidLockViolation(file: PosixPath, reason: string, line?: num
     code: 'SPEC_LOCK_VIOLATION',
     kind: 'invalid_lock',
     file,
-    ...(line !== undefined ? { line } : {}),
+    line: line ?? 1,
     message: `Spec lock manifest is invalid (${reason})`,
     why: 'An unreadable lock pins nothing: every spec file would go unverified while the check still looks green.',
     fix: `Regenerate ${file as string} with \`specode lock\`.`,

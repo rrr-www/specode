@@ -28,6 +28,16 @@ escapeHatches:
     - type_bypass
     - lint_bypass
     - test_skip
+slop:
+  rules:
+    - debug_leftover
+    - commented_out_code
+    - swallowed_error
+    - duplicate_added_block
 decisionCard:
   llm: true
   maxFilesForLlm: 20
+docLinks:
+  paths:
+    - "docs/**/*.md"
+    - "*.md"

@@ -2,15 +2,32 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['tests/**/*.spec.ts', 'tests/*.test.ts', 'tests/!(e2e)/**/*.test.ts'],
-    testTimeout: 30_000,
+    include: ['tests/**/*.spec.ts', 'tests/*.test.ts', 'tests/!(e2e|arch)/**/*.test.ts'],
+    // Most spec files spawn real git/node processes, so wall time inflates
+    // under a loaded runner: they get a wide timeout while the pure-logic
+    // arch tests keep the tight one, where a 30s overrun means a real hang.
+    testTimeout: 120_000,
     // Cleanup hooks retry rmSync on Windows EBUSY/EPERM (~10s per directory,
     // serial); the 10s hook default could cut a multi-directory afterEach off.
     hookTimeout: 60_000,
     projects: [
       {
         extends: true,
-        test: { name: 'default' },
+        test: {
+          name: 'default',
+          include: ['tests/**/*.spec.ts', 'tests/*.test.ts', 'tests/!(e2e|arch)/**/*.test.ts'],
+        },
+      },
+      {
+        // extends: false — an inheriting project's `include` unions with the
+        // root include instead of narrowing it, which would double-run the
+        // whole suite under this project too.
+        extends: false,
+        test: {
+          name: 'arch',
+          include: ['tests/arch/**/*.test.ts'],
+          testTimeout: 30_000,
+        },
       },
       {
         extends: false,

@@ -141,6 +141,8 @@ stateDiagram-v2
   ready --> needs_human: 投稿し直す（通知）
   ready --> ready: 編集のみ（通知なし）
   needs_human --> needs_human: 編集のみ（通知なし）
+  ready --> in_progress: 編集のみ（通知なし）
+  needs_human --> in_progress: 編集のみ（通知なし）
 ```
 
 自動修復（[5. Deep Path](./deep-path.md#remediate違反を-ai-に直させる)）を使っていなければ、不合格はすべて `needs_human` として通知されます。
@@ -195,7 +197,7 @@ specode init --greenfield --factory
 ```
 
 次の3つのワークフローが追加されます。`--with-ci` と同じく初回の `init` に付けるオプションです。
-導入済みのリポジトリでは、[src/templates/workflow.ts](../../src/templates/workflow.ts) の中身をコピーしてください。
+導入済みのリポジトリでは、[src/templates/](../../src/templates) の `.yml` ファイルをコピーしてください。
 
 | ファイル | 役割 |
 | --- | --- |
@@ -207,6 +209,21 @@ specode init --greenfield --factory
 変更がすべて `tier0` で違反がゼロのときだけ予約されます。このワークフローが予約したものと、手動で
 有効にしたものとを区別できないため、`tier0` 以外の PR は自動マージを予約せず手動でマージしてください。
 `factory.tier0AutoMerge: false` は新しい予約を止めるだけで、残っている古い予約の解除は続きます。
+
+```mermaid
+sequenceDiagram
+  actor Dev as PR の作成者
+  participant CI as specode ci
+  participant AM as specode-tier0-automerge
+  participant GH as GitHub
+  Dev->>GH: コミット A を push
+  CI->>GH: 古い予約を解除
+  CI->>GH: A を検査 → tier0・違反ゼロ
+  AM->>GH: A の SHA に限定して自動マージを予約
+  Dev->>GH: コミット B を push
+  CI->>GH: A の予約を解除（古くなったため）
+  Note over GH: B は A の検査ではマージされない
+```
 
 書き込み権限を持つ人が push しても、GitHub は予約済みの自動マージを解除しません。そこで同じ `specode ci`
 の実行が（生成されたステップの `SPECODE_AUTOMERGE_DISARM=on` により）予約を解除します。予約の状態を検証済みの
@@ -252,5 +269,21 @@ specode resolve-threads --repo owner/repo --pr 123
 | `SPECODE_CI_COMMENT=off` | コメントせず、合否の判定だけをする |
 | `SPECODE_CI_STATUS=off` | `specode/verify` の投稿だけを止める |
 | `SPECODE_BOT_LOGIN` | 別のトークンで投稿するときの、投稿者のアカウント名（既定は `github-actions[bot]`） |
+| `SPECODE_FORGE=none` | フォージへの送信を一切しない。`forge: none` の設定を上書きせず一時的に使うときに（`forge` は[設定リファレンス](./configuration.md#forge結果を送る先のフォージ)を参照） |
 
 さらに細かい挙動（API エラー時の警告コード、マージキューでの承認の扱いなど）は、英語の [README](../../README.en.md#github-action) を参照してください。
+
+## GitHub 以外の CI で使う
+
+`specode ci` のコメントやコミットステータスは GitHub の API だけを使います。
+ほかの CI（GitLab、Bitbucket、Jenkins など）では `specode.yaml` に `forge: none` を書くか、環境変数 `SPECODE_FORGE=none` を付けて実行します。
+
+```yaml
+# GitLab CI の例
+specode:
+  script: specode ci --base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+  variables:
+    SPECODE_FORGE: none
+```
+
+同じ検査がそのまま動き、Decision Card は標準出力（ジョブログ）に出ます。合否はいつもどおり終了コードで返るので、ジョブを必須にすればゲートになります。

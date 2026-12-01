@@ -17,12 +17,17 @@ export interface WatchProject {
   onTestsRerun(cb: (specs: readonly WatchSpec[]) => void | Promise<void>): void;
 }
 
-function buildCli(): void {
-  execFileSync(process.execPath, [join(ROOT, 'scripts', 'build.mjs')], {
+function runNodeScript(name: string): void {
+  execFileSync(process.execPath, [join(ROOT, 'scripts', name)], {
     cwd: ROOT,
     shell: false,
     stdio: 'inherit',
   });
+}
+
+function buildCli(): void {
+  runNodeScript('build.mjs');
+  runNodeScript('postbuild.mjs');
 }
 
 /** Replace the bundle with a stub that fails every run: a stale CLI must never pass a rerun. */

@@ -18,6 +18,7 @@ import { selectThreadsToResolve } from '../../domain/bot-threads.js';
 import { scanReviewThreads, resolveReviewThread, GithubApiError } from '../../adapters/github.js';
 import type { PrContext } from '../../adapters/github.js';
 import type { FetchFn } from '../../adapters/github.js';
+import { commandForge, forgeUnsupported } from './forge.js';
 
 export interface ResolveThreadsResult {
   readonly resolved: readonly string[];
@@ -77,6 +78,10 @@ export async function cmdResolveThreads(
     process.stderr.write(
       'warning: --token puts the token in argv, where other processes and shell history can read it — set GITHUB_TOKEN instead.\n',
     );
+  }
+  if ((await commandForge(cwd, optString(options, 'config'), env)) === 'none') {
+    const f = forgeUnsupported('resolve-threads');
+    return { error: f.message, failure: f };
   }
   const token = env['GITHUB_TOKEN'] !== undefined && env['GITHUB_TOKEN'] !== '' ? env['GITHUB_TOKEN'] : flagToken;
   if (token === undefined || token === '') {

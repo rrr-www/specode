@@ -1,4 +1,5 @@
 import type { Locale } from '../domain/locale.js';
+import { plural } from '../domain/plural.js';
 import type { GapKind } from '../domain/learn.js';
 import type { FallbackReason } from '../adapters/llm-transport.js';
 import { llmWasNotCalled } from './commands/remediate.js';
@@ -26,11 +27,16 @@ export interface DeepText {
   readonly gcClean: string;
   readonly gcFindings: (findings: number) => string;
   readonly gcObserve: string;
+  readonly impactScanned: (scanned: number) => string;
+  readonly impactNoTargets: string;
+  readonly impactRow: (file: string, direct: number, dependents: number) => string;
+  readonly impactList: (label: 'direct' | 'dependents', items: string) => string;
+  readonly impactMissing: (items: string) => string;
 }
 
 const EN: DeepText = {
   dryRun: (planned, missingCommand) =>
-    `dry-run — ${planned} mutant(s) would run${missingCommand === null ? '' : ` (configure mutation.${missingCommand} to execute)`}`,
+    `dry-run — ${plural(planned, 'mutant')} would run${missingCommand === null ? '' : ` (configure mutation.${missingCommand} to execute)`}`,
   mutationPassed: (score, killed, total, timeouts, reportPath, locked) =>
     `mutation score${locked ? ' (locked specs)' : ''} ${score} — ${killed}/${total} killed` +
     (timeouts > 0 ? `, ${timeouts} timeout` : '') +
@@ -43,10 +49,10 @@ const EN: DeepText = {
   evidenceRecorded: (kind, sha, exitCode, durationMs) => `evidence '${kind}' @ ${sha} — exit ${exitCode}, ${durationMs}ms`,
   evidenceRow: (kind, sha, exitCode, recordedAt, command) => `  ${kind.padEnd(12)} ${sha}  exit ${exitCode}  ${recordedAt}  ${command}`,
   noEvidence: 'no evidence recorded — run `specode evidence --kind <name> -- <command...>`',
-  audit: (source, findings, reportPath) => `audit (${source}) — ${findings} finding(s) → ${reportPath}`,
-  remediateClean: (edits) => `remediate — clean after ${edits} edit(s)`,
-  remediateStuck: (attempts) => `remediate — STUCK (${attempts} attempts). Human needed.`,
-  remediateOpen: (attempts, edits) => `remediate — open (${attempts} attempt(s), ${edits} edit(s) applied)`,
+  audit: (source, findings, reportPath) => `audit (${source}) — ${plural(findings, 'finding')} → ${reportPath}`,
+  remediateClean: (edits) => `remediate — clean after ${plural(edits, 'edit')}`,
+  remediateStuck: (attempts) => `remediate — STUCK (${plural(attempts, 'attempt')}). Human needed.`,
+  remediateOpen: (attempts, edits) => `remediate — open (${plural(attempts, 'attempt')}, ${plural(edits, 'edit')} applied)`,
   llmFallbackLine: (reason, detail) => {
     const what = `${reason}${detail !== undefined ? `: ${detail}` : ''}`;
     if (reason === 'output_truncated') {
@@ -65,9 +71,9 @@ const EN: DeepText = {
     return `  LLM: not called (${what}) — no attempt consumed. Fix: ${fix}\n`;
   },
   resolveThreads: (resolved, skipped, complete) =>
-    `resolved ${resolved} outdated bot thread(s), skipped ${skipped}${complete ? '' : ' (scan incomplete: page cap reached, re-run to continue)'}`,
+    `resolved ${plural(resolved, 'outdated bot thread')}, skipped ${skipped}${complete ? '' : ' (scan incomplete: page cap reached, re-run to continue)'}`,
   learn: (scanned, incidents, proposals, reportPath) =>
-    `learn — ${scanned} commit(s) scanned, ${incidents} incident(s), ${proposals} proposal(s) → ${reportPath}`,
+    `learn — ${plural(scanned, 'commit')} scanned, ${plural(incidents, 'incident')}, ${plural(proposals, 'proposal')} → ${reportPath}`,
   learnProposalMessage: (kind, incidentSha, file) =>
     kind === 'spec_gap'
       ? `Incident ${incidentSha.slice(0, 8)} touched spec-covered ${file} — the spec did not prevent it`
@@ -78,8 +84,13 @@ const EN: DeepText = {
       : `Add ${quotedGlob ?? ''} to riskTiers.tier2 in specode.yaml.`,
   learnIssues: (opened, alreadyFiled, deferred) => `  issues: ${opened} opened, ${alreadyFiled} already filed, ${deferred} deferred to a later run\n`,
   gcClean: 'gc — no entropy found',
-  gcFindings: (findings) => `gc — ${findings} finding(s)`,
+  gcFindings: (findings) => `gc — ${plural(findings, 'finding')}`,
   gcObserve: 'mode=observe → findings reported but not blocking (exit 0)',
+  impactScanned: (scanned) => `impact — ${plural(scanned, 'source file')} scanned`,
+  impactNoTargets: 'impact — no changed source files to trace',
+  impactRow: (file, direct, dependents) => `${file} — ${direct} direct, ${plural(dependents, 'dependent')}`,
+  impactList: (label, items) => `${label}: ${items}`,
+  impactMissing: (items) => `targets not found among source files: ${items}`,
 };
 
 const JA: DeepText = {
@@ -133,6 +144,11 @@ const JA: DeepText = {
   gcClean: '掃除 — 蓄積した不要な設定はありません',
   gcFindings: (findings) => `掃除 — 指摘 ${findings} 件`,
   gcObserve: 'mode=observe → 指摘を報告しましたが、止めません（終了コード 0）',
+  impactScanned: (scanned) => `影響範囲 — ${scanned} 個のソースファイルを調べました`,
+  impactNoTargets: '影響範囲 — 追跡するソースの変更はありません',
+  impactRow: (file, direct, dependents) => `${file} — 直接 ${direct} 件、依存 ${dependents} 件`,
+  impactList: (label, items) => `${label === 'direct' ? '直接' : '依存'}: ${items}`,
+  impactMissing: (items) => `ソースファイルに見つからない対象: ${items}`,
 };
 
 export function deepText(locale: Locale | undefined): DeepText {

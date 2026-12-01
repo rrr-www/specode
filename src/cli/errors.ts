@@ -5,13 +5,18 @@
  * that is rendered identically in text and `--json` modes. A machine code is
  * only ever taken from the structured `code` field (commands get it from
  * `errorOutcome`), never parsed back out of the message.
+ *
+ * Git-specific failures live in errors-git.ts; text rendering lives in
+ * errors-format.ts — both are re-exported here so the public surface of
+ * `errors.js` is unchanged.
  */
 
 import { PipelineError } from './pipeline.js';
 import { GithubApiError } from '../adapters/github-http.js';
-import { LABELS, paint, sanitize } from './formatter.js';
-import { translateCli } from './i18n-ja.js';
-import type { Locale } from '../domain/locale.js';
+import { gitFailure, isGitErrorLike } from './errors-git.js';
+
+export { gitFailure, isMissingHistory } from './errors-git.js';
+export { formatFailure, formatWarning } from './errors-format.js';
 
 export interface CliIssue {
   readonly path: string;
@@ -47,45 +52,6 @@ export class CliError extends Error {
     this.name = 'CliError';
     this.failure = failure;
   }
-}
-
-const GIT_HINTS: Record<string, { why: string; fix: string }> = {
-  NOT_A_GIT_REPO: {
-    why: 'specode diffs against git history, so it must run inside a git work tree.',
-    fix: 'Run the command inside a git repository (or `git init` first), or pass --cwd <repo>.',
-  },
-  REF_NOT_FOUND: {
-    why: 'The base ref to diff against does not exist in this clone.',
-    fix: 'Pass an existing ref with --base (e.g. `--base origin/main`); in CI fetch full history with `fetch-depth: 0`.',
-  },
-  GIT_FAILED: {
-    why: 'A git command failed, so the diff could not be computed.',
-    fix: 'Run the git command shown above manually to see the full error, then fix the repository state.',
-  },
-};
-
-/** Shallow clones lose the merge base: `git diff base...HEAD` cannot run. */
-export function isMissingHistory(message: string): boolean {
-  return /no merge base|unknown revision|bad object|bad revision|invalid object name|ambiguous argument|shallow/i.test(message);
-}
-
-export function gitFailure(code: string, message: string, inCi = false): CliFailure {
-  if (inCi && (code === 'REF_NOT_FOUND' || isMissingHistory(message))) {
-    return {
-      code: 'GIT_HISTORY_MISSING',
-      message,
-      why: 'The PR base commit is not in this clone (shallow checkout), so the PR diff cannot be computed.',
-      fix: 'Set `fetch-depth: 0` on actions/checkout in the workflow.',
-    };
-  }
-  const hint = GIT_HINTS[code] ?? GIT_HINTS['GIT_FAILED'];
-  const shallow = code === 'GIT_FAILED' && isMissingHistory(message);
-  return {
-    code,
-    message,
-    why: hint?.why ?? '',
-    fix: shallow ? 'Fetch full history (`git fetch --unshallow`, or `fetch-depth: 0` in CI) and retry.' : (hint?.fix ?? ''),
-  };
 }
 
 function configFailure(message: string, issues: readonly CliIssue[], file = 'specode.yaml'): CliFailure {
@@ -175,10 +141,6 @@ export function toFailure(command: string, outcome: CommandOutcome<unknown>): Cl
   };
 }
 
-function isGitErrorLike(e: unknown): e is Error & { code: string } {
-  return e instanceof Error && e.name === 'GitError' && 'code' in e && typeof e.code === 'string';
-}
-
 /**
  * Loose outcome for a thrown config/pipeline or git error, keeping its code
  * (`code` / `gitError`) so `toFailure` renders the specific Why and Fix;
@@ -212,23 +174,4 @@ export function failureFromError(e: unknown, inCi = false): CliFailure | null {
     };
   }
   return null;
-}
-
-export function formatFailure(f: CliFailure, color: boolean, locale: Locale = 'en'): string {
-  const t = (s: string): string => translateCli(s, locale);
-  const L = LABELS[locale];
-  const loc = f.file !== undefined ? `  ${paint(color, 'cyan', `${f.file}${f.line !== undefined ? `:${f.line}` : ''}`)}` : '';
-  const lines = [
-    `${paint(color, 'red', '✖')} ${paint(color, 'bold', f.code)}${loc}`,
-    `  ${L.detected}: ${sanitize(t(f.message))}`,
-    `  ${L.why}: ${t(f.why)}`,
-    `  ${L.fix}: ${t(f.fix)}`,
-  ];
-  for (const i of f.issues ?? []) {
-    lines.push(`  - ${sanitize(i.path)}: ${sanitize(t(i.message))}`);
-    // The top-level fix is often derived from the first issue: repeating the
-    // same sentence under it is noise, not information.
-    if (i.fix !== f.fix) lines.push(`    ${L.fix}: ${sanitize(t(i.fix))}`);
-  }
-  return `${lines.join('\n')}\n`;
 }

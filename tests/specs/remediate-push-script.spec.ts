@@ -11,12 +11,12 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { REMEDIATE_YML } from '../../src/templates/workflow-loops.js';
+import { remediateYml } from '../../src/templates/workflow-loops.js';
 
 interface Workflow {
   jobs: Record<string, { steps: { name?: string; run?: string }[] }>;
 }
-const PUSH_SCRIPT = ((parseYaml(REMEDIATE_YML) as Workflow).jobs['remediate']?.steps ?? []).find((s) => s.name === 'push the fix')?.run ?? '';
+const PUSH_SCRIPT = ((parseYaml(remediateYml()) as Workflow).jobs['remediate']?.steps ?? []).find((s) => s.name === 'push the fix')?.run ?? '';
 const RUNNABLE = process.platform !== 'win32' && spawnSync('jq', ['--version']).status === 0;
 const STATE = '.specode/remediate.json';
 const HALT = { sha: 'a'.repeat(40), signature: 'v2:1:x', reason: 'nothing_editable', at: 't' };

@@ -1,0 +1,43 @@
+name: specode
+
+on:
+  pull_request:
+    # labeled/unlabeled: adding or removing `spec-change-approved` re-runs the gate.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+# Only the newest SHA on a PR is verified — older runs are cancelled.
+concurrency:
+  group: specode-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write          # PR labels + the Decision Card comment (issue-comments API)
+  pull-requests: write
+
+jobs:
+  specode:
+    runs-on: ubuntu-latest
+    steps:
+      # Default ref = the PR merge commit; specode certifies the PR head SHA
+      # from the event and accepts a merge commit whose parent is that head.
+      # fetch-depth: 0 keeps the PR base commit in the clone for the diff.
+      # No later step pushes or fetches, so the token is not left in .git/config.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Step outputs: ok, tier, verdict, violations, automerge (steps.specode.outputs.*).
+      - name: specode ci
+        id: specode
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SPECODE_LLM_API_KEY: ${{ secrets.SPECODE_LLM_API_KEY }}
+          SPECODE_LLM_MODEL: ${{ vars.SPECODE_LLM_MODEL }}
+          SPECODE_LLM_BASE_URL: ${{ vars.SPECODE_LLM_BASE_URL }}
+        run: npx -y specode@latest ci

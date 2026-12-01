@@ -5,7 +5,7 @@
 
 import { z } from 'zod/v3';
 import { comparePaths, languageForPath, toPosixPath } from './types.js';
-import type { PosixPath, Violation } from './types.js';
+import type { PosixPath } from './types.js';
 import { countLiveTests } from './test-count.js';
 
 export const specLockFileEntrySchema = z
@@ -117,110 +117,9 @@ export function parseSpecLockManifestDetailed(text: string): ManifestParse {
   return { ok: false, reason: `schema violation — ${issues.join('; ')}` };
 }
 
-export type SpecLockViolationKind =
-  | 'modified'
-  | 'deleted'
-  | 'test_count_decreased'
-  | 'governance'
-  | 'invalid_lock';
-
-export interface SpecLockViolation extends Violation {
-  readonly code: 'SPEC_LOCK_VIOLATION';
-  readonly kind: SpecLockViolationKind;
-  readonly file: PosixPath;
-}
-
-export interface SpecLockResult {
-  readonly violations: readonly SpecLockViolation[];
-  /** Spec files present now but absent from the lock (informational). */
-  readonly addedSpecFiles: readonly PosixPath[];
-  /** True when violations were explicitly acknowledged (spec-change-approved). */
-  readonly acknowledged: boolean;
-}
-
-const WHY =
-  'Spec files are the contract: silent edits erode the link between code and spec. An intended spec change needs a re-lock (`specode lock --reason "<why>"`) acknowledged with `--allow-spec-change` (CI derives the flag from the `spec-change-approved` label).';
-
-function mkViolation(
-  kind: SpecLockViolationKind,
-  path: PosixPath,
-  message: string,
-  fix: string,
-  acknowledged: boolean,
-): SpecLockViolation {
-  return {
-    code: 'SPEC_LOCK_VIOLATION',
-    kind,
-    file: path,
-    message,
-    why: WHY,
-    fix,
-    ...(acknowledged ? { acknowledged: true } : {}),
-  };
-}
-
-/**
- * Compare the locked manifest against current spec-file entries.
- * Added spec files are reported (not violations). With allowSpecChange the
- * violations are returned but marked acknowledged.
- */
-export function verifySpecLock(
-  manifest: SpecLockManifest,
-  current: readonly SpecFileEntry[],
-  options: { allowSpecChange?: boolean } = {},
-): SpecLockResult {
-  const ack = options.allowSpecChange === true;
-  const violations: SpecLockViolation[] = [];
-  const currentByPath = new Map<string, SpecFileEntry>(current.map((e) => [toPosixPath(e.path) as string, e]));
-  const manifestPaths = new Set(Object.keys(manifest.files));
-
-  for (const [pathStr, locked] of Object.entries(manifest.files)) {
-    const path = toPosixPath(pathStr);
-    const cur = currentByPath.get(pathStr);
-    const fixRestore = `Restore ${pathStr} to its locked content.`;
-    if (cur === undefined) {
-      violations.push(
-        mkViolation('deleted', path, `Locked spec file was deleted: ${pathStr}`, fixRestore, ack),
-      );
-      continue;
-    }
-    if (cur.sha256 !== locked.sha256) {
-      violations.push(
-        mkViolation(
-          'modified',
-          path,
-          `Locked spec file changed: ${pathStr} (content hash mismatch)`,
-          fixRestore,
-          ack,
-        ),
-      );
-    }
-    // Same hash = same content: a different count then only reflects how
-    // tests are counted (the counter improves between versions), not a
-    // removed test, so the counts are compared for changed files only.
-    if (
-      cur.sha256 !== locked.sha256 &&
-      locked.testCount !== undefined &&
-      cur.testCount !== undefined &&
-      cur.testCount < locked.testCount
-    ) {
-      violations.push(
-        mkViolation(
-          'test_count_decreased',
-          path,
-          `Test count in ${pathStr} dropped ${locked.testCount} → ${cur.testCount}`,
-          `Restore the removed or skipped test cases in ${pathStr}.`,
-          ack,
-        ),
-      );
-    }
-  }
-  const addedSpecFiles = current
-    .map((e) => toPosixPath(e.path))
-    .filter((p) => !manifestPaths.has(p as string))
-    .sort();
-  return { violations, addedSpecFiles, acknowledged: ack };
-}
+// Verification lives in spec-lock-verify.ts; re-exported for existing callers.
+export { verifySpecLock } from './spec-lock-verify.js';
+export type { SpecLockResult, SpecLockViolation, SpecLockViolationKind } from './spec-lock-verify.js';
 
 // Governance rules live in governance.ts; re-exported for existing callers.
 export {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
-import { formatViolation } from '../../src/cli/formatter.js';
+import { colorsEnabled, formatViolation } from '../../src/cli/formatter.js';
 import { formatFailure, gitFailure, toFailure } from '../../src/cli/errors.js';
 import { renderFailure } from '../../src/cli/dispatch.js';
 import { errorReportSchema, toJsonText } from '../../src/cli/json-schema.js';
@@ -47,6 +47,18 @@ describe('formatViolation — terminal escape sanitization', () => {
   });
 });
 
+describe('colorsEnabled — NO_COLOR, --no-color and --json all disable color', () => {
+  it('is on only for a colored TTY without --json', () => {
+    expect(colorsEnabled({}, true, false)).toBe(true);
+    expect(colorsEnabled({}, false, false)).toBe(false);
+    expect(colorsEnabled({}, true, true)).toBe(false);
+  });
+  it('NO_COLOR (any value, even empty) turns color off', () => {
+    expect(colorsEnabled({ NO_COLOR: '1' }, true, false)).toBe(false);
+    expect(colorsEnabled({ NO_COLOR: '' }, true, false)).toBe(false);
+  });
+});
+
 describe('coded failures (AGENTS.md §4) and the JSON error document', () => {
   it('classifies config issues, missing config, git errors and coded command failures', () => {
     expect(toFailure('check', { error: 'invalid config', issues: [{ path: 'mode', message: 'bad', fix: 'use enforce' }] })).toMatchObject({
@@ -70,6 +82,21 @@ describe('coded failures (AGENTS.md §4) and the JSON error document', () => {
   it('maps shallow-clone git errors in CI to GIT_HISTORY_MISSING', () => {
     expect(gitFailure('REF_NOT_FOUND', 'unknown revision', true)).toMatchObject({ code: 'GIT_HISTORY_MISSING', fix: 'Set `fetch-depth: 0` on actions/checkout in the workflow.' });
     expect(gitFailure('REF_NOT_FOUND', 'unknown revision', false).code).toBe('REF_NOT_FOUND');
+  });
+
+  it('REF_NOT_FOUND leads with a plain summary naming the ref, keeping the git line for detail', () => {
+    // Raw git stderr ("fatal: ambiguous argument 'x...HEAD'") is jargon first;
+    // the headline must answer "what did I get wrong" in one phrase.
+    const f = gitFailure(
+      'REF_NOT_FOUND',
+      "git diff failed: fatal: ambiguous argument 'nope...HEAD': unknown revision or path not in the working tree.",
+    );
+    expect(f.message).toContain('nope');
+    expect(f.message.indexOf('nope')).toBeLessThan(f.message.indexOf('fatal'));
+    // Refs we cannot pick out still get the generic summary, never bare stderr.
+    const generic = gitFailure('REF_NOT_FOUND', 'git merge-base failed: fatal: Not a valid object name nope');
+    expect(generic.message).not.toBe('git merge-base failed: fatal: Not a valid object name nope');
+    expect(generic.message).toContain('git merge-base failed');
   });
 
   it('renders code, location, Why, Fix and issues in text, with control bytes stripped', () => {

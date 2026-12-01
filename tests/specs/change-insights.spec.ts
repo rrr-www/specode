@@ -237,7 +237,7 @@ describe('analyzeChanges: breaking-change candidates', () => {
     const n = MAX_REMOVED_LINES + 1;
     const r = analyze([{ path: 'src/gen.ts', status: 'deleted', removed: Array.from({ length: n }, (_, i) => `const c${i} = ${i};`) }]);
     expect(r.partialFiles).toEqual(['src/gen.ts']);
-    expect(insightsRow(r)).toContain('removed-export scan partial in 1 file(s)');
+    expect(insightsRow(r)).toContain('removed-export scan partial in 1 file');
     expect(analyze([{ path: 'src/a.ts', removed: ['x();'] }]).partialFiles).toBeUndefined();
   });
 

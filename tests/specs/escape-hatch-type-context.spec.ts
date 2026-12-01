@@ -181,11 +181,20 @@ describe('scan cost stays linear on very long lines', () => {
     const at2N = make(2 * N);
     let single = Number.POSITIVE_INFINITY;
     let double = Number.POSITIVE_INFINITY;
+    // The two sizes are timed back-to-back inside each round and the order
+    // alternates: a load spike lands on both halves of a pair, so the best
+    // paired bound reflects the true scaling factor. Pooling the sizes'
+    // minimums across rounds can pair a quiet N with a loaded 2N.
+    let bestMargin = Number.POSITIVE_INFINITY;
     for (let i = 0; i < ROUNDS; i += 1) {
-      single = Math.min(single, timeOnce(path, atN));
-      double = Math.min(double, timeOnce(path, at2N));
+      const first = timeOnce(path, i % 2 === 0 ? atN : at2N);
+      const second = timeOnce(path, i % 2 === 0 ? at2N : atN);
+      const [n, d] = i % 2 === 0 ? [first, second] : [second, first];
+      single = Math.min(single, n);
+      double = Math.min(double, d);
+      bestMargin = Math.min(bestMargin, d - RATIO * n);
     }
-    expect(double, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(RATIO * single + SLACK_MS);
+    expect(bestMargin, `${single.toFixed(1)}ms at N, ${double.toFixed(1)}ms at 2N`).toBeLessThan(SLACK_MS);
   };
   it('many option-like objects inside one call', () => {
     scalesLinearly('src/a.ts', (n) => `f(a${`, { ${SKIP}: 1 }`.repeat(n)})`);

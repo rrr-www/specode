@@ -3,7 +3,7 @@
  * through one of these Zod schemas (parse-then-print), so the schema *is*
  * the contract: fields may only ever be added (optional), never removed.
  * check / lock / card / ci are strict; the deep-path commands share a
- * looser envelope.
+ * looser envelope. Per-command report schemas live in json-schema-reports.ts.
  */
 
 import { z } from 'zod/v3';
@@ -31,7 +31,7 @@ export const warningJsonSchema = z
   .strict();
 export type JsonWarning = z.infer<typeof warningJsonSchema>;
 
-const envelope = {
+export const envelope = {
   version: z.literal(JSON_VERSION),
   command: z.string(),
   ok: z.boolean(),
@@ -52,103 +52,6 @@ export const errorReportSchema = z
   })
   .strict();
 
-/** Advisory spec-weakening signals (`check --json`, only when a spec file changed). */
-export const specWeakeningJsonSchema = z
-  .object({
-    findings: z.array(
-      z
-        .object({
-          file: z.string(),
-          line: z.number().int(),
-          kind: z.enum(['assertions_removed', 'matcher_weakened', 'expected_value_changed']),
-          detail: z.string(),
-        })
-        .strict(),
-    ),
-    files: z.array(
-      z
-        .object({ file: z.string(), assertionsRemoved: z.number().int(), assertionsAdded: z.number().int(), partial: z.literal(true).optional() })
-        .strict(),
-    ),
-  })
-  .strict();
-
-export const checkReportSchema = z
-  .object({
-    ...envelope,
-    command: z.literal('check'),
-    mode: z.enum(['observe', 'enforce']),
-    headSha: z.string().optional(),
-    riskTier: z.string(),
-    stats: z
-      .object({
-        filesChanged: z.number(),
-        specFilesLocked: z.number(),
-        specLockViolations: z.number(),
-        escapeHatches: z.number(),
-        boundaryViolations: z.number(),
-        specSeparationViolations: z.number().optional(),
-        evidenceViolations: z.number(),
-        durationMs: z.number(),
-      })
-      .strict(),
-    specWeakening: specWeakeningJsonSchema.optional(),
-  })
-  .strict();
-
-export const lockReportSchema = z
-  .object({
-    ...envelope,
-    command: z.literal('lock'),
-    ok: z.literal(true),
-    stats: z.object({ fileCount: z.number(), testTotal: z.number() }).strict(),
-    path: z.string(),
-    added: z.array(z.string()),
-    removed: z.array(z.string()),
-    changed: z.array(z.string()),
-    reason: z.string().optional(),
-  })
-  .strict();
-
-const cardVerdictSchema = z.enum(['pass', 'observe', 'stale', 'fail', 'stuck']);
-
-export const cardReportSchema = z
-  .object({
-    ...envelope,
-    command: z.literal('card'),
-    headSha: z.string().optional(),
-    stats: z.object({ llm: z.number() }).strict(),
-    markdown: z.string().optional(),
-    verdict: cardVerdictSchema,
-    outputPath: z.string().optional(),
-  })
-  .strict();
-
-export const ciReportSchema = z
-  .object({
-    ...envelope,
-    command: z.literal('ci'),
-    stats: z.object({ commentCreated: z.number() }).strict(),
-    verdict: cardVerdictSchema,
-    comment: z.enum(['created', 'updated', 'forbidden', 'rate_limited', 'failed', 'skipped']),
-    /** Silence Until Ready: notification state of the card and how its comment was handled. */
-    cardState: z.enum(['ready', 'needs_human', 'in_progress']).optional(),
-    commentAction: z.enum(['created', 'updated', 'recreated', 'suppressed']).optional(),
-    commitStatus: z.enum(['posted', 'forbidden', 'failed', 'skipped']).optional(),
-    /** Risk tier of the diff and the Tier-0 auto-merge gate (the `automerge` step output). */
-    riskTier: z.string().optional(),
-    autoMerge: z.boolean().optional(),
-    /** Stale-reservation disarm outcome (only when SPECODE_AUTOMERGE_DISARM=on). */
-    autoMergeDisarm: z
-      .enum(['disarmed', 'unarmed', 'head_moved', 'fresh', 'fork', 'skipped', 'forbidden', 'failed'])
-      .optional(),
-    allowSpecChange: z.boolean(),
-    baseRef: z.string().nullable(),
-    certifiedSha: z.string().nullable(),
-    warnings: z.array(warningJsonSchema),
-  })
-  .strict();
-
 /** Envelope for init / mutate / evidence / audit / remediate / learn / gc / resolve-threads. */
 export const genericReportSchema = z
   .object({
@@ -166,12 +69,34 @@ export const genericReportSchema = z
     llmFallbackDetail: z.string().optional(),
     /** init --with-hooks: files left untouched, with code / Why / Fix. */
     warnings: z.array(warningJsonSchema).optional(),
+    /** completion: the shell the script was generated for. */
+    shellName: z.string().optional(),
+    /** completion: the generated shell completion script. */
+    script: z.string().optional(),
+    /** impact: blast radius per traced file (direct ⊆ dependents, both sorted). */
+    reports: z
+      .array(
+        z
+          .object({ file: z.string(), direct: z.array(z.string()), dependents: z.array(z.string()) })
+          .strict(),
+      )
+      .optional(),
+    /** impact: positional targets that matched no source file. */
+    missing: z.array(z.string()).optional(),
   })
   .strict();
 
 /** Validate a document against its schema and serialise it. Throws on drift. */
 export function toJsonText<S extends z.ZodType>(schema: S, doc: z.input<S>): string {
   return `${JSON.stringify(schema.parse(doc), null, 2)}\n`;
+}
+
+/** `ok: true` generic report — commands whose json output never carries violations. */
+export function genericOk(
+  command: string,
+  doc: Omit<z.input<typeof genericReportSchema>, 'version' | 'command' | 'ok' | 'violations'>,
+): string {
+  return toJsonText(genericReportSchema, { version: JSON_VERSION, command, ok: true, violations: [], ...doc });
 }
 
 /** Violations as JSON input (interfaces lack the index signature passthrough expects). */

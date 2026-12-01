@@ -174,7 +174,7 @@ describe('cmdLearn --open-issues', () => {
       init.method === 'POST' ? new Response('{"number":7,"labels":[]}', { status: 201 }) : new Response('[]');
     const r = await cmdLearn({ cwd: repo, 'open-issues': true }, { env, fetchFn });
     expect(r.failure?.code).toBe('LEARN_ISSUE_LABEL_DROPPED');
-    expect(r.failure?.message).toContain('1 issue(s) opened in this run');
+    expect(r.failure?.message).toContain('1 issue opened in this run');
   });
 
   it('says how many issues were opened when a later create fails', async () => {
@@ -186,7 +186,7 @@ describe('cmdLearn --open-issues', () => {
     };
     const r = await cmdLearn({ cwd: repo, 'open-issues': true }, { env, fetchFn });
     expect(r.failure?.code).toMatch(/^GITHUB_/);
-    expect(r.failure?.message).toContain('1 issue(s) were opened before it stopped');
+    expect(r.failure?.message).toContain('1 issue was opened before it stopped');
   });
 
   it('reports a refused API call as a coded GitHub failure', async () => {

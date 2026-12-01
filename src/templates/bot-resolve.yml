@@ -1,0 +1,26 @@
+name: specode-bot-resolve
+
+# Runs on every push to the PR, independently of the verification result:
+# only threads GitHub already marks outdated are resolved.
+on:
+  pull_request:
+    types: [synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  resolve-threads:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: resolve outdated bot threads
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx -y specode@latest resolve-threads --repo ${{ github.repository }} --pr ${{ github.event.pull_request.number }}

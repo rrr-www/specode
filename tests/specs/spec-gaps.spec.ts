@@ -194,7 +194,7 @@ describe('Decision Card: Spec Gaps section', () => {
     const many = Array.from({ length: 50 }, (_, i) => survivor({ line: i + 1 }));
     const rep = sourced(SHA, many, 'spec');
     const md = renderDecisionCard(card({ mutationReport: rep, mutationSourceMatches: verified(rep) }));
-    expect(md).toMatch(/…and 40 more gap\(s\)/);
+    expect(md).toMatch(/…and 40 more gaps/);
   });
 });
 

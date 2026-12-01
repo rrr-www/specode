@@ -11,6 +11,8 @@ import fc from 'fast-check';
 import { localizeViolation, translateText } from '../../src/domain/i18n.js';
 import { detectEscapeHatches } from '../../src/domain/escape-hatch.js';
 import type { EscapeHatchOptions } from '../../src/domain/escape-hatch.js';
+import { detectSlop } from '../../src/domain/slop.js';
+import type { SlopOptions } from '../../src/domain/slop.js';
 import type { ParsedDiff } from '../../src/domain/diff-parser.js';
 import { createSpecLockManifest, verifySpecLock, checkGovernanceChanges, invalidLockViolation } from '../../src/domain/spec-lock.js';
 import { checkBoundaries } from '../../src/domain/boundary.js';
@@ -19,8 +21,10 @@ import type { CommitSha } from '../../src/domain/sha-discipline.js';
 import { evaluateEvidence, parseEvidenceFileDetailed, rejectedEvidenceViolations } from '../../src/domain/evidence.js';
 import { collectEntropy } from '../../src/domain/gc.js';
 import { parseConfig, parseYamlObject, validateConfigObject } from '../../src/domain/config.js';
+import { CONFIG_TOP_KEYS } from '../../src/domain/config-schema.js';
+import { checkDocLinks } from '../../src/domain/doc-link.js';
 import { toPosixPath } from '../../src/domain/types.js';
-import type { Violation } from '../../src/domain/types.js';
+import type { PosixPath, Violation } from '../../src/domain/types.js';
 
 /** Hiragana, katakana or kanji: the text was really translated. */
 const JA = /[぀-ヿ一-龯]/;
@@ -80,6 +84,44 @@ describe('escape hatches', () => {
     const [v] = hatch('src/view.tsx', '} <a> '.repeat(12));
     expect(v?.message).toMatch(/^Line too complex/);
     expect(expectJapanese(v as Violation).message).toContain('src/view.tsx');
+  });
+});
+
+describe('slop violations', () => {
+  const SLOP: SlopOptions = {
+    languages: 'auto',
+    rules: ['debug_leftover', 'commented_out_code', 'swallowed_error', 'duplicate_added_block'],
+  };
+  const slop = (path: string, lines: readonly string[]) => detectSlop(diffAt(path, lines), SLOP);
+
+  it('debug leftover, commented-out code and swallowed errors translate fully', () => {
+    const cases = [
+      ...slop('src/a.ts', ['debugger;']),
+      ...slop('src/a.ts', ['// const x = compute(y);']),
+      ...slop('src/a.ts', ['} catch {}']),
+      ...slop('pkg/a.py', ['except E: pass']),
+    ];
+    expect(cases.length).toBe(4);
+    for (const v of cases) {
+      expect(v.code).toBe('SLOP');
+      const ja = expectJapanese(v);
+      expect(ja.message).toContain(v.file);
+    }
+  });
+
+  it('a duplicated added block translates with counts carried over', () => {
+    const block = [
+      '  const names = items.map((it) => it.name);',
+      '  const tags = names.map((n) => n + "-a");',
+      '  const flat = tags.join(",");',
+      '  const count = flat.length;',
+      '  const half = count / 2;',
+      '  return { flat, count, half };',
+    ];
+    const [v] = slop('src/a.ts', [...block, '  const x = 1;', ...block]);
+    expect(v?.code).toBe('SLOP');
+    const ja = expectJapanese(v as Violation);
+    expect(ja.message).toMatch(/2/);
   });
 });
 
@@ -146,6 +188,13 @@ describe('boundaries, SHA discipline and evidence', () => {
     const vs = evaluateEvidence(file, sha('a'), ['missing', 'stale', 'failed', 'cmd'], { cmd: ['npm', 'test'] });
     expect(vs.map((v) => v.code).sort()).toEqual(['EVIDENCE_COMMAND_MISMATCH', 'EVIDENCE_FAILED', 'EVIDENCE_MISSING', 'EVIDENCE_STALE']);
     for (const v of vs) expectJapanese(v);
+  });
+
+  it('a requiredWhen-origin missing evidence names the matched glob', () => {
+    const [v] = evaluateEvidence(null, sha('a'), ['smoke'], {}, undefined, new Map([['smoke', 'src/auth/**']]));
+    const ja = expectJapanese(v as Violation);
+    expect(ja.message).toContain('src/auth/**');
+    expect(ja.message).toContain('requiredWhen');
   });
 
   it('invalid evidence record', () => {
@@ -237,6 +286,44 @@ describe('config issues', () => {
 
   it('an unknown value type is named as-is', () => {
     expect(translateText('Expected bigint, received symbol', 'ja')).toContain('bigint');
+  });
+
+  it('a strict upper bound is translated', () => {
+    expect(translateText('Number must be less than 3', 'ja')).toMatch(JA);
+  });
+});
+
+describe('doc link violations', () => {
+  it('every DOC_LINK kind renders fully in Japanese', () => {
+    const files: Record<string, string> = {
+      'docs/guide.md': 'x',
+      'src/x.ts': 'const x = 1;\n',
+      'docs/deep.md': '# A\n',
+      'skills/tool.md': 'x',
+      'skills/README.md': '# S\n',
+    };
+    const text = [
+      '[a](./nope.md)', // broken_link
+      '[b](./deep.md#noh)', // missing_anchor — no heading
+      '[c](../src/x.ts#frag)', // missing_anchor — non-markdown
+      '[d](../src/x.ts#L9)', // missing_anchor — past end
+      '[e](../skills/#L2)', // missing_anchor — directory #L
+      '[f](../skills/#no-such)', // missing_anchor — directory README
+      '`specode frobnicate`', // unknown_command
+      '<!-- specode:ref gone.md -->', // broken_marker
+      '<!-- specode:ref src/x.ts:9 -->', // broken_marker — past end
+      '<!-- specode:ref -->', // unsupported_ref
+      '```yaml\nspecPaths: [a]\nbogusKey: 1\n```', // unknown_config_key
+    ].join('\n');
+    const out = checkDocLinks([{ path: 'docs/guide.md' as PosixPath, text }], {
+      exists: (p) => p in files,
+      isDir: (p) => Object.keys(files).some((f) => f.startsWith(`${p}/`)),
+      textOf: (p) => files[p] ?? null,
+      commands: new Set(['check']),
+      configKeys: new Set(CONFIG_TOP_KEYS),
+    });
+    expect(out.violations.length).toBeGreaterThanOrEqual(11);
+    for (const v of out.violations) expectJapanese(v);
   });
 });
 

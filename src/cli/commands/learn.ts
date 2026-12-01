@@ -21,6 +21,8 @@ import { GithubApiError } from '../../adapters/github.js';
 import type { FetchFn } from '../../adapters/github.js';
 import { assertStateFileSafe, saveStateJson, writtenPath } from './state-store.js';
 import { fileLearnIssues, repoContext } from './learn-issues.js';
+import { forgeUnsupported } from './forge.js';
+import { forgeFromEnv, resolveForge } from '../../domain/forge.js';
 import type { LearnIssuesSummary } from './learn-issues.js';
 
 export const LEARN_FILE = join('.specode', 'learn.json');
@@ -84,6 +86,11 @@ export async function cmdLearn(
     }
     assertStateFileSafe(root, LEARN_FILE);
     const openIssues = options['open-issues'] === true;
+    const envForge = forgeFromEnv(deps.env ?? process.env);
+    if (openIssues && resolveForge(config.forge, envForge).forge === 'none') {
+      const f = forgeUnsupported('learn --open-issues');
+      return { error: f.message, failure: f };
+    }
     const gh = openIssues ? repoContext(optString(options, 'repo'), deps.env ?? process.env) : null;
     const maxOpt = optString(options, 'max');
     const max = Number(maxOpt ?? DEFAULT_MAX);

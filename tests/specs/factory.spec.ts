@@ -3,10 +3,10 @@ import * as fc from 'fast-check';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import {
-  BOT_RESOLVE_YML,
-  MERGE_QUEUE_YML,
-  TIER0_AUTOMERGE_YML,
-  WORKFLOW_YML,
+  botResolveYml,
+  mergeQueueYml,
+  tier0AutomergeYml,
+  workflowYml,
 } from '../../src/templates/workflow.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -211,7 +211,7 @@ describe('cmdResolveThreads', () => {
 // ---------- generated workflows: permissions, triggers, history ----------
 
 describe('workflow templates', () => {
-  const all = { WORKFLOW_YML, MERGE_QUEUE_YML, BOT_RESOLVE_YML, TIER0_AUTOMERGE_YML };
+  const all = { workflowYml: workflowYml(), mergeQueueYml: mergeQueueYml(), botResolveYml: botResolveYml(), tier0AutomergeYml: tier0AutomergeYml() };
   const load = (y: string) => parseYaml(y) as {
     on: Record<string, { types?: string[] }>;
     permissions: Record<string, string>;
@@ -227,24 +227,24 @@ describe('workflow templates', () => {
   });
 
   it('the main workflow can read labels / post the card, and grants nothing unused', () => {
-    const wf = load(WORKFLOW_YML);
+    const wf = load(workflowYml());
     expect(wf.permissions).toEqual({ contents: 'read', issues: 'write', 'pull-requests': 'write' });
   });
 
   it('re-runs when the spec-change-approved label is added or removed', () => {
-    expect(load(WORKFLOW_YML).on['pull_request']?.types).toEqual(
+    expect(load(workflowYml()).on['pull_request']?.types).toEqual(
       expect.arrayContaining(['opened', 'synchronize', 'reopened', 'labeled', 'unlabeled']),
     );
   });
 
   it('checks out full history so the PR base commit is present', () => {
-    const steps = Object.values(load(WORKFLOW_YML).jobs)[0]?.steps ?? [];
+    const steps = Object.values(load(workflowYml()).jobs)[0]?.steps ?? [];
     const checkout = steps.find((s) => s.uses?.startsWith('actions/checkout@'));
     expect(checkout?.with?.['fetch-depth']).toBe(0);
   });
 
   it('the merge-queue gate diffs against the merge group base SHA', () => {
-    const steps = Object.values(load(MERGE_QUEUE_YML).jobs)[0]?.steps ?? [];
+    const steps = Object.values(load(mergeQueueYml()).jobs)[0]?.steps ?? [];
     // `specode ci`, not the offline `check`: only `ci` can read the queued PR's approval label.
     const gate = steps.find((s) => s.run?.includes(' ci ') === true);
     expect(gate?.env?.['BASE_SHA']).toBe('${{ github.event.merge_group.base_sha }}');

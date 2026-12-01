@@ -56,15 +56,20 @@ export interface MergedAudit {
 /**
  * LLM findings may only ADD to deterministic ones, and only when they cite a
  * file that was actually sent (`provided`: path → line count) at an existing
- * line. Deterministic findings come first so truncation never drops them in
+ * line AND — when `diffFiles` is given — is part of the diff under review:
+ * the audit reports on the patch, so citations of context files (sent for
+ * the deterministic findings, e.g. `.specode/evidence.json`) are dropped.
+ * Deterministic findings come first so truncation never drops them in
  * favour of model output.
  */
 export function mergeAuditFindings(
   deterministic: readonly AuditFinding[],
   llm: readonly AuditFinding[],
   provided: ReadonlyMap<string, number>,
+  diffFiles?: ReadonlySet<string>,
 ): MergedAudit {
   const grounded = llm.filter((f) => {
+    if (diffFiles !== undefined && !diffFiles.has(f.file)) return false;
     const lines = provided.get(f.file);
     return lines !== undefined && (f.line === undefined || f.line <= lines);
   });

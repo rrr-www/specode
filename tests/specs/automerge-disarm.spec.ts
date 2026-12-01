@@ -17,7 +17,7 @@ import { GithubApiError } from '../../src/adapters/github.js';
 import type { FetchFn } from '../../src/adapters/github.js';
 import { cmdCi } from '../../src/cli/commands/ci.js';
 import { ciView } from '../../src/cli/views-core.js';
-import { ciReportSchema } from '../../src/cli/json-schema.js';
+import { ciReportSchema } from '../../src/cli/json-schema-reports.js';
 import type { CommitSha } from '../../src/domain/sha-discipline.js';
 
 const SHA_A = 'a'.repeat(40) as CommitSha;
